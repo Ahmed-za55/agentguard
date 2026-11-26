@@ -1,5 +1,5 @@
 import {
-  auditAgenticSite,
+  auditSupplyChain,
   computeCanonicalSha256,
   pinFingerprint,
   checkPinnedFingerprint,
@@ -7,6 +7,7 @@ import {
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
+const crawlDepthSelect = document.getElementById("crawl-depth");
 const auditBtn = document.getElementById("audit-btn");
 const statusBanner = document.getElementById("status-banner");
 const rugpullBanner = document.getElementById("rugpull-banner");
@@ -18,6 +19,7 @@ const scoreValueEl = document.getElementById("score-value");
 const gaugeArcEl = document.getElementById("gauge-arc");
 const gradeBadgeEl = document.getElementById("grade-badge");
 const conformanceBadgeEl = document.getElementById("conformance-badge");
+const supplyChainScoresEl = document.getElementById("supply-chain-scores");
 const siteBrandEl = document.getElementById("site-brand");
 const siteUrlEl = document.getElementById("site-url");
 
@@ -29,6 +31,7 @@ const simulateRugpullBtn = document.getElementById("simulate-rugpull-btn");
 const resetSimBtn = document.getElementById("reset-sim-btn");
 
 const topologySvg = document.getElementById("topology-svg");
+const owaspBarEl = document.getElementById("owasp-bar");
 const findingsListEl = document.getElementById("findings-list");
 const filterBar = document.getElementById("severity-filters");
 
@@ -44,6 +47,7 @@ const patchCodeEl = document.getElementById("patch-code");
 let currentResult = null;
 let realAuditSnapshot = null;
 let activeFilter = "all";
+let activeOwaspFilter = null;
 
 function showToast(message) {
   const toast = document.createElement("div");
@@ -86,25 +90,42 @@ function renderTopology(graph) {
   const height = 280;
   const ns = "http://www.w3.org/2000/svg";
 
-  // Group nodes by column: front_agent (left), agent (center-left), local_tool (center-right), peer (right)
-  const columns = {
-    front_agent: [],
-    agent: [],
-    local_tool: [],
-    peer: [],
-  };
-  for (const n of nodes) {
-    (columns[n.kind] || columns.agent).push(n);
-  }
-
-  const colX = { front_agent: 120, agent: 300, local_tool: 500, peer: 640 };
+  // Multi-hop Supply-Chain site graph layout vs single-site internal graph
+  const isSupplyGraph = nodes.some((n) => n.kind === "root_site" || n.kind === "peer_site");
   const positions = new Map();
 
-  for (const [kind, list] of Object.entries(columns)) {
-    const stepY = height / (list.length + 1);
-    list.forEach((node, idx) => {
-      positions.set(node.id, { x: colX[kind], y: stepY * (idx + 1), node });
-    });
+  if (isSupplyGraph) {
+    const hopGroups = new Map();
+    for (const n of nodes) {
+      const h = n.hop ?? 0;
+      if (!hopGroups.has(h)) hopGroups.set(h, []);
+      hopGroups.get(h).push(n);
+    }
+    const maxHop = Math.max(...hopGroups.keys(), 1);
+    for (const [hop, list] of hopGroups.entries()) {
+      const x = 130 + (hop / Math.max(maxHop, 1)) * 500;
+      const stepY = height / (list.length + 1);
+      list.forEach((node, idx) => {
+        positions.set(node.id, { x, y: stepY * (idx + 1), node });
+      });
+    }
+  } else {
+    const columns = {
+      front_agent: [],
+      agent: [],
+      local_tool: [],
+      peer: [],
+    };
+    for (const n of nodes) {
+      (columns[n.kind] || columns.agent).push(n);
+    }
+    const colX = { front_agent: 120, agent: 300, local_tool: 500, peer: 640 };
+    for (const [kind, list] of Object.entries(columns)) {
+      const stepY = height / (list.length + 1);
+      list.forEach((node, idx) => {
+        positions.set(node.id, { x: colX[kind], y: stepY * (idx + 1), node });
+      });
+    }
   }
 
   // Draw edges
@@ -118,8 +139,8 @@ function renderTopology(graph) {
     line.setAttribute("x2", to.x);
     line.setAttribute("y2", to.y);
     line.setAttribute("stroke", edge.color || "#475569");
-    line.setAttribute("stroke-width", "2");
-    line.setAttribute("stroke-dasharray", edge.to.startsWith("peer:") ? "5,4" : "");
+    line.setAttribute("stroke-width", isSupplyGraph ? "3" : "2");
+    line.setAttribute("stroke-dasharray", edge.to.startsWith("peer:") || isSupplyGraph ? "6,4" : "");
     topologySvg.appendChild(line);
   }
 
@@ -127,8 +148,8 @@ function renderTopology(graph) {
   for (const { x, y, node } of positions.values()) {
     const g = document.createElementNS(ns, "g");
     const rect = document.createElementNS(ns, "rect");
-    const boxW = 148;
-    const boxH = 38;
+    const boxW = isSupplyGraph ? 190 : 148;
+    const boxH = isSupplyGraph ? 50 : 38;
     rect.setAttribute("x", x - boxW / 2);
     rect.setAttribute("y", y - boxH / 2);
     rect.setAttribute("width", boxW);
@@ -140,16 +161,46 @@ function renderTopology(graph) {
 
     const label = document.createElementNS(ns, "text");
     label.setAttribute("x", x);
-    label.setAttribute("y", y + 4);
+    label.setAttribute("y", isSupplyGraph ? y - 4 : y + 4);
     label.setAttribute("text-anchor", "middle");
     label.setAttribute("fill", "#f1f5f9");
     label.setAttribute("font-size", "11");
     label.setAttribute("font-family", "ui-monospace, monospace");
-    label.textContent = node.label.length > 20 ? `${node.label.slice(0, 18)}…` : node.label;
+    label.textContent = node.label.length > 22 ? `${node.label.slice(0, 20)}…` : node.label;
 
     g.appendChild(rect);
     g.appendChild(label);
+
+    if (isSupplyGraph) {
+      const sub = document.createElementNS(ns, "text");
+      sub.setAttribute("x", x);
+      sub.setAttribute("y", y + 14);
+      sub.setAttribute("text-anchor", "middle");
+      sub.setAttribute("fill", node.color || "#94a3b8");
+      sub.setAttribute("font-size", "10");
+      sub.setAttribute("font-family", "ui-monospace, monospace");
+      sub.textContent = `Hop ${node.hop} · Grade ${node.grade} (${node.score})`;
+      g.appendChild(sub);
+    }
+
     topologySvg.appendChild(g);
+  }
+}
+
+function renderOwaspBar() {
+  if (!owaspBarEl || !currentResult?.owaspSummary) return;
+  owaspBarEl.innerHTML = "";
+  for (const [owaspId, count] of Object.entries(currentResult.owaspSummary)) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `owasp-pill${count > 0 ? " has-risk" : ""}${activeOwaspFilter === owaspId ? " active" : ""}`;
+    btn.textContent = `${owaspId}: ${count}`;
+    btn.addEventListener("click", () => {
+      activeOwaspFilter = activeOwaspFilter === owaspId ? null : owaspId;
+      renderOwaspBar();
+      renderFindings();
+    });
+    owaspBarEl.appendChild(btn);
   }
 }
 
@@ -157,12 +208,14 @@ function renderFindings() {
   findingsListEl.innerHTML = "";
   if (!currentResult) return;
 
-  const filtered = currentResult.findings.filter((f) =>
-    activeFilter === "all" ? true : f.severity === activeFilter
-  );
+  const filtered = currentResult.findings.filter((f) => {
+    const sevOk = activeFilter === "all" ? true : f.severity === activeFilter;
+    const owaspOk = activeOwaspFilter ? f.owaspId === activeOwaspFilter : true;
+    return sevOk && owaspOk;
+  });
 
   if (filtered.length === 0) {
-    findingsListEl.innerHTML = `<p class="muted small">No findings match the "${activeFilter}" filter.</p>`;
+    findingsListEl.innerHTML = `<p class="muted small">No findings match the active filters.</p>`;
     return;
   }
 
@@ -173,15 +226,23 @@ function renderFindings() {
     const top = document.createElement("div");
     top.className = "finding-top";
 
+    const titleWrap = document.createElement("span");
+    if (f.owaspId) {
+      const owaspTag = document.createElement("span");
+      owaspTag.className = "owasp-tag";
+      owaspTag.textContent = f.owaspId;
+      titleWrap.appendChild(owaspTag);
+    }
     const title = document.createElement("span");
     title.className = "finding-title";
     title.textContent = f.title;
+    titleWrap.appendChild(title);
 
     const pill = document.createElement("span");
     pill.className = `sev-pill ${f.severity}`;
     pill.textContent = f.severity;
 
-    top.append(title, pill);
+    top.append(titleWrap, pill);
 
     const cat = document.createElement("div");
     cat.className = "finding-cat";
@@ -236,6 +297,16 @@ function renderResult(result) {
   conformanceBadgeEl.textContent = result.conformancePassed ? "Conformance: PASS" : "Conformance: FAIL";
   conformanceBadgeEl.style.color = result.conformancePassed ? "#86efac" : "#fca5a5";
 
+  if (result.hops && result.hops.length > 1) {
+    const degraded = result.effectiveScore < result.directScore;
+    supplyChainScoresEl.innerHTML =
+      `<span class="sc-chip">Direct: ${result.directScore} (${result.directGrade})</span>` +
+      `<span class="sc-chip${degraded ? " warn" : ""}">Effective (${result.hops.length} hops): ${result.effectiveScore} (${result.effectiveGrade})</span>`;
+    supplyChainScoresEl.classList.remove("hidden");
+  } else {
+    supplyChainScoresEl.classList.add("hidden");
+  }
+
   siteBrandEl.textContent = result.brand;
   siteUrlEl.textContent = result.url;
   sha256ValueEl.textContent = result.sha256 || "Unavailable";
@@ -243,6 +314,7 @@ function renderResult(result) {
 
   patchCodeEl.textContent = result.hardenedManifestPatch;
   renderTopology(result.graph);
+  renderOwaspBar();
   renderFindings();
 }
 
@@ -258,14 +330,17 @@ async function resolvePresetUrl(preset) {
   return `../demos/${preset}/`;
 }
 
-async function runAudit(targetUrl) {
+async function runAudit(targetUrl, overrideDepth = null) {
   auditBtn.disabled = true;
+  activeOwaspFilter = null;
   rugpullBanner.classList.add("hidden");
   resetSimBtn.classList.add("hidden");
   statusBanner.classList.remove("hidden");
-  statusBanner.textContent = `Auditing ${targetUrl}...`;
+  const maxDepth =
+    overrideDepth !== null ? overrideDepth : Number(crawlDepthSelect?.value ?? 2);
+  statusBanner.textContent = `Auditing ${targetUrl} (maxDepth=${maxDepth})...`;
   try {
-    const result = await auditAgenticSite(targetUrl);
+    const result = await auditSupplyChain(targetUrl, { maxDepth });
     realAuditSnapshot = structuredClone(result);
     renderResult(result);
     statusBanner.classList.add("hidden");
@@ -368,10 +443,17 @@ exportReportBtn.addEventListener("click", () => {
     auditedAt: currentResult.auditedAt,
     url: currentResult.url,
     brand: currentResult.brand,
+    directScore: currentResult.directScore ?? currentResult.score,
+    directGrade: currentResult.directGrade ?? currentResult.grade,
+    effectiveScore: currentResult.effectiveScore ?? currentResult.score,
+    effectiveGrade: currentResult.effectiveGrade ?? currentResult.grade,
     score: currentResult.score,
     grade: currentResult.grade,
     conformancePassed: currentResult.conformancePassed,
     sha256: currentResult.sha256,
+    owaspSummary: currentResult.owaspSummary,
+    hops: currentResult.hops,
+    transitiveFindings: currentResult.transitiveFindings,
     findings: currentResult.findings,
   };
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
@@ -416,22 +498,32 @@ export const AgentGuardApp = {
       ok: true,
       url: currentResult.url,
       brand: currentResult.brand,
+      directScore: currentResult.directScore ?? currentResult.score,
+      directGrade: currentResult.directGrade ?? currentResult.grade,
+      effectiveScore: currentResult.effectiveScore ?? currentResult.score,
+      effectiveGrade: currentResult.effectiveGrade ?? currentResult.grade,
       score: currentResult.score,
       grade: currentResult.grade,
       conformancePassed: currentResult.conformancePassed,
       sha256: currentResult.sha256,
       pinStatus: currentResult.pinStatus,
+      owaspSummary: currentResult.owaspSummary,
+      hops: currentResult.hops,
+      transitiveFindings: currentResult.transitiveFindings,
       findings: currentResult.findings,
       auditedAt: currentResult.auditedAt,
     };
   },
 
-  async runAuditAndRender(targetUrl) {
+  async runAuditAndRender(targetUrl, maxDepth) {
     if (!targetUrl || typeof targetUrl !== "string") {
       return { ok: false, reason: "A valid target URL string is required." };
     }
     urlInput.value = targetUrl;
-    await runAudit(targetUrl);
+    if (Number.isInteger(maxDepth) && crawlDepthSelect) {
+      crawlDepthSelect.value = String(maxDepth);
+    }
+    await runAudit(targetUrl, Number.isInteger(maxDepth) ? maxDepth : null);
     return AgentGuardApp.getAuditState();
   },
 

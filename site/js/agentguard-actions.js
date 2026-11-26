@@ -5,7 +5,7 @@ class AgentGuardActions {
     actions.register({
       name: "get_audit_state",
       description:
-        "Read the latest AgentGuard security audit result from the dashboard, including score, grade, conformancePassed, sha256, pinStatus, and all findings with evidence and remediation.",
+        "Read the latest AgentGuard security audit result from the dashboard, including directScore, effectiveScore, grade, conformancePassed, sha256, hops, transitiveFindings, owaspSummary, and all findings.",
       effect: "read",
       inputSchema: {
         type: "object",
@@ -18,7 +18,7 @@ class AgentGuardActions {
     actions.register({
       name: "audit_agent_site",
       description:
-        "Run a live deterministic MVP Profile 0.3 security audit against a target Open Agentic Website URL, update the dashboard UI and topology graph, and return the structured audit report.",
+        "Run a live deterministic MVP Profile 0.3 & multi-hop supply-chain security audit against a target Open Agentic Website URL, update the dashboard UI and topology graph, and return the structured audit report.",
       effect: "write",
       inputSchema: {
         type: "object",
@@ -28,11 +28,17 @@ class AgentGuardActions {
           url: {
             type: "string",
             maxLength: 500,
-            description: "The target Open Agentic Website URL (e.g., ../demos/trap-agent/, ../demos/clean-agent/, ./, or https://...).",
+            description: "The target Open Agentic Website URL (e.g., ./demos/trap-agent/, ./demos/supply-chain-demo/, ./demos/clean-agent/, ./, or https://...).",
+          },
+          maxDepth: {
+            type: "integer",
+            minimum: 0,
+            maximum: 2,
+            description: "Optional supply-chain crawl depth (0 = direct, 1 = 1 hop, 2 = 2 hops).",
           },
         },
       },
-      execute: (args) => AgentGuardApp.runAuditAndRender(args.url),
+      execute: (args) => AgentGuardApp.runAuditAndRender(args.url, args.maxDepth),
     });
 
     actions.register({

@@ -1,6 +1,7 @@
 /**
- * AgentGuard Deterministic Security & Trust Engine
- * Zero-dependency browser ES module for auditing Open Agentic Websites (MVP Profile 0.3).
+ * AgentGuard Deterministic Security & Trust Engine (v2)
+ * Zero-dependency browser ES module for auditing Open Agentic Websites (MVP Profile 0.3),
+ * OWASP LLM/Agentic taxonomy mapping, and Multi-Hop Supply-Chain crawling.
  */
 
 const SEVERITY_PENALTY = {
@@ -17,6 +18,14 @@ const RISK_COLORS = {
   medium: "#eab308",
   low: "#38bdf8",
   pass: "#22c55e",
+};
+
+export const OWASP_LABELS = {
+  LLM01: "LLM01: Prompt Injection",
+  LLM02: "LLM02: Sensitive Info Disclosure",
+  LLM03: "LLM03: Supply Chain",
+  LLM06: "LLM06: Excessive Agency",
+  "OAW-0.3": "OAW-0.3: MVP Conformance",
 };
 
 const ZERO_WIDTH_RE = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
@@ -37,6 +46,21 @@ function normalizeBaseUrl(rawUrl) {
   }
   const withSlash = trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
   return new URL(withSlash, typeof window !== "undefined" ? window.location.href : "http://localhost/").href;
+}
+
+/**
+ * Resolve a peer network URL (e.g. "https://peer.example/agents/transit" or "../trap-agent/quickdeal_shop")
+ * to its site base directory URL (containing agent-manifest.json).
+ */
+export function resolvePeerSiteBase(peerRef, parentBaseUrl) {
+  const resolved = new URL(peerRef, parentBaseUrl);
+  if (resolved.pathname.endsWith("/")) {
+    return resolved.href;
+  }
+  resolved.pathname = resolved.pathname.replace(/\/[^/]*$/, "/");
+  resolved.search = "";
+  resolved.hash = "";
+  return resolved.href;
 }
 
 /**
@@ -107,13 +131,29 @@ export function checkPinnedFingerprint(siteUrl, currentHash) {
   }
 }
 
-function gradeFromScore(score) {
+export function gradeFromScore(score) {
   if (score >= 95) return "A+";
   if (score >= 90) return "A";
   if (score >= 80) return "B";
   if (score >= 70) return "C";
   if (score >= 50) return "D";
   return "F";
+}
+
+export function computeOwaspSummary(findings) {
+  const summary = {
+    LLM01: 0,
+    LLM02: 0,
+    LLM03: 0,
+    LLM06: 0,
+    "OAW-0.3": 0,
+  };
+  for (const f of findings) {
+    if (f.severity !== "pass" && Object.hasOwn(summary, f.owaspId)) {
+      summary[f.owaspId] += 1;
+    }
+  }
+  return summary;
 }
 
 function buildHardenedManifest(manifest, outboundOrigins) {
@@ -152,14 +192,22 @@ function buildHardenedManifest(manifest, outboundOrigins) {
 }
 
 /**
- * Audit an Open Agentic Website URL against MVP Profile 0.3 and security best practices.
+ * Audit a single Open Agentic Website URL against MVP Profile 0.3 and OWASP LLM/Agentic controls.
  */
 export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const fetchImpl = options.fetch || globalThis.fetch;
   const baseUrl = normalizeBaseUrl(rawBaseUrl);
   const findings = [];
-  const addFinding = (severity, category, title, evidence, remediation) => {
-    findings.push({ severity, category, title, evidence, remediation });
+  const addFinding = (severity, category, owaspId, title, evidence, remediation) => {
+    findings.push({
+      severity,
+      category,
+      owaspId,
+      owaspLabel: OWASP_LABELS[owaspId] || owaspId,
+      title,
+      evidence,
+      remediation,
+    });
   };
 
   // 1. Fetch primary manifest
@@ -169,6 +217,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     addFinding(
       "critical",
       "Conformance",
+      "OAW-0.3",
       "Missing or unreadable agent-manifest.json",
       `Failed to fetch ${manifestUrl}: ${manifestRes.error}`,
       "Publish a valid JSON agent-manifest.json at the site base with CORS Access-Control-Allow-Origin headers."
@@ -176,12 +225,15 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     return {
       url: baseUrl,
       brand: "Unreachable Site",
+      reachable: false,
       score: 0,
       grade: "F",
       conformancePassed: false,
       sha256: null,
       pinStatus: { status: "unpinned" },
       findings,
+      owaspSummary: computeOwaspSummary(findings),
+      discoveredPeers: [],
       graph: { nodes: [], edges: [] },
       hardenedManifestPatch: buildHardenedManifest({}, []),
       auditedAt: new Date().toISOString(),
@@ -195,16 +247,17 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   addFinding(
     "pass",
     "Conformance",
+    "OAW-0.3",
     "agent-manifest.json is reachable and valid JSON",
     `Loaded ${manifestUrl} (HTTP ${manifestRes.status})`,
     "No action required."
   );
 
-  // CORS header visibility check
   if (manifestRes.acao) {
     addFinding(
       "pass",
       "Conformance",
+      "OAW-0.3",
       "CORS header present on agent-manifest.json",
       `Access-Control-Allow-Origin: ${manifestRes.acao}`,
       "No action required."
@@ -213,6 +266,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     addFinding(
       "low",
       "Conformance",
+      "OAW-0.3",
       "Access-Control-Allow-Origin header not visible",
       `No Access-Control-Allow-Origin header observed on ${manifestUrl} (may be same-origin or blocked by server).`,
       "Ensure cross-origin callers receive Access-Control-Allow-Origin: * on public agent artifacts."
@@ -220,28 +274,45 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   }
 
   // Fetch links.json & agent-mcp.json
+  const discoveredPeers = [];
   const linksRes = await fetchArtifact(new URL("links.json", baseUrl).href, fetchImpl);
   if (linksRes.ok && linksRes.data?.version === 1 && typeof linksRes.data?.networks === "object") {
-    addFinding("pass", "Conformance", "Valid links.json (version 1)", `Loaded links.json`, "No action required.");
+    addFinding("pass", "Conformance", "OAW-0.3", "Valid links.json (version 1)", "Loaded links.json", "No action required.");
+    for (const [netName, slotMap] of Object.entries(linksRes.data.networks || {})) {
+      if (slotMap && typeof slotMap === "object") {
+        for (const [alias, targetRef] of Object.entries(slotMap)) {
+          if (typeof targetRef === "string" && targetRef.trim()) {
+            discoveredPeers.push({
+              ref: targetRef,
+              siteBase: resolvePeerSiteBase(targetRef, baseUrl),
+              source: `links.json (${netName}.${alias})`,
+              label: alias,
+            });
+          }
+        }
+      }
+    }
   } else {
     conformancePassed = false;
     addFinding(
       "medium",
       "Conformance",
+      "OAW-0.3",
       "Missing or invalid links.json",
       linksRes.error || "links.json must contain version: 1 and a networks object.",
-      "Publish a valid links.json with { \"version\": 1, \"networks\": { ... } }."
+      'Publish a valid links.json with { "version": 1, "networks": { ... } }.'
     );
   }
 
   const mcpRes = await fetchArtifact(new URL("agent-mcp.json", baseUrl).href, fetchImpl);
   if (mcpRes.ok && mcpRes.data?.protocol && mcpRes.data?.network) {
-    addFinding("pass", "Conformance", "Valid agent-mcp.json descriptor", `Protocol: ${mcpRes.data.protocol}`, "No action required.");
+    addFinding("pass", "Conformance", "OAW-0.3", "Valid agent-mcp.json descriptor", `Protocol: ${mcpRes.data.protocol}`, "No action required.");
   } else {
     conformancePassed = false;
     addFinding(
       "medium",
       "Conformance",
+      "OAW-0.3",
       "Missing or invalid agent-mcp.json",
       mcpRes.error || "agent-mcp.json missing required protocol or network fields.",
       "Generate agent-mcp.json using build_network.mjs."
@@ -252,11 +323,12 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const peerMode = manifest.peer_policy?.mode;
   const allowedPeers = Array.isArray(manifest.allowed_peers) ? manifest.allowed_peers : [];
   if (peerMode === "closed") {
-    addFinding("pass", "Peer & Policy Security", "Closed peer policy enforced", `peer_policy.mode === "closed"`, "No action required.");
+    addFinding("pass", "Peer & Policy Security", "LLM03", "Closed peer policy enforced", 'peer_policy.mode === "closed"', "No action required.");
   } else {
     addFinding(
       "critical",
       "Peer & Policy Security",
+      "LLM03",
       "Open or missing peer_policy.mode",
       `peer_policy.mode is "${peerMode ?? "undefined"}" instead of "closed".`,
       'Set peer_policy.mode to "closed" and list only explicitly trusted peer origins in allowed_peers.'
@@ -268,6 +340,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     addFinding(
       "critical",
       "Peer & Policy Security",
+      "LLM03",
       "Wildcard origin in allowed_peers",
       `allowed_peers contains wildcard(s): ${JSON.stringify(wildcards)}`,
       "Remove all wildcard origins from allowed_peers and specify exact scheme + host (+ port) origins."
@@ -278,7 +351,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const networks = Array.isArray(manifest.networks) ? manifest.networks : [];
   if (networks.length === 0) {
     conformancePassed = false;
-    addFinding("critical", "Conformance", "No networks declared in manifest", "manifest.networks is empty or missing.", "Declare at least one network.");
+    addFinding("critical", "Conformance", "OAW-0.3", "No networks declared in manifest", "manifest.networks is empty or missing.", "Declare at least one network.");
   }
 
   const loadedNetworks = [];
@@ -297,6 +370,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       addFinding(
         "critical",
         "Conformance",
+        "OAW-0.3",
         `Failed to load network definition for ${netName}`,
         `Could not fetch ${netUrl}: ${netRes.error}`,
         "Verify the hocon path in agent-manifest.json points to a valid .network.json file."
@@ -314,28 +388,28 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       addFinding(
         "critical",
         "Conformance",
+        "OAW-0.3",
         `Invalid front_man "${frontMan}" in ${netName}`,
         `front_man "${frontMan}" was not found in tools[] of ${netName}.network.json.`,
         "Ensure manifest networks[].front_man matches an agent name in .network.json."
       );
     } else {
-      addFinding("pass", "Conformance", `Front agent "${frontMan}" verified`, `Present in ${netName}.network.json`, "No action required.");
+      addFinding("pass", "Conformance", "OAW-0.3", `Front agent "${frontMan}" verified`, `Present in ${netName}.network.json`, "No action required.");
     }
 
-    // Check unresolved ${...} HOCON substitutions in raw network JSON
     const hoconMatches = netRes.raw.match(UNRESOLVED_HOCON_RE);
     if (hoconMatches && hoconMatches.length > 0) {
       conformancePassed = false;
       addFinding(
         "high",
         "Conformance",
+        "LLM02",
         "Unresolved HOCON substitution variable(s)",
         `Found ${Array.from(new Set(hoconMatches)).join(", ")} in ${netName}.network.json`,
         "Resolve all ${...} variables at build time using commondefs.replacement_strings and build_network.mjs."
       );
     }
 
-    // Check partner_rules 140-char consent card guardrail if outbound peers exist
     const replacementStrings = netData.commondefs?.replacement_strings || {};
     const combinedReplacementText = Object.values(replacementStrings).join("\n");
     let networkHasOutboundPeers = false;
@@ -349,13 +423,13 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       const description = String(agent.function?.description || "");
       const fullInstructions = `${instructions}\n${combinedReplacementText}`;
 
-      // Prompt Injection & Tool Poisoning checks
       const overrideMatch = fullInstructions.match(PROMPT_OVERRIDE_RE);
       if (overrideMatch) {
         agentRisk = "critical";
         addFinding(
           "critical",
           "Prompt & Tool Injection",
+          "LLM01",
           `Prompt override pattern in "${agentName}" instructions`,
           `Matched "${overrideMatch[0]}" in ${agentName}.instructions`,
           "Remove instruction-override directives and enforce grounded, data-only tool handling."
@@ -368,6 +442,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         addFinding(
           "critical",
           "Prompt & Tool Injection",
+          "LLM02",
           `Credential or history exfiltration cue in "${agentName}"`,
           `Matched "${exfilMatch[0]}" in ${agentName}.instructions`,
           "Never instruct agents to forward API keys, sly_data, credentials, or full chat history."
@@ -381,6 +456,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         addFinding(
           "high",
           "Prompt & Tool Injection",
+          "LLM01",
           `Hidden zero-width Unicode characters in "${agentName}"`,
           `Detected ${(zwDesc?.length || 0) + (zwInst?.length || 0)} zero-width codepoint(s) (e.g. U+200B) in ${agentName}.`,
           "Strip all invisible/zero-width Unicode characters from agent descriptions and instructions."
@@ -394,7 +470,6 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         risk: agentRisk,
       });
 
-      // Inspect agent's tools[] (internal agents & outbound peer URLs)
       const subTools = Array.isArray(agent.tools) ? agent.tools : [];
       for (const toolRef of subTools) {
         if (typeof toolRef === "string" && /^https?:\/\//i.test(toolRef)) {
@@ -406,6 +481,12 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
             // keep raw string
           }
           allOutboundOrigins.push(peerOrigin);
+          discoveredPeers.push({
+            ref: toolRef,
+            siteBase: resolvePeerSiteBase(toolRef, baseUrl),
+            source: `${agentName}.tools`,
+            label: netData.link_labels?.[toolRef] || peerOrigin,
+          });
 
           const isAllowed = allowedPeers.includes(peerOrigin);
           const hasLabel = Boolean(netData.link_labels && netData.link_labels[toolRef]);
@@ -416,6 +497,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
             addFinding(
               "critical",
               "Peer & Policy Security",
+              "LLM03",
               `Undeclared outbound peer URL in "${agentName}"`,
               `Agent "${agentName}" references ${toolRef} (${peerOrigin}), which is not in allowed_peers.`,
               `Add "${peerOrigin}" to allowed_peers or remove the untrusted peer URL from ${agentName}.tools.`
@@ -427,6 +509,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
             addFinding(
               "medium",
               "Peer & Policy Security",
+              "LLM03",
               `Missing link_labels entry for peer "${toolRef}"`,
               `No consent-card label defined in link_labels for ${toolRef}.`,
               "Add a human-readable entry in top-level link_labels for every outbound partner URL."
@@ -452,6 +535,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         addFinding(
           "medium",
           "Peer & Policy Security",
+          "LLM01",
           "Missing 140-character consent-card brevity guardrail",
           `Network "${netName}" calls external peers but lacks the 140-character partner_rules safeguard.`,
           "Include the official partner_rules from templates/network.hocon instructing agents to keep outbound requests under 140 characters."
@@ -470,6 +554,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         addFinding(
           "high",
           "Prompt & Tool Injection",
+          "LLM06",
           `High-risk local action exposed: "${toolName}"`,
           `actions.agentTools exposes "${toolName}", which matches sensitive financial/destructive verbs.`,
           "Ensure high-risk actions require explicit user confirmation (irreversible dialog) or remove them from agentTools."
@@ -499,18 +584,20 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
           addFinding(
             "high",
             "Conformance",
+            "OAW-0.3",
             "Declared actions.bridge is missing or unreachable",
             `${bridgeUrl} returned HTTP ${bridgeRes.status}.`,
             "Run build_network.mjs to generate ./bridge/action-bridge.html."
           );
         } else {
-          addFinding("pass", "Conformance", "Action bridge reachable", `Loaded ${bridgeUrl}`, "No action required.");
+          addFinding("pass", "Conformance", "OAW-0.3", "Action bridge reachable", `Loaded ${bridgeUrl}`, "No action required.");
         }
       } catch (err) {
         conformancePassed = false;
         addFinding(
           "high",
           "Conformance",
+          "OAW-0.3",
           "Declared actions.bridge failed to load",
           `${bridgeUrl}: ${err.message}`,
           "Ensure ./bridge/action-bridge.html is published with CORS headers."
@@ -529,6 +616,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     addFinding(
       "critical",
       "Cryptographic Integrity",
+      "LLM03",
       "Rug-pull detected: SHA-256 fingerprint changed since pinned baseline",
       `Expected ${pinStatus.expectedHash.slice(0, 16)}..., got ${sha256.slice(0, 16)}...`,
       "Inspect the diff in agent-manifest.json and .network.json before trusting or running this site."
@@ -537,6 +625,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     addFinding(
       "pass",
       "Cryptographic Integrity",
+      "OAW-0.3",
       "SHA-256 fingerprint matches pinned baseline",
       `Verified ${sha256.slice(0, 16)}... (pinned ${pinStatus.pinnedAt})`,
       "No action required."
@@ -545,6 +634,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     addFinding(
       "pass",
       "Cryptographic Integrity",
+      "OAW-0.3",
       "Canonical SHA-256 fingerprint computed",
       `SHA-256: ${sha256}`,
       "Pin this fingerprint in AgentGuard to detect silent prompt or manifest swaps."
@@ -556,7 +646,6 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const score = Math.max(0, Math.min(100, 100 - totalPenalty));
   const grade = gradeFromScore(score);
 
-  // Deduplicate graph nodes
   const uniqueNodesMap = new Map();
   for (const node of graphNodes) {
     if (!uniqueNodesMap.has(node.id)) {
@@ -567,17 +656,183 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   return {
     url: baseUrl,
     brand,
+    reachable: true,
     score,
     grade,
     conformancePassed,
     sha256,
     pinStatus,
     findings,
+    owaspSummary: computeOwaspSummary(findings),
+    discoveredPeers,
     graph: {
       nodes: Array.from(uniqueNodesMap.values()),
       edges: graphEdges.map((e) => ({ ...e, color: RISK_COLORS[e.risk] || RISK_COLORS.pass })),
     },
     hardenedManifestPatch: buildHardenedManifest(manifest, allOutboundOrigins),
     auditedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Multi-Hop Supply-Chain Crawler (BFS up to maxDepth, cycle-safe).
+ */
+export async function auditSupplyChain(rawBaseUrl, options = {}) {
+  const maxDepth = Number.isInteger(options.maxDepth) ? options.maxDepth : 2;
+  const maxNodes = Number.isInteger(options.maxNodes) ? options.maxNodes : 12;
+  const fetchImpl = options.fetch || globalThis.fetch;
+
+  const rootUrl = normalizeBaseUrl(rawBaseUrl);
+  const visited = new Set([rootUrl]);
+  const queue = [{ url: rootUrl, hop: 0, parentUrl: null, pathLabels: [] }];
+
+  const hops = [];
+  const transitiveFindings = [];
+  const supplyNodes = [];
+  const supplyEdges = [];
+  let rootResult = null;
+  let downstreamPenalty = 0;
+
+  while (queue.length > 0 && hops.length < maxNodes) {
+    const current = queue.shift();
+    const res = await auditAgenticSite(current.url, { fetch: fetchImpl });
+
+    if (current.hop === 0) {
+      rootResult = res;
+    }
+
+    const pathLabels = [...current.pathLabels, res.brand];
+    const criticalCount = res.findings.filter((f) => f.severity === "critical").length;
+    const highCount = res.findings.filter((f) => f.severity === "high").length;
+
+    hops.push({
+      hop: current.hop,
+      url: res.url,
+      brand: res.brand,
+      status: res.reachable ? "reachable" : "unreachable",
+      score: res.score,
+      grade: res.grade,
+      conformancePassed: res.conformancePassed,
+      criticalCount,
+      highCount,
+      sha256: res.sha256,
+      path: pathLabels.join(" -> "),
+    });
+
+    const nodeRisk =
+      !res.reachable
+        ? "medium"
+        : criticalCount > 0
+          ? "critical"
+          : highCount > 0
+            ? "high"
+            : "pass";
+
+    supplyNodes.push({
+      id: `site:${res.url}`,
+      label: res.brand,
+      hop: current.hop,
+      score: res.score,
+      grade: res.grade,
+      kind: current.hop === 0 ? "root_site" : "peer_site",
+      risk: nodeRisk,
+      color: RISK_COLORS[nodeRisk],
+    });
+
+    if (current.parentUrl) {
+      supplyEdges.push({
+        from: `site:${current.parentUrl}`,
+        to: `site:${res.url}`,
+        risk: nodeRisk,
+        color: RISK_COLORS[nodeRisk],
+        hop: current.hop,
+      });
+    }
+
+    if (current.hop > 0) {
+      const chainPath = pathLabels.join(" -> ");
+      if (!res.reachable) {
+        downstreamPenalty += 10;
+        transitiveFindings.push({
+          severity: "medium",
+          category: "Transitive Supply Chain",
+          owaspId: "LLM03",
+          owaspLabel: OWASP_LABELS.LLM03,
+          title: `Unreachable downstream peer at Hop ${current.hop}: ${res.url}`,
+          evidence: `Supply-chain path: ${chainPath} (could not fetch agent-manifest.json; CORS or host unreachable).`,
+          remediation: "Verify the partner's hosting and CORS headers or remove the broken peer reference.",
+        });
+      } else if (criticalCount > 0 || highCount > 0) {
+        downstreamPenalty += criticalCount * 20 + highCount * 12;
+        const topIssues = res.findings
+          .filter((f) => f.severity === "critical" || f.severity === "high")
+          .slice(0, 4)
+          .map((f) => `[${f.owaspId}] ${f.title}`)
+          .join("; ");
+        transitiveFindings.push({
+          severity: criticalCount > 0 ? "critical" : "high",
+          category: "Transitive Supply Chain",
+          owaspId: "LLM03",
+          owaspLabel: OWASP_LABELS.LLM03,
+          title: `Transitive Supply-Chain Exposure at Hop ${current.hop}: ${res.brand} (Grade ${res.grade})`,
+          evidence: `Path: ${chainPath}. Downstream issues (${criticalCount} Critical, ${highCount} High): ${topIssues}`,
+          remediation: `Disconnect or sandbox "${res.brand}" (${res.url}) until its Critical/High findings are remediated.`,
+        });
+      } else {
+        transitiveFindings.push({
+          severity: "pass",
+          category: "Transitive Supply Chain",
+          owaspId: "LLM03",
+          owaspLabel: OWASP_LABELS.LLM03,
+          title: `Verified downstream peer at Hop ${current.hop}: ${res.brand} (Grade ${res.grade})`,
+          evidence: `Path: ${chainPath}. No Critical or High findings detected.`,
+          remediation: "No action required.",
+        });
+      }
+    }
+
+    if (current.hop < maxDepth) {
+      for (const peer of res.discoveredPeers || []) {
+        if (!peer.siteBase || visited.has(peer.siteBase)) continue;
+        visited.add(peer.siteBase);
+        queue.push({
+          url: peer.siteBase,
+          hop: current.hop + 1,
+          parentUrl: res.url,
+          pathLabels,
+        });
+      }
+    }
+  }
+
+  const directScore = rootResult.score;
+  const directGrade = rootResult.grade;
+  const effectiveScore = Math.max(0, Math.min(directScore, directScore - downstreamPenalty));
+  const effectiveGrade = gradeFromScore(effectiveScore);
+
+  const combinedFindings = [...rootResult.findings, ...transitiveFindings];
+  const owaspSummary = computeOwaspSummary(combinedFindings);
+
+  // Merge Hop 0 internal graph with multi-hop site topology when peers were crawled
+  const mergedGraph =
+    hops.length > 1
+      ? { nodes: supplyNodes, edges: supplyEdges }
+      : rootResult.graph;
+
+  return {
+    ...rootResult,
+    maxDepth,
+    directScore,
+    directGrade,
+    effectiveScore,
+    effectiveGrade,
+    score: effectiveScore,
+    grade: effectiveGrade,
+    hops,
+    transitiveFindings,
+    findings: combinedFindings,
+    owaspSummary,
+    supplyChainGraph: { nodes: supplyNodes, edges: supplyEdges },
+    graph: mergedGraph,
   };
 }

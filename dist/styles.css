@@ -385,3 +385,70 @@ body {
   font-weight: 600;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
 }
+
+/* Phase 5 (v2): Supply-Chain Crawl Depth, OWASP Pill Bar, and Multi-Hop Badges */
+.depth-select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 0.7rem 0.8rem;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pill-supply:hover { border-color: var(--medium); color: #fde047; }
+
+.supply-chain-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+  font-size: 0.76rem;
+}
+.sc-chip {
+  padding: 0.15rem 0.5rem;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-weight: 600;
+}
+.sc-chip.warn {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+}
+
+.owasp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.9rem;
+}
+.owasp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 9999px;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.owasp-pill.has-risk { color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
+.owasp-pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+.owasp-tag {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: #93c5fd;
+  margin-right: 0.45rem;
+}

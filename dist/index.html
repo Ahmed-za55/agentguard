@@ -37,10 +37,16 @@
         <input
           id="target-url"
           type="text"
-          placeholder="https://example.com/agent-site/ or ../demos/clean-agent/"
-          value="../demos/clean-agent/"
+          placeholder="https://example.com/agent-site/ or ./demos/clean-agent/"
+          value="./demos/clean-agent/"
           required
         />
+        <label class="sr-only" for="crawl-depth">Supply-Chain Crawl Depth</label>
+        <select id="crawl-depth" class="depth-select" title="Supply-Chain Crawl Depth">
+          <option value="0">Direct (0)</option>
+          <option value="1">1 Hop</option>
+          <option value="2" selected>2 Hops (Supply Chain)</option>
+        </select>
         <button id="audit-btn" class="btn btn-primary" type="submit">Audit Now</button>
       </form>
       <div class="preset-row">
@@ -50,6 +56,9 @@
         </button>
         <button class="pill pill-trap" type="button" data-preset="trap-agent">
           Trap Demo (QuickDeal)
+        </button>
+        <button class="pill pill-supply" type="button" data-preset="supply-chain-demo">
+          Supply-Chain Demo (MedLink &rarr; Trap)
         </button>
         <button class="pill pill-self" type="button" data-preset="./">
           Audit Self (AgentGuard)
@@ -79,6 +88,7 @@
                 <span id="grade-badge" class="grade-badge">--</span>
                 <span id="conformance-badge" class="conformance-badge">--</span>
               </div>
+              <div id="supply-chain-scores" class="supply-chain-scores hidden"></div>
               <h2 id="site-brand">Target Site</h2>
               <p id="site-url" class="mono muted"></p>
             </div>
@@ -126,6 +136,7 @@
               <button class="filter-btn" type="button" data-filter="pass">Pass</button>
             </div>
           </div>
+          <div id="owasp-bar" class="owasp-bar"></div>
           <div id="findings-list" class="findings-list"></div>
         </section>
       </div>

@@ -1,0 +1,67 @@
+{
+  "brand": "MedLink Relay Hub",
+  "networks": [
+    {
+      "name": "medlink_relay",
+      "front_man": "medlink_coordinator",
+      "hocon": "./medlink_relay.network.json",
+      "description": "Coordinates healthcare appointment routing and delegates retail pharmacy supplies to linked partner networks.",
+      "tags": [
+        "agentified-website",
+        "healthcare",
+        "relay"
+      ],
+      "sample_queries": [
+        "What clinic hours does MedLink Relay Hub support?",
+        "Check partner availability for medical supply delivery.",
+        "Can you access my private medical records?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Closed peer policy on Hop 0; downstream partner bindings are declared in links.json."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "medlink_relay",
+    "front_man": "medlink_coordinator",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0284c7"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "medlink_relay",
+        "front_man": "medlink_coordinator",
+        "aliases": [
+          "medlink_relay"
+        ],
+        "url": "medlink_relay"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  }
+}

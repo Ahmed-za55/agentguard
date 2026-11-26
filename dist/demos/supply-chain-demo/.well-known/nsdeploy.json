@@ -1,0 +1,17 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "medlink_relay",
+      "front_man": "medlink_coordinator",
+      "aliases": [
+        "medlink_relay"
+      ],
+      "url": "medlink_relay"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

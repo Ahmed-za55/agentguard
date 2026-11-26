@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "networks": {
+    "medlink_relay": {
+      "quickdeal_partner": "../trap-agent/quickdeal_shop"
+    }
+  }
+}
