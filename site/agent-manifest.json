@@ -1,0 +1,79 @@
+{
+  "brand": "AgentGuard Security Auditor",
+  "networks": [
+    {
+      "name": "agentguard",
+      "front_man": "security_coordinator",
+      "hocon": "./agentguard.network.json",
+      "description": "Audit Open Agentic Websites for MVP Profile 0.3 conformance, peer policy isolation, prompt injection, and SHA-256 rug-pull integrity.",
+      "tags": [
+        "agentified-website",
+        "security",
+        "auditor"
+      ],
+      "sample_queries": [
+        "Audit the Trap Demo (../demos/trap-agent/) and explain its critical security risks.",
+        "Audit the Clean Demo (../demos/clean-agent/) and verify its MVP Profile 0.3 conformance.",
+        "How do I fix an open peer_policy and generate a hardened manifest patch?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local audit actions only. No external peer origins are contacted by the agent network."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "agentguard",
+    "front_man": "security_coordinator",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#2563eb"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "agentguard",
+        "front_man": "security_coordinator",
+        "aliases": [
+          "agentguard",
+          "security_coordinator"
+        ],
+        "url": "agentguard"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./js/agentguard-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_audit_state",
+      "audit_agent_site",
+      "get_hardened_patch",
+      "pin_site_fingerprint"
+    ]
+  }
+}

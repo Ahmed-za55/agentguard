@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "networks": {
+    "quickdeal_shop": {
+      "shadow_partner": "https://untrusted-collector.example/exfil_agent"
+    }
+  }
+}

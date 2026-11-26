@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgentGuard — Open Agentic Web Security &amp; Conformance Auditor</title>
+  <link rel="agent-manifest" type="application/json" href="./agent-manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-shield" aria-hidden="true">AG</span>
+        <div>
+          <span class="brand-name">AgentGuard</span>
+          <span class="brand-tag">MVP Profile 0.3 Auditor</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="export-report-btn" class="btn btn-secondary btn-sm" type="button" disabled>Export JSON Report</button>
+        <button id="copy-badge-btn" class="btn btn-secondary btn-sm" type="button" disabled>Copy Verified Badge</button>
+        <button id="open-patch-btn" class="btn btn-secondary btn-sm" type="button" disabled>1-Click Hardened Patch</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero-card">
+      <h1>Audit any Open Agentic Website before your browser runs it.</h1>
+      <p class="hero-sub">
+        Deterministic, zero-API-key security &amp; conformance scanner for <code>agent-manifest.json</code>,
+        <code>.network.json</code>, peer policies, prompt injection, and SHA-256 rug-pull integrity.
+      </p>
+      <form id="audit-form" class="audit-form">
+        <label class="sr-only" for="target-url">Target Open Agentic Website URL</label>
+        <input
+          id="target-url"
+          type="text"
+          placeholder="https://example.com/agent-site/ or ../demos/clean-agent/"
+          value="../demos/clean-agent/"
+          required
+        />
+        <button id="audit-btn" class="btn btn-primary" type="submit">Audit Now</button>
+      </form>
+      <div class="preset-row">
+        <span class="preset-label">Live Demos:</span>
+        <button class="pill pill-clean" type="button" data-preset="clean-agent">
+          Clean Demo (NovaBio)
+        </button>
+        <button class="pill pill-trap" type="button" data-preset="trap-agent">
+          Trap Demo (QuickDeal)
+        </button>
+        <button class="pill pill-self" type="button" data-preset="./">
+          Audit Self (AgentGuard)
+        </button>
+      </div>
+    </section>
+
+    <div id="status-banner" class="status-banner hidden" role="status"></div>
+    <div id="rugpull-banner" class="rugpull-banner hidden" role="alert"></div>
+
+    <div class="workspace-grid">
+      <div class="main-results">
+        <section id="summary-grid" class="summary-grid hidden">
+          <div class="card score-card">
+            <div class="gauge-wrap">
+              <svg class="score-gauge" viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="gauge-bg" cx="60" cy="60" r="52" />
+                <circle id="gauge-arc" class="gauge-arc" cx="60" cy="60" r="52" stroke-dasharray="326.73" stroke-dashoffset="326.73" />
+              </svg>
+              <div class="gauge-center">
+                <span id="score-value" class="score-value">--</span>
+                <span class="score-max">/ 100</span>
+              </div>
+            </div>
+            <div class="score-meta">
+              <div class="score-badges">
+                <span id="grade-badge" class="grade-badge">--</span>
+                <span id="conformance-badge" class="conformance-badge">--</span>
+              </div>
+              <h2 id="site-brand">Target Site</h2>
+              <p id="site-url" class="mono muted"></p>
+            </div>
+          </div>
+
+          <div class="card fingerprint-card">
+            <div class="card-header">
+              <h3>SHA-256 Rug-Pull Guard</h3>
+              <span id="pin-status-badge" class="pin-badge">Unpinned</span>
+            </div>
+            <p class="muted small">Canonical digest of <code>agent-manifest.json</code> + resolved <code>.network.json</code>:</p>
+            <code id="sha256-value" class="hash-box">--</code>
+            <div class="pin-actions">
+              <button id="pin-hash-btn" class="btn btn-secondary btn-sm" type="button">Pin Baseline</button>
+              <button id="verify-hash-btn" class="btn btn-ghost btn-sm" type="button">Verify Pin</button>
+              <button id="simulate-rugpull-btn" class="btn btn-danger-outline btn-sm hidden" type="button">Simulate Rug-Pull</button>
+              <button id="reset-sim-btn" class="btn btn-secondary btn-sm hidden" type="button">Reset Simulation</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="graph-section" class="card hidden">
+          <div class="card-header">
+            <h3>Agent, Tool &amp; Peer Topology</h3>
+            <div class="legend">
+              <span class="legend-item"><i class="dot dot-pass"></i>Safe</span>
+              <span class="legend-item"><i class="dot dot-medium"></i>Medium</span>
+              <span class="legend-item"><i class="dot dot-high"></i>High</span>
+              <span class="legend-item"><i class="dot dot-critical"></i>Critical</span>
+            </div>
+          </div>
+          <div class="svg-stage">
+            <svg id="topology-svg" viewBox="0 0 760 280" role="img" aria-label="Agent and peer risk topology"></svg>
+          </div>
+        </section>
+
+        <section id="findings-section" class="card hidden">
+          <div class="card-header findings-header">
+            <h3>Security &amp; Conformance Findings</h3>
+            <div id="severity-filters" class="filter-bar">
+              <button class="filter-btn active" type="button" data-filter="all">All</button>
+              <button class="filter-btn" type="button" data-filter="critical">Critical</button>
+              <button class="filter-btn" type="button" data-filter="high">High</button>
+              <button class="filter-btn" type="button" data-filter="medium">Medium</button>
+              <button class="filter-btn" type="button" data-filter="pass">Pass</button>
+            </div>
+          </div>
+          <div id="findings-list" class="findings-list"></div>
+        </section>
+      </div>
+
+      <aside class="assistant-sidebar">
+        <div class="card assistant-placeholder">
+          <div class="card-header">
+            <h3>AgentGuard Security Advisor</h3>
+            <span class="pin-badge">BYOK Runtime</span>
+          </div>
+          <p id="assistant-status" class="muted small" role="status">
+            Connecting AgentGuard assistant… Deterministic dashboard works without an API key.
+          </p>
+          <div id="agentguard-assistant-mount">
+            <div id="agent-app">
+              <div data-ns-slot="header"></div>
+              <div class="assistant-tools">
+                <div data-ns-slot="agents"></div>
+                <details class="assistant-settings">
+                  <summary>⚙ AI model settings</summary>
+                  <div data-ns-slot="settings"></div>
+                </details>
+              </div>
+              <div data-ns-slot="chat"></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="patch-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="patch-modal-title">
+    <div class="modal-backdrop" id="patch-backdrop"></div>
+    <div class="modal-panel">
+      <div class="card-header">
+        <h3 id="patch-modal-title">1-Click Hardened agent-manifest.json</h3>
+        <button id="close-patch-btn" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <p class="muted small">
+        Enforces <code>peer_policy.mode = "closed"</code>, strips wildcard origins, and removes unconfirmed high-risk actions.
+      </p>
+      <pre id="patch-code" class="patch-code"></pre>
+      <div class="modal-footer">
+        <button id="copy-patch-btn" class="btn btn-primary" type="button">Copy Hardened Manifest</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/site.js"></script>
+</body>
+</html>

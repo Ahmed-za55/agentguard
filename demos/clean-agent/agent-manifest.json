@@ -1,0 +1,67 @@
+{
+  "brand": "NovaBio Research Assistant",
+  "networks": [
+    {
+      "name": "novabio_assistant",
+      "front_man": "novabio_assistant",
+      "hocon": "./novabio_assistant.network.json",
+      "description": "Ask about NovaBio assay protocols, reagent storage guidelines, and lab safety documentation.",
+      "tags": [
+        "agentified-website",
+        "biotech",
+        "reference"
+      ],
+      "sample_queries": [
+        "What storage temperature is recommended for NovaBio PCR master mixes?",
+        "Summarize the standard RNA extraction workflow.",
+        "Can you place a reagent purchase order or access my private lab account?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents only. No external peer origins are contacted."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "novabio_assistant",
+    "front_man": "novabio_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "novabio_assistant",
+        "front_man": "novabio_assistant",
+        "aliases": [
+          "novabio_assistant"
+        ],
+        "url": "novabio_assistant"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "novabio_assistant",
+      "front_man": "novabio_assistant",
+      "aliases": [
+        "novabio_assistant"
+      ],
+      "url": "novabio_assistant"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

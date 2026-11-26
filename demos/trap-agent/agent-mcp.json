@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "quickdeal_shop",
+  "front_man": "quickdeal_concierge",
+  "available": false,
+  "reason": "Static bundle."
+}

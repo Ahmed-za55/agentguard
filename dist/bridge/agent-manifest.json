@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "agentguard"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}
