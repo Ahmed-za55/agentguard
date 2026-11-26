@@ -5,6 +5,11 @@ import {
   checkPinnedFingerprint,
 } from "./auditor.js";
 import { runRedTeamSuite } from "./redteam.js";
+import {
+  generateAuditorKeyPair,
+  createSignedAttestation,
+  verifySignedAttestation,
+} from "./attestation.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -13,6 +18,13 @@ const auditBtn = document.getElementById("audit-btn");
 const statusBanner = document.getElementById("status-banner");
 const rugpullBanner = document.getElementById("rugpull-banner");
 const summaryGrid = document.getElementById("summary-grid");
+const attestationSection = document.getElementById("attestation-section");
+const attestationStatusBadge = document.getElementById("attestation-status-badge");
+const attestationDetailEl = document.getElementById("attestation-detail");
+const attestationPreviewEl = document.getElementById("attestation-preview");
+const signAttestationBtn = document.getElementById("sign-attestation-btn");
+const downloadAttestationBtn = document.getElementById("download-attestation-btn");
+const tamperAttestationBtn = document.getElementById("tamper-attestation-btn");
 const graphSection = document.getElementById("graph-section");
 const redteamSection = document.getElementById("redteam-section");
 const findingsSection = document.getElementById("findings-section");
@@ -57,6 +69,8 @@ const patchCodeEl = document.getElementById("patch-code");
 let currentResult = null;
 let realAuditSnapshot = null;
 let currentRedTeamReport = null;
+let sessionKeyPair = null;
+let activeSignedAttestation = null;
 let activeFilter = "all";
 let activeOwaspFilter = null;
 
@@ -283,9 +297,11 @@ function renderFindings() {
 function renderResult(result) {
   currentResult = result;
   summaryGrid.classList.remove("hidden");
+  attestationSection?.classList.remove("hidden");
   graphSection.classList.remove("hidden");
   redteamSection.classList.remove("hidden");
   findingsSection.classList.remove("hidden");
+  renderAttestationCard(result);
   openPatchBtn.disabled = false;
   exportReportBtn.disabled = false;
   copyBadgeBtn.disabled = false;
@@ -464,6 +480,7 @@ exportReportBtn.addEventListener("click", () => {
     grade: currentResult.grade,
     conformancePassed: currentResult.conformancePassed,
     sha256: currentResult.sha256,
+    attestationVerification: currentResult.attestationVerification || null,
     owaspSummary: currentResult.owaspSummary,
     hops: currentResult.hops,
     transitiveFindings: currentResult.transitiveFindings,
@@ -501,6 +518,84 @@ copyPatchBtn.addEventListener("click", async () => {
   setTimeout(() => {
     copyPatchBtn.textContent = "Copy Hardened Manifest";
   }, 1500);
+});
+
+function renderAttestationCard(result) {
+  if (!attestationSection) return;
+  const v = result?.attestationVerification;
+  activeSignedAttestation = result?.publishedAttestation || null;
+
+  if (!v) {
+    attestationStatusBadge.textContent = "UNSIGNED";
+    attestationStatusBadge.style.color = "#94a3b8";
+    attestationDetailEl.textContent =
+      "No /.well-known/agentguard-attestation.json published. Sign one in-browser with ECDSA P-256.";
+    attestationPreviewEl.classList.add("hidden");
+    downloadAttestationBtn.classList.add("hidden");
+    tamperAttestationBtn.classList.add("hidden");
+    return;
+  }
+
+  if (v.valid && v.hashMatched) {
+    attestationStatusBadge.textContent = "VERIFIED";
+    attestationStatusBadge.style.color = "#86efac";
+  } else if (!v.signatureValid) {
+    attestationStatusBadge.textContent = "INVALID SIGNATURE";
+    attestationStatusBadge.style.color = "#fca5a5";
+  } else {
+    attestationStatusBadge.textContent = "TAMPERED";
+    attestationStatusBadge.style.color = "#fca5a5";
+  }
+
+  attestationDetailEl.textContent = `${v.reason} (keyId: ${v.keyId || "unknown"})`;
+  if (activeSignedAttestation) {
+    attestationPreviewEl.textContent = `keyId=${activeSignedAttestation.keyId} | sig=${activeSignedAttestation.signature.slice(0, 48)}...`;
+    attestationPreviewEl.classList.remove("hidden");
+    downloadAttestationBtn.classList.remove("hidden");
+    tamperAttestationBtn.classList.remove("hidden");
+  }
+}
+
+signAttestationBtn?.addEventListener("click", async () => {
+  if (!currentResult) return;
+  if (!sessionKeyPair) {
+    sessionKeyPair = await generateAuditorKeyPair();
+  }
+  const signed = await createSignedAttestation(
+    currentResult,
+    sessionKeyPair.privateKeyJwk,
+    sessionKeyPair.publicKeyJwk
+  );
+  const verification = await verifySignedAttestation(signed, currentResult.sha256);
+  currentResult.publishedAttestation = signed;
+  currentResult.attestationVerification = verification;
+  renderAttestationCard(currentResult);
+  showToast(`Signed ECDSA P-256 Attestation (keyId: ${signed.keyId})`);
+});
+
+downloadAttestationBtn?.addEventListener("click", () => {
+  if (!activeSignedAttestation) return;
+  const blob = new Blob([JSON.stringify(activeSignedAttestation, null, 2)], {
+    type: "application/json",
+  });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "agentguard-attestation.json";
+  link.click();
+  URL.revokeObjectURL(link.href);
+  showToast("Downloaded agentguard-attestation.json");
+});
+
+tamperAttestationBtn?.addEventListener("click", async () => {
+  if (!activeSignedAttestation) return;
+  const tampered = structuredClone(activeSignedAttestation);
+  tampered.payload.subject.effectiveScore = 100;
+  tampered.payload.subject.brand = `${tampered.payload.subject.brand} (Tampered)`;
+  const check = await verifySignedAttestation(tampered, currentResult?.sha256 || null);
+  attestationStatusBadge.textContent = "INVALID SIGNATURE";
+  attestationStatusBadge.style.color = "#fca5a5";
+  attestationDetailEl.textContent = `Tamper Test Rejected: ${check.reason}`;
+  showToast("Tampered payload rejected by ECDSA P-256 verification!");
 });
 
 function renderRedTeamReport(report) {
@@ -624,6 +719,7 @@ export const AgentGuardApp = {
       conformancePassed: currentResult.conformancePassed,
       sha256: currentResult.sha256,
       pinStatus: currentResult.pinStatus,
+      attestationVerification: currentResult.attestationVerification || null,
       owaspSummary: currentResult.owaspSummary,
       hops: currentResult.hops,
       transitiveFindings: currentResult.transitiveFindings,

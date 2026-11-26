@@ -110,6 +110,30 @@
           </div>
         </section>
 
+        <section id="attestation-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Cryptographic Trust Attestation (ECDSA P-256)</h3>
+              <span id="attestation-status-badge" class="pin-badge">UNSIGNED</span>
+            </div>
+            <div class="redteam-actions">
+              <button id="sign-attestation-btn" class="btn btn-primary btn-sm" type="button">
+                Sign &amp; Export Attestation
+              </button>
+              <button id="download-attestation-btn" class="btn btn-secondary btn-sm hidden" type="button">
+                Download agentguard-attestation.json
+              </button>
+              <button id="tamper-attestation-btn" class="btn btn-danger-outline btn-sm hidden" type="button">
+                Verify Tamper Test
+              </button>
+            </div>
+          </div>
+          <p id="attestation-detail" class="muted small">
+            Checks <code>/.well-known/agentguard-attestation.json</code> or lets you sign a new ECDSA P-256 attestation in-browser.
+          </p>
+          <code id="attestation-preview" class="hash-box hidden"></code>
+        </section>
+
         <section id="graph-section" class="card hidden">
           <div class="card-header">
             <h3>Agent, Tool &amp; Peer Topology</h3>

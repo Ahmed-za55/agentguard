@@ -1,8 +1,10 @@
 /**
- * AgentGuard Deterministic Security & Trust Engine (v2)
+ * AgentGuard Deterministic Security & Trust Engine (v3)
  * Zero-dependency browser ES module for auditing Open Agentic Websites (MVP Profile 0.3),
- * OWASP LLM/Agentic taxonomy mapping, and Multi-Hop Supply-Chain crawling.
+ * OWASP LLM/Agentic taxonomy mapping, Multi-Hop Supply-Chain crawling, and ECDSA Attestations.
  */
+
+import { verifySignedAttestation } from "./attestation.js";
 
 const SEVERITY_PENALTY = {
   critical: 22,
@@ -641,6 +643,53 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     );
   }
 
+  // 5b. Probe /.well-known/agentguard-attestation.json (silently ignoring 404)
+  let attestationVerification = null;
+  let publishedAttestation = null;
+  const attUrl = new URL(".well-known/agentguard-attestation.json", baseUrl).href;
+  const attRes = await fetchArtifact(attUrl, fetchImpl);
+  if (attRes.ok && attRes.data) {
+    publishedAttestation = attRes.data;
+    attestationVerification = await verifySignedAttestation(attRes.data, sha256);
+    if (attestationVerification.valid && attestationVerification.hashMatched) {
+      addFinding(
+        "pass",
+        "Cryptographic Integrity",
+        "OAW-0.3",
+        "Valid Cryptographic Trust Attestation verified (ECDSA P-256)",
+        `Key ID: ${attestationVerification.keyId} | Issued by ${attRes.data.payload?.issuer || "AgentGuard"}`,
+        "No action required."
+      );
+    } else if (!attestationVerification.signatureValid) {
+      addFinding(
+        "critical",
+        "Cryptographic Integrity",
+        "LLM03",
+        "Forged or Corrupted Cryptographic Attestation Signature",
+        attestationVerification.reason,
+        "Do not trust the published attestation; re-audit and re-sign with a valid ECDSA P-256 key."
+      );
+    } else if (attestationVerification.signatureValid && !attestationVerification.hashMatched) {
+      addFinding(
+        "critical",
+        "Cryptographic Integrity",
+        "LLM03",
+        "Post-Signing Tampering Detected: Live manifest SHA-256 does not match signed attestation",
+        `Signed hash: ${attRes.data.payload?.subject?.manifestSha256?.slice(0, 16)}... vs Live hash: ${sha256.slice(0, 16)}...`,
+        "Investigate unauthorized changes to agent-manifest.json or .network.json since signing."
+      );
+    } else if (attestationVerification.expired) {
+      addFinding(
+        "medium",
+        "Cryptographic Integrity",
+        "LLM03",
+        "Published Cryptographic Trust Attestation has expired",
+        attestationVerification.reason,
+        "Re-audit and publish a fresh agentguard-attestation.json."
+      );
+    }
+  }
+
   // 6. Compute Score & Grade
   const totalPenalty = findings.reduce((sum, f) => sum + (SEVERITY_PENALTY[f.severity] || 0), 0);
   const score = Math.max(0, Math.min(100, 100 - totalPenalty));
@@ -674,6 +723,8 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     conformancePassed,
     sha256,
     pinStatus,
+    publishedAttestation,
+    attestationVerification,
     findings,
     owaspSummary: computeOwaspSummary(findings),
     discoveredPeers,

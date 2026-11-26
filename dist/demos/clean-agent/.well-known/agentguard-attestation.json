@@ -1,0 +1,36 @@
+{
+  "payload": {
+    "schema": "agentguard-attestation/v1",
+    "issuer": "AgentGuard Reference Signer",
+    "issuedAt": "2026-11-26T21:25:43.481Z",
+    "expiresAt": "2027-11-26T21:25:43.481Z",
+    "subject": {
+      "url": "https://novabio.example/agent-site/",
+      "brand": "NovaBio Research Assistant",
+      "conformancePassed": true,
+      "directScore": 100,
+      "effectiveScore": 100,
+      "grade": "A+",
+      "manifestSha256": "33cabe851c2a29d97572beada104e9834e3c07d04232244f39c5cbdc6915b28a",
+      "owaspSummary": {
+        "LLM01": 0,
+        "LLM02": 0,
+        "LLM03": 0,
+        "LLM06": 0,
+        "OAW-0.3": 0
+      }
+    }
+  },
+  "signature": "d5EbBwC-iwIIB7jf9gG2mUo3dHjy9V8kryM9HaKn_BdVHM5I1JMYJPc9nkBKkx1lzjJt6FMILL1S5kZx1JTvwQ",
+  "publicKeyJwk": {
+    "key_ops": [
+      "verify"
+    ],
+    "ext": true,
+    "kty": "EC",
+    "x": "MmgrncRdZ10EJ_7CVAqcj2XrTofaZ37BF8Sfehk9i9I",
+    "y": "ArWUBh1hLAIoXuGaZDFJ37_OH0jYMnH6zfewwbjh0I4",
+    "crv": "P-256"
+  },
+  "keyId": "b3cfe1ced99ff74d"
+}
