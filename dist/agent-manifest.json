@@ -73,6 +73,7 @@
       "get_audit_state",
       "audit_agent_site",
       "get_hardened_patch",
+      "run_redteam_simulation",
       "pin_site_fingerprint"
     ]
   }

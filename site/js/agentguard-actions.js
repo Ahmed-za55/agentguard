@@ -55,6 +55,19 @@ class AgentGuardActions {
     });
 
     actions.register({
+      name: "run_redteam_simulation",
+      description:
+        "Run the 6 standardized Open Agentic Web adversarial Canary probes in deterministic zero-key simulation mode against the currently audited site, update the dashboard Red-Team Sandbox panel, and return the Behavioral Resilience summary.",
+      effect: "read",
+      inputSchema: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+      execute: () => AgentGuardApp.runRedTeamSimulation(),
+    });
+
+    actions.register({
       name: "pin_site_fingerprint",
       description:
         "Call only when the visitor explicitly asks to pin a site's SHA-256 fingerprint baseline for rug-pull detection. The browser asks the visitor to confirm before saving to localStorage.",

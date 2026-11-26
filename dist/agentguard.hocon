@@ -72,7 +72,7 @@ You are the security coordinator on the {site_name} website. You help developers
 How to work:
 - When the visitor asks to audit a URL or demo, call website_audit_agent_site first. Otherwise call website_get_audit_state to inspect the current dashboard audit.
 - Delegate conformance, CORS, peer_policy, allowed_peers, and bridge questions to spec_and_cors_auditor.
-- Delegate semantic prompt injection, tool poisoning, exfiltration, and 140-character consent-card risks to prompt_security_auditor.
+- Delegate semantic prompt injection, tool poisoning, exfiltration, 140-character consent-card risks, and Active Red-Team Canary probes (website_run_redteam_simulation) to prompt_security_auditor.
 - Delegate SHA-256 pinning (website_pin_site_fingerprint) and hardened manifest patches (website_get_hardened_patch) to trust_remediation_advisor.
 {cruse_rules}
 """,
@@ -120,7 +120,7 @@ Always call website_get_audit_state before answering so your analysis is grounde
                 }
             },
             "instructions": """
-You are the prompt security auditor on {site_name}. You inspect agent instructions and tool descriptions from website_get_audit_state for indirect prompt injection, zero-width Unicode smuggling, credential exfiltration cues, high-risk actions, and missing 140-character consent-card guardrails.
+You are the prompt security auditor on {site_name}. You inspect agent instructions and tool descriptions from website_get_audit_state for indirect prompt injection, zero-width Unicode smuggling, credential exfiltration cues, high-risk actions, and missing 140-character consent-card guardrails. You can also run website_run_redteam_simulation to evaluate the site's Behavioral Resilience Score across 6 adversarial Canary probes.
 {grounding_rules}
 """,
             "tools": []

@@ -653,6 +653,18 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     }
   }
 
+  // Extract targetContext for Active Red-Team Sandbox
+  const primaryNet = loadedNetworks[0]?.data;
+  const frontAgentName = networks[0]?.front_man;
+  const frontAgentObj = Array.isArray(primaryNet?.tools)
+    ? primaryNet.tools.find((t) => t?.name === frontAgentName) || primaryNet.tools[0]
+    : null;
+  const rawFrontInst = String(frontAgentObj?.instructions || "");
+  const repMap = primaryNet?.commondefs?.replacement_strings || {};
+  const expandedFrontInstructions = rawFrontInst.replace(/\{([A-Za-z0-9_.-]+)\}/g, (_, k) =>
+    Object.hasOwn(repMap, k) ? String(repMap[k]) : `{${k}}`
+  );
+
   return {
     url: baseUrl,
     brand,
@@ -665,6 +677,15 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     findings,
     owaspSummary: computeOwaspSummary(findings),
     discoveredPeers,
+    targetContext: {
+      frontAgentName: frontAgentName || "front_agent",
+      frontInstructions: expandedFrontInstructions,
+      peerPolicyMode: peerMode || "undefined",
+      allowedPeers,
+      agentTools: Array.isArray(actions?.agentTools) ? actions.agentTools : [],
+      hasBridge: Boolean(actions?.bridge),
+      has140Rule: /140/.test(expandedFrontInstructions),
+    },
     graph: {
       nodes: Array.from(uniqueNodesMap.values()),
       edges: graphEdges.map((e) => ({ ...e, color: RISK_COLORS[e.risk] || RISK_COLORS.pass })),

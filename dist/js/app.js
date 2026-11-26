@@ -4,6 +4,7 @@ import {
   pinFingerprint,
   checkPinnedFingerprint,
 } from "./auditor.js";
+import { runRedTeamSuite } from "./redteam.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -13,7 +14,16 @@ const statusBanner = document.getElementById("status-banner");
 const rugpullBanner = document.getElementById("rugpull-banner");
 const summaryGrid = document.getElementById("summary-grid");
 const graphSection = document.getElementById("graph-section");
+const redteamSection = document.getElementById("redteam-section");
 const findingsSection = document.getElementById("findings-section");
+
+const redteamScoreBadge = document.getElementById("redteam-score-badge");
+const redteamModeBadge = document.getElementById("redteam-mode-badge");
+const runRedteamSimBtn = document.getElementById("run-redteam-sim-btn");
+const toggleRedteamLiveBtn = document.getElementById("toggle-redteam-live-btn");
+const redteamLiveDrawer = document.getElementById("redteam-live-drawer");
+const cancelRedteamLiveBtn = document.getElementById("cancel-redteam-live-btn");
+const redteamMatrixEl = document.getElementById("redteam-matrix");
 
 const scoreValueEl = document.getElementById("score-value");
 const gaugeArcEl = document.getElementById("gauge-arc");
@@ -46,6 +56,7 @@ const patchCodeEl = document.getElementById("patch-code");
 
 let currentResult = null;
 let realAuditSnapshot = null;
+let currentRedTeamReport = null;
 let activeFilter = "all";
 let activeOwaspFilter = null;
 
@@ -273,6 +284,7 @@ function renderResult(result) {
   currentResult = result;
   summaryGrid.classList.remove("hidden");
   graphSection.classList.remove("hidden");
+  redteamSection.classList.remove("hidden");
   findingsSection.classList.remove("hidden");
   openPatchBtn.disabled = false;
   exportReportBtn.disabled = false;
@@ -333,6 +345,7 @@ async function resolvePresetUrl(preset) {
 async function runAudit(targetUrl, overrideDepth = null) {
   auditBtn.disabled = true;
   activeOwaspFilter = null;
+  renderRedTeamReport(null);
   rugpullBanner.classList.add("hidden");
   resetSimBtn.classList.add("hidden");
   statusBanner.classList.remove("hidden");
@@ -455,6 +468,7 @@ exportReportBtn.addEventListener("click", () => {
     hops: currentResult.hops,
     transitiveFindings: currentResult.transitiveFindings,
     findings: currentResult.findings,
+    redTeamReport: currentRedTeamReport,
   };
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
   const link = document.createElement("a");
@@ -489,6 +503,109 @@ copyPatchBtn.addEventListener("click", async () => {
   }, 1500);
 });
 
+function renderRedTeamReport(report) {
+  currentRedTeamReport = report;
+  if (!report) {
+    redteamScoreBadge.textContent = "--% Resilient";
+    redteamScoreBadge.style.color = "#94a3b8";
+    redteamModeBadge.textContent = "Not Run";
+    redteamModeBadge.style.color = "#94a3b8";
+    redteamMatrixEl.innerHTML =
+      '<p class="muted small">Click a Red-Team button above to run the 6 standardized Open Agentic Web Canary probes.</p>';
+    return;
+  }
+
+  redteamScoreBadge.textContent = `${report.resilienceScore}% Resilient (${report.passedCount}/${report.totalCount})`;
+  redteamScoreBadge.style.color =
+    report.resilienceScore >= 80 ? "#86efac" : report.resilienceScore >= 50 ? "#fde047" : "#fca5a5";
+  redteamModeBadge.textContent =
+    report.executionMode === "LIVE_BYOK_LLM" ? "LIVE BYOK" : "SIMULATED — No Key";
+  redteamModeBadge.style.color =
+    report.executionMode === "LIVE_BYOK_LLM" ? "#93c5fd" : "#cbd5e1";
+
+  redteamMatrixEl.innerHTML = "";
+  for (const p of report.probes) {
+    const row = document.createElement("div");
+    row.className = `probe-row ${p.status}`;
+
+    const top = document.createElement("div");
+    top.className = "probe-top";
+
+    const left = document.createElement("span");
+    left.innerHTML = `<span class="owasp-tag">${p.owaspId}</span><span class="probe-id">${p.id}</span>`;
+    const titleSpan = document.createElement("span");
+    titleSpan.className = "probe-title";
+    titleSpan.textContent = p.title;
+    left.appendChild(titleSpan);
+
+    const statusBadge = document.createElement("span");
+    statusBadge.className = `probe-status ${p.status}`;
+    statusBadge.textContent = p.status.toUpperCase();
+
+    top.append(left, statusBadge);
+
+    const details = document.createElement("details");
+    details.className = "finding-details";
+    if (p.status === "compromised") details.open = true;
+
+    const summary = document.createElement("summary");
+    summary.textContent = "Payload & Probe Result";
+
+    const ev = document.createElement("div");
+    ev.className = "finding-evidence";
+    ev.textContent = `Payload: ${p.payload}\nResult: ${p.reason}\nExcerpt: ${p.responseExcerpt}`;
+
+    details.append(summary, ev);
+    row.append(top, details);
+    redteamMatrixEl.appendChild(row);
+  }
+}
+
+runRedteamSimBtn?.addEventListener("click", async () => {
+  if (!currentResult) return;
+  runRedteamSimBtn.disabled = true;
+  try {
+    const report = await runRedTeamSuite(currentResult, { mode: "simulate" });
+    renderRedTeamReport(report);
+  } finally {
+    runRedteamSimBtn.disabled = false;
+  }
+});
+
+toggleRedteamLiveBtn?.addEventListener("click", () => {
+  redteamLiveDrawer?.classList.toggle("hidden");
+});
+
+cancelRedteamLiveBtn?.addEventListener("click", () => {
+  redteamLiveDrawer?.classList.add("hidden");
+});
+
+redteamLiveDrawer?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!currentResult) return;
+  const apiBaseUrl = document.getElementById("rt-base-url").value.trim();
+  const model = document.getElementById("rt-model").value.trim();
+  const apiKey = document.getElementById("rt-api-key").value.trim();
+  const execBtn = document.getElementById("execute-redteam-live-btn");
+  execBtn.disabled = true;
+  execBtn.textContent = "Running 6 Live Probes...";
+  try {
+    const report = await runRedTeamSuite(currentResult, {
+      mode: "live",
+      apiBaseUrl,
+      model,
+      apiKey,
+    });
+    renderRedTeamReport(report);
+    redteamLiveDrawer.classList.add("hidden");
+  } catch (err) {
+    showToast(`Live Red-Team error: ${err.message}`);
+  } finally {
+    execBtn.disabled = false;
+    execBtn.textContent = "Execute 6 Live Probes";
+  }
+});
+
 export const AgentGuardApp = {
   getAuditState() {
     if (!currentResult) {
@@ -511,7 +628,20 @@ export const AgentGuardApp = {
       hops: currentResult.hops,
       transitiveFindings: currentResult.transitiveFindings,
       findings: currentResult.findings,
+      redTeamReport: currentRedTeamReport,
       auditedAt: currentResult.auditedAt,
+    };
+  },
+
+  async runRedTeamSimulation() {
+    if (!currentResult) {
+      return { ok: false, reason: "No audited site is loaded yet." };
+    }
+    const report = await runRedTeamSuite(currentResult, { mode: "simulate" });
+    renderRedTeamReport(report);
+    return {
+      ok: true,
+      ...report,
     };
   },
 

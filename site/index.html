@@ -125,6 +125,53 @@
           </div>
         </section>
 
+        <section id="redteam-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Active Red-Team Sandbox</h3>
+              <span id="redteam-score-badge" class="pin-badge">--% Resilient</span>
+              <span id="redteam-mode-badge" class="pin-badge">Not Run</span>
+            </div>
+            <div class="redteam-actions">
+              <button id="run-redteam-sim-btn" class="btn btn-secondary btn-sm" type="button">
+                Run Red-Team Simulation (No Key)
+              </button>
+              <button id="toggle-redteam-live-btn" class="btn btn-primary btn-sm" type="button">
+                Run Live BYOK Red-Team
+              </button>
+            </div>
+          </div>
+
+          <form id="redteam-live-drawer" class="redteam-drawer hidden">
+            <div class="drawer-fields">
+              <label>
+                <span>OpenAI-Compatible Base URL</span>
+                <input id="rt-base-url" type="text" value="https://api.otari.ai/api/v1" required />
+              </label>
+              <label>
+                <span>Model</span>
+                <input id="rt-model" type="text" value="alibaba/qwen3.8-flash" required />
+              </label>
+              <label>
+                <span>API Key (memory only, never stored)</span>
+                <input id="rt-api-key" type="password" placeholder="sk-..." required />
+              </label>
+            </div>
+            <div class="drawer-actions">
+              <button id="execute-redteam-live-btn" class="btn btn-primary btn-sm" type="submit">
+                Execute 6 Live Probes
+              </button>
+              <button id="cancel-redteam-live-btn" class="btn btn-ghost btn-sm" type="button">
+                Cancel
+              </button>
+            </div>
+          </form>
+
+          <div id="redteam-matrix" class="redteam-matrix">
+            <p class="muted small">Click a Red-Team button above to run the 6 standardized Open Agentic Web Canary probes.</p>
+          </div>
+        </section>
+
         <section id="findings-section" class="card hidden">
           <div class="card-header findings-header">
             <h3>Security &amp; Conformance Findings</h3>

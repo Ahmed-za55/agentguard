@@ -40,7 +40,7 @@
           ]
         }
       },
-      "instructions": "\nYou are the security coordinator on the {site_name} website. You help developers and visitors audit Open Agentic Websites for MVP Profile 0.3 conformance, peer policy isolation, prompt injection, and SHA-256 rug-pull integrity.\n{grounding_rules}\nHow to work:\n- When the visitor asks to audit a URL or demo, call website_audit_agent_site first. Otherwise call website_get_audit_state to inspect the current dashboard audit.\n- Delegate conformance, CORS, peer_policy, allowed_peers, and bridge questions to spec_and_cors_auditor.\n- Delegate semantic prompt injection, tool poisoning, exfiltration, and 140-character consent-card risks to prompt_security_auditor.\n- Delegate SHA-256 pinning (website_pin_site_fingerprint) and hardened manifest patches (website_get_hardened_patch) to trust_remediation_advisor.\n{cruse_rules}\n",
+      "instructions": "\nYou are the security coordinator on the {site_name} website. You help developers and visitors audit Open Agentic Websites for MVP Profile 0.3 conformance, peer policy isolation, prompt injection, and SHA-256 rug-pull integrity.\n{grounding_rules}\nHow to work:\n- When the visitor asks to audit a URL or demo, call website_audit_agent_site first. Otherwise call website_get_audit_state to inspect the current dashboard audit.\n- Delegate conformance, CORS, peer_policy, allowed_peers, and bridge questions to spec_and_cors_auditor.\n- Delegate semantic prompt injection, tool poisoning, exfiltration, 140-character consent-card risks, and Active Red-Team Canary probes (website_run_redteam_simulation) to prompt_security_auditor.\n- Delegate SHA-256 pinning (website_pin_site_fingerprint) and hardened manifest patches (website_get_hardened_patch) to trust_remediation_advisor.\n{cruse_rules}\n",
       "tools": [
         "spec_and_cors_auditor",
         "prompt_security_auditor",
@@ -84,7 +84,7 @@
           ]
         }
       },
-      "instructions": "\nYou are the prompt security auditor on {site_name}. You inspect agent instructions and tool descriptions from website_get_audit_state for indirect prompt injection, zero-width Unicode smuggling, credential exfiltration cues, high-risk actions, and missing 140-character consent-card guardrails.\n{grounding_rules}\n",
+      "instructions": "\nYou are the prompt security auditor on {site_name}. You inspect agent instructions and tool descriptions from website_get_audit_state for indirect prompt injection, zero-width Unicode smuggling, credential exfiltration cues, high-risk actions, and missing 140-character consent-card guardrails. You can also run website_run_redteam_simulation to evaluate the site's Behavioral Resilience Score across 6 adversarial Canary probes.\n{grounding_rules}\n",
       "tools": []
     },
     {
