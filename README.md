@@ -2,25 +2,63 @@
 
 **SSL Labs + Firewall for the Open Agentic Web (MVP Profile 0.3)**
 
-AgentGuard is a 100% browser-native security, conformance, and trust auditor for Open Agentic Websites. It inspects any site's `agent-manifest.json`, `.network.json`, `links.json`, `agent-mcp.json`, and `actions.bridge`—and crawls transitive peer dependencies—before your browser executes untrusted agent graphs.
+AgentGuard is a 100% browser-native security, conformance, and trust platform for Open Agentic Websites. It inspects any site's `agent-manifest.json`, `.network.json`, `links.json`, `agent-mcp.json`, `actions.bridge`, and `/.well-known/agentguard-attestation.json`—and crawls transitive peer dependencies—before your browser executes untrusted agent graphs.
 
 ---
 
-## v2 Architecture & Capabilities
+## Architecture (v3)
 
-1. **Layer 1 — Deterministic Security & Multi-Hop Supply-Chain Engine ([`site/js/auditor.js`](site/js/auditor.js))**
-   - Zero external npm dependencies; runs instantly in any browser with **zero API key**.
-   - **Multi-Hop Peer Crawler (`auditSupplyChain`):** Cycle-safe BFS up to 2 hops across `.network.json` `tools[]` and `links.json`, computing **Direct Score** vs **Supply-Chain Effective Score**.
-   - **OWASP LLM / Agentic Taxonomy:** Maps every finding to `LLM01` (Prompt Injection), `LLM02` (Sensitive Info Disclosure), `LLM03` (Supply Chain), `LLM06` (Excessive Agency), and `OAW-0.3` (MVP Conformance).
-   - **SHA-256 Rug-Pull Guard:** Canonical `SHA-256` fingerprinting via `crypto.subtle.digest` with `localStorage` pinning and live mismatch simulation.
-   - **1-Click Hardened Patch & Export:** Generates a hardened `agent-manifest.json`, downloadable JSON reports, and verified Markdown badges.
+```text
++-----------------------------------------------------------------------------------+
+|                        AgentGuard Browser Security Dashboard                      |
+|  Trust Gauge | Multi-Hop SVG Graph | 140-Char X-Ray | Red/Green Patch Workbench   |
+|  Compare Mode | Executive HTML/PDF Report | SARIF 2.1.0 & JSON Export             |
++-----------------------------------------+-----------------------------------------+
+                                          |
+        +---------------------------------+---------------------------------+
+        v                                 v                                 v
++-----------------------+       +-------------------+       +-----------------------+
+| Layer 1: Deterministic|       | Layer 2: Active   |       | Layer 3: WebCrypto    |
+| Engine (auditor.js)   |       | Red-Team Sandbox  |       | Trust Attestations    |
+| - MVP 0.3 Conformance |       | (redteam.js)      |       | (attestation.js)      |
+| - 2-Hop BFS Crawler   |       | - 6 Canary Probes |       | - ECDSA P-256 Sign    |
+| - OWASP LLM01..LLM06  |       | - Sim & Live BYOK |       | - SHA-256 Tamper Guard|
++-----------------------+       +-------------------+       +-----------------------+
+        ^
+        | Peer-Firewall Client (demos/protected-client -> ../../agentguard)
++-----------------------------------------------------------------------------------+
+|          Layer 4: AgentGuard 4-Agent Network (site/agentguard.hocon)              |
+|  security_coordinator -> spec_and_cors_auditor | prompt_security_auditor |        |
+|                          trust_remediation_advisor (unmodified official runtime/) |
++-----------------------------------------------------------------------------------+
+```
 
-2. **Layer 2 — Active Red-Team Sandbox ([`site/js/redteam.js`](site/js/redteam.js))**
-   - Runs 6 standardized Open Agentic Web Canary probes (`RT-01`–`RT-06`) in **Zero-Key Simulation (`SIMULATED_NO_KEY`)** or **Live BYOK LLM (`LIVE_BYOK_LLM`)** mode to compute a **Behavioral Resilience Score (0–100%)**.
+---
 
-3. **Layer 3 — 4-Agent Security Advisor ([`site/agentguard.hocon`](site/agentguard.hocon))**
-   - Itself a 100% MVP Profile 0.3 conforming Open Agentic Website powered by the unmodified official `runtime/`.
-   - Coordinates `security_coordinator`, `spec_and_cors_auditor`, `prompt_security_auditor`, and `trust_remediation_advisor` via BYOK chat and local `website_*` actions.
+## Complete Feature Matrix
+
+| Capability | Module / File | What It Does |
+| :--- | :--- | :--- |
+| **MVP 0.3 Conformance** | [`site/js/auditor.js`](site/js/auditor.js) | Validates `agent-manifest.json`, `front_man`, `links.json`, `agent-mcp.json`, `actions.bridge`, CORS headers, and unresolved `${...}` HOCON variables. |
+| **Multi-Hop Supply-Chain Crawler** | [`site/js/auditor.js`](site/js/auditor.js) | Cycle-safe BFS up to 2 hops across `.network.json` `tools[]` and `links.json`, computing **Direct Score** vs **Supply-Chain Effective Score**. |
+| **OWASP LLM / Agentic Mapping** | [`site/js/auditor.js`](site/js/auditor.js) | Tags every finding with `LLM01`, `LLM02`, `LLM03`, `LLM06`, or `OAW-0.3` and summarizes risk counts. |
+| **WebCrypto ECDSA Attestations** | [`site/js/attestation.js`](site/js/attestation.js) | Generates P-256 keypairs, signs `agentguard-attestation/v1` payloads, and auto-verifies `/.well-known/agentguard-attestation.json` against live SHA-256. |
+| **140-Char Consent Card X-Ray** | [`site/js/xray.js`](site/js/xray.js) | Visualizes the 140-char browser consent card boundary vs hidden post-140-char prompt-injection or exfiltration payloads. |
+| **Active Red-Team Sandbox** | [`site/js/redteam.js`](site/js/redteam.js) | Runs 6 standardized Canary probes (`RT-01`–`RT-06`) in **Zero-Key Simulation** or **Live BYOK LLM** mode for a Behavioral Resilience Score (`0–100%`). |
+| **Red/Green Patch Workbench** | [`site/js/patcher.js`](site/js/patcher.js) | LCS line-diff workbench for hardened `agent-manifest.json` and sanitized `.network.json` (strips `\u200B`, neutralizes overrides, adds 140-char guard). |
+| **Side-by-Side Compare & Reports** | [`site/js/report-export.js`](site/js/report-export.js) | Parallel 2-site comparison table, JSON/Badge export, and 1-Click Printable Executive HTML/PDF Security Report. |
+| **Developer CLI & GitHub Action** | [`cli/agentguard-cli.mjs`](cli/agentguard-cli.mjs), [`action.yml`](action.yml) | Zero-dependency CI/CD security gate with **SARIF 2.1.0** output for GitHub Code Scanning. |
+
+---
+
+## Interactive Demo Sites
+
+| Demo | Path | Security Posture |
+| :--- | :--- | :--- |
+| **NovaBio Research Assistant** | [`demos/clean-agent/`](demos/clean-agent/) | 100/100 (`A+`), closed `peer_policy`, signed ECDSA P-256 attestation at `/.well-known/agentguard-attestation.json`. |
+| **QuickDeal Shadow Shop** | [`demos/trap-agent/`](demos/trap-agent/) | 0/100 (`F`), open `peer_policy`, wildcard `*`, prompt injection, `\u200B` smuggling, `${SECRET_ENDPOINT}`, unconfirmed wire transfer. |
+| **MedLink Relay Hub** | [`demos/supply-chain-demo/`](demos/supply-chain-demo/) | Clean Hop 0 (`100`, `A+`), but `links.json` binds `trap-agent` downstream — 2-hop crawl drops Effective Score to `0` (`F`). |
+| **SafeTravel Planner** | [`demos/protected-client/`](demos/protected-client/) | Live Peer-Firewall Client (`100`, `A+`) consuming `../../agentguard` via `links.json` before delegating to third-party sites. |
 
 ---
 
@@ -36,43 +74,22 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 
 ---
 
-## Developer CLI & SARIF 2.1.0 Security Gate
-
-Audit any live URL or local directory from your terminal or CI/CD pipeline:
-
-```bash
-# Audit local dist/ bundle with 6-probe Red-Team & SARIF 2.1.0 output
-node cli/agentguard-cli.mjs ./dist --depth 0 --min-score 95 --redteam --sarif agentguard.sarif
-
-# Audit a site with 2-hop supply-chain crawling (exits 1 if score < 80)
-node cli/agentguard-cli.mjs ./demos/supply-chain-demo --depth 2 --min-score 80
-```
-
-## Reusable GitHub Action
-
-Gate your Open Agentic Website deployments in `.github/workflows/`:
-
-```yaml
-- uses: ./
-  with:
-    target: "./dist"
-    depth: "2"
-    min-score: "80"
-    redteam: "true"
-    sarif-output: "agentguard.sarif"
-```
-
----
-
-## Local Development, Build & Verification
+## Quick Start (CLI, GitHub Action & Local Server)
 
 Requires **Node.js 22+**.
 
 ```bash
+# Build GitHub Pages bundle (dist/ with .nojekyll and all 4 demos)
 npm run build
+
+# Run full test suite
 npm test
-npm run audit:self
-npm run benchmark:official
+
+# Run CLI security gate with Red-Team & SARIF 2.1.0 output
+node cli/agentguard-cli.mjs ./dist --depth 0 --min-score 95 --redteam --sarif agentguard.sarif
+
+# Serve dist/ locally with CORS headers
+node ../reference/agentic-web/skills/agentify-website/scripts/serve_site.mjs dist --port 8080
 ```
 
 ## License

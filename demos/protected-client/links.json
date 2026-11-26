@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "networks": {
+    "safetravel_planner": {
+      "agentguard_firewall": "../../agentguard"
+    }
+  }
+}

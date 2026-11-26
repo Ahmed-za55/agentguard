@@ -27,6 +27,11 @@ async function buildDist() {
     path.join(DIST_DIR, "demos", "supply-chain-demo"),
     { recursive: true }
   );
+  await cp(
+    path.join(DEMOS_DIR, "protected-client"),
+    path.join(DIST_DIR, "demos", "protected-client"),
+    { recursive: true }
+  );
 
   // 3. Create .nojekyll so GitHub Pages serves .well-known/ without filtering dot-directories
   await writeFile(path.join(DIST_DIR, ".nojekyll"), "", "utf8");

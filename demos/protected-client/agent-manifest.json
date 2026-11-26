@@ -1,0 +1,67 @@
+{
+  "brand": "SafeTravel Planner",
+  "networks": [
+    {
+      "name": "safetravel_planner",
+      "front_man": "travel_coordinator",
+      "hocon": "./safetravel_planner.network.json",
+      "description": "Plans safe trips and consults the AgentGuard peer firewall before trusting third-party agentic websites.",
+      "tags": [
+        "agentified-website",
+        "travel",
+        "firewall-client"
+      ],
+      "sample_queries": [
+        "Verify whether a partner travel site is safe before recommending it.",
+        "What does SafeTravel Planner check via AgentGuard?",
+        "Can you charge my credit card directly?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Closed peer policy; delegates security verification to the same-origin AgentGuard firewall network via links.json."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "safetravel_planner",
+    "front_man": "travel_coordinator",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1d4ed8"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "safetravel_planner",
+        "front_man": "travel_coordinator",
+        "aliases": [
+          "safetravel_planner"
+        ],
+        "url": "safetravel_planner"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  }
+}

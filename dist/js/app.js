@@ -12,6 +12,7 @@ import {
 } from "./attestation.js";
 import { XRAY_PRESETS, analyzeConsentCardPayload } from "./xray.js";
 import { generateSanitizedNetwork, computeLineDiff } from "./patcher.js";
+import { generateExecutiveReportHtml } from "./report-export.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -59,6 +60,7 @@ const owaspBarEl = document.getElementById("owasp-bar");
 const findingsListEl = document.getElementById("findings-list");
 const filterBar = document.getElementById("severity-filters");
 
+const exportExecBtn = document.getElementById("export-exec-btn");
 const exportReportBtn = document.getElementById("export-report-btn");
 const copyBadgeBtn = document.getElementById("copy-badge-btn");
 const toggleCompareBtn = document.getElementById("toggle-compare-btn");
@@ -327,6 +329,7 @@ function renderResult(result) {
   findingsSection.classList.remove("hidden");
   renderAttestationCard(result);
   openPatchBtn.disabled = false;
+  exportExecBtn.disabled = false;
   exportReportBtn.disabled = false;
   copyBadgeBtn.disabled = false;
   copyBadgeBtn.textContent =
@@ -481,6 +484,25 @@ resetSimBtn.addEventListener("click", () => {
     const restored = structuredClone(realAuditSnapshot);
     restored.pinStatus = checkPinnedFingerprint(restored.url, restored.sha256);
     renderResult(restored);
+  }
+});
+
+exportExecBtn?.addEventListener("click", () => {
+  if (!currentResult) return;
+  const html = generateExecutiveReportHtml(currentResult, currentRedTeamReport);
+  const win = window.open("", "_blank");
+  if (win) {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  } else {
+    const blob = new Blob([html], { type: "text/html" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "agentguard-executive-report.html";
+    link.click();
+    URL.revokeObjectURL(link.href);
+    showToast("Downloaded agentguard-executive-report.html");
   }
 });
 
