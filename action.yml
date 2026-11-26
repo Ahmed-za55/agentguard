@@ -17,6 +17,10 @@ inputs:
     description: "Run deterministic 6-probe Active Red-Team simulation"
     required: false
     default: "true"
+  policy:
+    description: "Policy-as-Code profile (strict, standard, research, or path to policy.json)"
+    required: false
+    default: "standard"
   sarif-output:
     description: "Optional path to write SARIF 2.1.0 report for GitHub Code Scanning"
     required: false
@@ -35,6 +39,9 @@ outputs:
   sha256:
     description: "Canonical SHA-256 fingerprint of manifest and networks"
     value: ${{ steps.audit.outputs.sha256 }}
+  policy-decision:
+    description: "Policy-as-Code gate decision (ALLOW, WARN, or DENY)"
+    value: ${{ steps.audit.outputs.policy-decision }}
 
 runs:
   using: "composite"
@@ -48,7 +55,7 @@ runs:
       id: audit
       shell: bash
       run: |
-        ARGS=("${{ inputs.target }}" --depth "${{ inputs.depth }}" --min-score "${{ inputs.min-score }}" --json)
+        ARGS=("${{ inputs.target }}" --depth "${{ inputs.depth }}" --min-score "${{ inputs.min-score }}" --policy "${{ inputs.policy }}" --json)
         if [ "${{ inputs.redteam }}" = "true" ]; then
           ARGS+=(--redteam)
         fi
@@ -70,6 +77,7 @@ runs:
             fs.appendFileSync(outFile, `effective-score=${data.effectiveScore}\n`);
             fs.appendFileSync(outFile, `grade=${data.effectiveGrade}\n`);
             fs.appendFileSync(outFile, `sha256=${data.sha256 || ""}\n`);
+            fs.appendFileSync(outFile, `policy-decision=${data.policyEvaluation?.decision || ""}\n`);
           }
         '
         exit $EXIT_CODE

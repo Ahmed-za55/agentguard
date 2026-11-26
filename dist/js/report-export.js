@@ -31,7 +31,7 @@ function esc(value) {
 /**
  * Generate a self-contained, print-optimized Executive Security Report HTML document.
  */
-export function generateExecutiveReportHtml(auditResult, redTeamReport = null) {
+export function generateExecutiveReportHtml(auditResult, redTeamReport = null, policyEvaluation = null) {
   const r = auditResult || {};
   const directScore = r.directScore ?? r.score ?? 0;
   const directGrade = r.directGrade ?? r.grade ?? "F";
@@ -173,6 +173,11 @@ export function generateExecutiveReportHtml(auditResult, redTeamReport = null) {
     </div>
     <p><strong>Canonical SHA-256 Fingerprint:</strong> <code>${esc(r.sha256 || "Unavailable")}</code></p>
     <p><strong>Cryptographic Attestation (ECDSA P-256):</strong> ${esc(attStatus)}</p>
+    ${
+      policyEvaluation
+        ? `<p><strong>Policy Gate (${esc(policyEvaluation.policyLabel)}):</strong> <strong class="sev-${policyEvaluation.decision === "ALLOW" ? "pass" : policyEvaluation.decision === "WARN" ? "medium" : "critical"}">${esc(policyEvaluation.decision)}</strong> (${esc(policyEvaluation.passedRules?.length || 0)} passed, ${esc(policyEvaluation.violations?.length || 0)} violated)</p>`
+        : ""
+    }
   </section>
 
   <section>

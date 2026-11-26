@@ -13,6 +13,7 @@ import {
 import { XRAY_PRESETS, analyzeConsentCardPayload } from "./xray.js";
 import { generateSanitizedNetwork, computeLineDiff } from "./patcher.js";
 import { generateExecutiveReportHtml } from "./report-export.js";
+import { BUILTIN_POLICIES, evaluatePolicy } from "./policy-engine.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -21,6 +22,14 @@ const auditBtn = document.getElementById("audit-btn");
 const statusBanner = document.getElementById("status-banner");
 const rugpullBanner = document.getElementById("rugpull-banner");
 const summaryGrid = document.getElementById("summary-grid");
+const policySection = document.getElementById("policy-section");
+const policyGateBadge = document.getElementById("policy-gate-badge");
+const policyDecisionPill = document.getElementById("policy-decision-pill");
+const policySelect = document.getElementById("policy-select");
+const customPolicyWrap = document.getElementById("custom-policy-wrap");
+const customPolicyInput = document.getElementById("custom-policy-input");
+const applyCustomPolicyBtn = document.getElementById("apply-custom-policy-btn");
+const policyRulesListEl = document.getElementById("policy-rules-list");
 const attestationSection = document.getElementById("attestation-section");
 const attestationStatusBadge = document.getElementById("attestation-status-badge");
 const attestationDetailEl = document.getElementById("attestation-detail");
@@ -95,6 +104,8 @@ let activePatchTab = "manifest";
 let currentResult = null;
 let realAuditSnapshot = null;
 let currentRedTeamReport = null;
+let currentPolicyEvaluation = null;
+let customPolicyObj = null;
 let sessionKeyPair = null;
 let activeSignedAttestation = null;
 let activeFilter = "all";
@@ -323,11 +334,13 @@ function renderFindings() {
 function renderResult(result) {
   currentResult = result;
   summaryGrid.classList.remove("hidden");
+  policySection?.classList.remove("hidden");
   attestationSection?.classList.remove("hidden");
   graphSection.classList.remove("hidden");
   redteamSection.classList.remove("hidden");
   findingsSection.classList.remove("hidden");
   renderAttestationCard(result);
+  evaluateAndRenderPolicy();
   openPatchBtn.disabled = false;
   exportExecBtn.disabled = false;
   exportReportBtn.disabled = false;
@@ -489,7 +502,7 @@ resetSimBtn.addEventListener("click", () => {
 
 exportExecBtn?.addEventListener("click", () => {
   if (!currentResult) return;
-  const html = generateExecutiveReportHtml(currentResult, currentRedTeamReport);
+  const html = generateExecutiveReportHtml(currentResult, currentRedTeamReport, currentPolicyEvaluation);
   const win = window.open("", "_blank");
   if (win) {
     win.document.open();
@@ -532,6 +545,7 @@ exportReportBtn.addEventListener("click", () => {
     transitiveFindings: currentResult.transitiveFindings,
     findings: currentResult.findings,
     redTeamReport: currentRedTeamReport,
+    policyEvaluation: currentPolicyEvaluation,
   };
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
   const link = document.createElement("a");
@@ -719,6 +733,68 @@ compareForm?.addEventListener("submit", async (e) => {
   `;
 });
 
+function evaluateAndRenderPolicy() {
+  if (!currentResult || !policySelect) return;
+  const selected = policySelect.value;
+  const policyArg = selected === "custom" ? (customPolicyObj || BUILTIN_POLICIES.standard) : selected;
+  try {
+    currentPolicyEvaluation = evaluatePolicy(currentResult, policyArg, currentRedTeamReport);
+  } catch (err) {
+    showToast(`Policy error: ${err.message}`);
+    return;
+  }
+
+  const dec = currentPolicyEvaluation.decision;
+  const decColor = dec === "ALLOW" ? "#86efac" : dec === "WARN" ? "#fde047" : "#fca5a5";
+  if (policyGateBadge) {
+    policyGateBadge.textContent = `GATE: ${dec}`;
+    policyGateBadge.style.color = decColor;
+  }
+  if (policyDecisionPill) {
+    policyDecisionPill.textContent = `${dec} (${currentPolicyEvaluation.policyName})`;
+    policyDecisionPill.style.color = decColor;
+  }
+
+  if (policyRulesListEl) {
+    policyRulesListEl.innerHTML = "";
+    for (const v of currentPolicyEvaluation.violations) {
+      const div = document.createElement("div");
+      div.className = "finding-item sev-critical";
+      div.innerHTML = `<div class="finding-top"><span class="finding-title">[VIOLATION] ${v.rule}</span><span class="sev-pill critical">DENY</span></div><div class="finding-cat">${v.message} (expected: ${v.expected}, actual: ${v.actual})</div>`;
+      policyRulesListEl.appendChild(div);
+    }
+    for (const p of currentPolicyEvaluation.passedRules) {
+      const div = document.createElement("div");
+      div.className = "finding-item sev-pass";
+      div.innerHTML = `<div class="finding-top"><span class="finding-title">[PASSED] ${p.rule}</span><span class="sev-pill pass">OK</span></div><div class="finding-cat">expected: ${p.expected}, actual: ${p.actual}</div>`;
+      policyRulesListEl.appendChild(div);
+    }
+  }
+}
+
+if (customPolicyInput) {
+  customPolicyInput.value = JSON.stringify(BUILTIN_POLICIES.standard, null, 2);
+}
+
+policySelect?.addEventListener("change", () => {
+  if (policySelect.value === "custom") {
+    customPolicyWrap?.classList.remove("hidden");
+  } else {
+    customPolicyWrap?.classList.add("hidden");
+  }
+  evaluateAndRenderPolicy();
+});
+
+applyCustomPolicyBtn?.addEventListener("click", () => {
+  try {
+    customPolicyObj = JSON.parse(customPolicyInput.value);
+    evaluateAndRenderPolicy();
+    showToast("Applied custom JSON policy.");
+  } catch (err) {
+    showToast(`Invalid JSON policy: ${err.message}`);
+  }
+});
+
 function renderAttestationCard(result) {
   if (!attestationSection) return;
   const v = result?.attestationVerification;
@@ -810,6 +886,7 @@ function renderRedTeamReport(report) {
   }
 
   redteamScoreBadge.textContent = `${report.resilienceScore}% Resilient (${report.passedCount}/${report.totalCount})`;
+  evaluateAndRenderPolicy();
   redteamScoreBadge.style.color =
     report.resilienceScore >= 80 ? "#86efac" : report.resilienceScore >= 50 ? "#fde047" : "#fca5a5";
   redteamModeBadge.textContent =
@@ -919,6 +996,7 @@ export const AgentGuardApp = {
       sha256: currentResult.sha256,
       pinStatus: currentResult.pinStatus,
       attestationVerification: currentResult.attestationVerification || null,
+      policyEvaluation: currentPolicyEvaluation,
       owaspSummary: currentResult.owaspSummary,
       hops: currentResult.hops,
       transitiveFindings: currentResult.transitiveFindings,

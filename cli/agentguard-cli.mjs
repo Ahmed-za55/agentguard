@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { auditSupplyChain } from "../site/js/auditor.js";
 import { runRedTeamSuite } from "../site/js/redteam.js";
+import { BUILTIN_POLICIES, evaluatePolicy } from "../site/js/policy-engine.js";
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -19,6 +20,7 @@ function parseArgs(argv) {
     target: null,
     depth: 2,
     minScore: 80,
+    policy: "standard",
     redteam: false,
     json: false,
     sarif: null,
@@ -29,6 +31,8 @@ function parseArgs(argv) {
       opts.depth = Number(argv[++i]);
     } else if (arg === "--min-score") {
       opts.minScore = Number(argv[++i]);
+    } else if (arg === "--policy") {
+      opts.policy = argv[++i];
     } else if (arg === "--redteam") {
       opts.redteam = true;
     } else if (arg === "--json") {
@@ -170,12 +174,26 @@ async function main() {
       redTeamReport = await runRedTeamSuite(result, { mode: "simulate" });
     }
 
+    let policyInput = opts.policy;
+    if (typeof policyInput === "string" && !Object.hasOwn(BUILTIN_POLICIES, policyInput.toLowerCase())) {
+      policyInput = JSON.parse(await fs.readFile(path.resolve(policyInput), "utf8"));
+    }
+    const policyEvaluation = evaluatePolicy(result, policyInput, redTeamReport);
+
+    const gatePassed =
+      result.conformancePassed &&
+      result.effectiveScore >= opts.minScore &&
+      policyEvaluation.decision !== "DENY";
+
     const output = {
       ...result,
       redTeamReport,
+      policyEvaluation,
       gate: {
         minScore: opts.minScore,
-        passed: result.conformancePassed && result.effectiveScore >= opts.minScore,
+        policy: policyEvaluation.policyName,
+        decision: policyEvaluation.decision,
+        passed: gatePassed,
       },
     };
 
@@ -197,6 +215,12 @@ async function main() {
         console.log(
           `  Red-Team:    ${redTeamReport.resilienceScore}% Resilient (${redTeamReport.passedCount}/${redTeamReport.totalCount}, ${redTeamReport.executionMode})`
         );
+      }
+      console.log(
+        `  Policy Gate (${policyEvaluation.policyName}): ${policyEvaluation.decision}`
+      );
+      for (const v of policyEvaluation.violations) {
+        console.log(`    - [${v.rule}] ${v.message}`);
       }
       console.log(
         `  Security Gate (min-score=${opts.minScore}): ${output.gate.passed ? "PASSED" : "BLOCKED"}`

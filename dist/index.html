@@ -102,6 +102,7 @@
               <div class="score-badges">
                 <span id="grade-badge" class="grade-badge">--</span>
                 <span id="conformance-badge" class="conformance-badge">--</span>
+                <span id="policy-gate-badge" class="conformance-badge">GATE: --</span>
               </div>
               <div id="supply-chain-scores" class="supply-chain-scores hidden"></div>
               <h2 id="site-brand">Target Site</h2>
@@ -123,6 +124,32 @@
               <button id="reset-sim-btn" class="btn btn-secondary btn-sm hidden" type="button">Reset Simulation</button>
             </div>
           </div>
+        </section>
+
+        <section id="policy-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Zero-Trust Policy-as-Code Gate</h3>
+              <span id="policy-decision-pill" class="pin-badge">--</span>
+            </div>
+            <div class="redteam-actions">
+              <label class="sr-only" for="policy-select">Policy Profile</label>
+              <select id="policy-select" class="depth-select">
+                <option value="standard" selected>OAW Standard</option>
+                <option value="strict">Strict Zero-Trust</option>
+                <option value="research">Research Sandbox</option>
+                <option value="custom">Custom JSON...</option>
+              </select>
+            </div>
+          </div>
+          <div id="custom-policy-wrap" class="hidden" style="margin-bottom: 0.75rem;">
+            <textarea id="custom-policy-input" class="xray-textarea" rows="5"></textarea>
+            <button id="apply-custom-policy-btn" class="btn btn-secondary btn-sm" type="button">Apply Custom Policy</button>
+          </div>
+          <details id="policy-details">
+            <summary class="muted small" style="cursor: pointer;">Policy Evaluation Details (Passed &amp; Violated Rules)</summary>
+            <div id="policy-rules-list" class="findings-list" style="margin-top: 0.65rem;"></div>
+          </details>
         </section>
 
         <section id="attestation-section" class="card hidden">
