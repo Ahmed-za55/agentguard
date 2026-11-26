@@ -742,6 +742,8 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       edges: graphEdges.map((e) => ({ ...e, color: RISK_COLORS[e.risk] || RISK_COLORS.pass })),
     },
     hardenedManifestPatch: buildHardenedManifest(manifest, allOutboundOrigins),
+    rawManifest: manifest,
+    rawPrimaryNetwork: primaryNet || null,
     auditedAt: new Date().toISOString(),
   };
 }

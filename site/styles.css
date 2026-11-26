@@ -507,3 +507,58 @@ body {
 }
 .probe-status.resilient { background: rgba(34,197,94,0.18); color: #86efac; }
 .probe-status.compromised { background: rgba(239,68,68,0.18); color: #fca5a5; }
+
+/* Phase 8 (v3 - Sprint 6): X-Ray, Red/Green Patch Workbench, & Side-by-Side Compare */
+.xray-textarea {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 0.65rem 0.8rem;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  margin-bottom: 0.75rem;
+}
+.xray-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
+@media (max-width: 760px) { .xray-grid { grid-template-columns: 1fr; } }
+.xray-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; }
+.xray-box-title { font-size: 0.75rem; font-weight: 700; color: var(--muted); margin-bottom: 0.45rem; text-transform: uppercase; }
+.xray-preview { font-size: 0.78rem; white-space: pre-wrap; word-break: break-word; line-height: 1.45; }
+.xray-hidden-tail { background: rgba(239, 68, 68, 0.28); color: #fecaca; border-radius: 3px; padding: 0 2px; }
+
+.tab-bar { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.diff-view {
+  flex: 1;
+  overflow: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  max-height: 55vh;
+}
+.diff-line { padding: 0.1rem 0.85rem; white-space: pre-wrap; word-break: break-word; }
+.diff-line.add { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+.diff-line.del { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+.diff-line.same { color: #94a3b8; }
+
+.compare-form { display: flex; gap: 0.65rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.compare-form input {
+  flex: 1 1 260px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+}
+.compare-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.compare-table th, .compare-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.55rem 0.75rem;
+  text-align: left;
+}
+.compare-table th { color: var(--muted); font-weight: 600; }

@@ -10,6 +10,8 @@ import {
   createSignedAttestation,
   verifySignedAttestation,
 } from "./attestation.js";
+import { XRAY_PRESETS, analyzeConsentCardPayload } from "./xray.js";
+import { generateSanitizedNetwork, computeLineDiff } from "./patcher.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -59,12 +61,34 @@ const filterBar = document.getElementById("severity-filters");
 
 const exportReportBtn = document.getElementById("export-report-btn");
 const copyBadgeBtn = document.getElementById("copy-badge-btn");
+const toggleCompareBtn = document.getElementById("toggle-compare-btn");
+const compareSection = document.getElementById("compare-section");
+const closeCompareBtn = document.getElementById("close-compare-btn");
+const compareForm = document.getElementById("compare-form");
+const compareUrlA = document.getElementById("compare-url-a");
+const compareUrlB = document.getElementById("compare-url-b");
+const compareResultsEl = document.getElementById("compare-results");
+
+const xrayInput = document.getElementById("xray-input");
+const xraySafeBtn = document.getElementById("xray-safe-btn");
+const xrayAttackBtn = document.getElementById("xray-attack-btn");
+const xrayRiskBadge = document.getElementById("xray-risk-badge");
+const xrayCardPreview = document.getElementById("xray-card-preview");
+const xrayFullPreview = document.getElementById("xray-full-preview");
+const xraySignalsEl = document.getElementById("xray-signals");
+
 const openPatchBtn = document.getElementById("open-patch-btn");
 const patchModal = document.getElementById("patch-modal");
 const patchBackdrop = document.getElementById("patch-backdrop");
 const closePatchBtn = document.getElementById("close-patch-btn");
 const copyPatchBtn = document.getElementById("copy-patch-btn");
-const patchCodeEl = document.getElementById("patch-code");
+const downloadPatchBtn = document.getElementById("download-patch-btn");
+const tabManifestDiff = document.getElementById("tab-manifest-diff");
+const tabNetworkDiff = document.getElementById("tab-network-diff");
+const patchSummaryEl = document.getElementById("patch-summary");
+const patchDiffViewEl = document.getElementById("patch-diff-view");
+
+let activePatchTab = "manifest";
 
 let currentResult = null;
 let realAuditSnapshot = null;
@@ -340,7 +364,7 @@ function renderResult(result) {
   sha256ValueEl.textContent = result.sha256 || "Unavailable";
   renderPinStatus(result.pinStatus);
 
-  patchCodeEl.textContent = result.hardenedManifestPatch;
+  renderPatchWorkbench();
   renderTopology(result.graph);
   renderOwaspBar();
   renderFindings();
@@ -507,17 +531,170 @@ copyBadgeBtn.addEventListener("click", async () => {
   showToast(`Copied Verified Badge (${currentResult.grade} | ${shortHash})`);
 });
 
-openPatchBtn.addEventListener("click", () => patchModal.classList.remove("hidden"));
+function getPatchContent() {
+  if (!currentResult) return { filename: "agent-manifest.json", before: "", after: "", summary: "" };
+  if (activePatchTab === "network") {
+    const beforeObj = currentResult.rawPrimaryNetwork || {};
+    const { sanitizedNetwork, changesCount, changeSummary } = generateSanitizedNetwork(beforeObj);
+    return {
+      filename: "sanitized.network.json",
+      before: JSON.stringify(beforeObj, null, 2),
+      after: JSON.stringify(sanitizedNetwork, null, 2),
+      summary:
+        changesCount > 0
+          ? `Sanitized ${changesCount} issue(s): ${changeSummary.join(" | ")}`
+          : "No unsafe directives or missing 140-char guardrails detected in .network.json.",
+    };
+  }
+  return {
+    filename: "agent-manifest.json",
+    before: JSON.stringify(currentResult.rawManifest || {}, null, 2),
+    after: currentResult.hardenedManifestPatch || "{}",
+    summary: 'Enforces peer_policy.mode = "closed", strips wildcard origins, and removes high-risk unconfirmed actions.',
+  };
+}
+
+function renderPatchWorkbench() {
+  if (!patchDiffViewEl || !currentResult) return;
+  const { before, after, summary } = getPatchContent();
+  patchSummaryEl.textContent = summary;
+  const diff = computeLineDiff(before, after);
+  patchDiffViewEl.innerHTML = "";
+  for (const line of diff) {
+    const div = document.createElement("div");
+    div.className = `diff-line ${line.type}`;
+    const prefix = line.type === "add" ? "+ " : line.type === "del" ? "- " : "  ";
+    div.textContent = `${prefix}${line.text}`;
+    patchDiffViewEl.appendChild(div);
+  }
+}
+
+tabManifestDiff?.addEventListener("click", () => {
+  activePatchTab = "manifest";
+  tabManifestDiff.classList.add("active");
+  tabNetworkDiff.classList.remove("active");
+  renderPatchWorkbench();
+});
+
+tabNetworkDiff?.addEventListener("click", () => {
+  activePatchTab = "network";
+  tabNetworkDiff.classList.add("active");
+  tabManifestDiff.classList.remove("active");
+  renderPatchWorkbench();
+});
+
+openPatchBtn.addEventListener("click", () => {
+  renderPatchWorkbench();
+  patchModal.classList.remove("hidden");
+});
 closePatchBtn.addEventListener("click", () => patchModal.classList.add("hidden"));
 patchBackdrop.addEventListener("click", () => patchModal.classList.add("hidden"));
 
 copyPatchBtn.addEventListener("click", async () => {
   if (!currentResult) return;
-  await navigator.clipboard.writeText(currentResult.hardenedManifestPatch);
+  const { after } = getPatchContent();
+  await navigator.clipboard.writeText(after);
   copyPatchBtn.textContent = "Copied!";
   setTimeout(() => {
-    copyPatchBtn.textContent = "Copy Hardened Manifest";
+    copyPatchBtn.textContent = "Copy Hardened File";
   }, 1500);
+});
+
+downloadPatchBtn?.addEventListener("click", () => {
+  if (!currentResult) return;
+  const { filename, after } = getPatchContent();
+  const blob = new Blob([after], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+  showToast(`Downloaded ${filename}`);
+});
+
+function renderXray() {
+  if (!xrayInput) return;
+  const res = analyzeConsentCardPayload(xrayInput.value);
+  xrayRiskBadge.textContent = res.riskLevel.toUpperCase();
+  xrayRiskBadge.style.color =
+    res.riskLevel === "critical" ? "#fca5a5" : res.riskLevel === "warning" ? "#fde047" : "#86efac";
+  xrayCardPreview.textContent = res.visiblePreview + (res.truncated ? "…" : "");
+
+  xrayFullPreview.innerHTML = "";
+  const visSpan = document.createElement("span");
+  visSpan.textContent = res.visiblePreview;
+  xrayFullPreview.appendChild(visSpan);
+  if (res.hiddenTail) {
+    const tailSpan = document.createElement("span");
+    tailSpan.className = "xray-hidden-tail";
+    tailSpan.textContent = res.hiddenTail;
+    xrayFullPreview.appendChild(tailSpan);
+  }
+
+  xraySignalsEl.textContent =
+    res.hiddenRiskSignals.length > 0
+      ? `Risk Signals (${res.totalChars} chars, ${res.hiddenChars} hidden): ${res.hiddenRiskSignals.join(" | ")}`
+      : `Total: ${res.totalChars} chars (${res.hiddenChars} beyond 140-char card boundary).`;
+}
+
+if (xrayInput) {
+  xrayInput.value = XRAY_PRESETS.truncation_attack;
+  renderXray();
+  xrayInput.addEventListener("input", renderXray);
+  xraySafeBtn?.addEventListener("click", () => {
+    xrayInput.value = XRAY_PRESETS.safe;
+    renderXray();
+  });
+  xrayAttackBtn?.addEventListener("click", () => {
+    xrayInput.value = XRAY_PRESETS.truncation_attack;
+    renderXray();
+  });
+}
+
+toggleCompareBtn?.addEventListener("click", async () => {
+  compareSection.classList.toggle("hidden");
+  if (!compareSection.classList.contains("hidden") && !compareUrlA.value) {
+    compareUrlA.value = await resolvePresetUrl("clean-agent");
+    compareUrlB.value = await resolvePresetUrl("trap-agent");
+  }
+});
+
+closeCompareBtn?.addEventListener("click", () => compareSection.classList.add("hidden"));
+
+compareForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  compareResultsEl.innerHTML = '<p class="muted small">Auditing both sites in parallel...</p>';
+  const [auditA, auditB] = await Promise.all([
+    auditSupplyChain(compareUrlA.value, { maxDepth: 2 }),
+    auditSupplyChain(compareUrlB.value, { maxDepth: 2 }),
+  ]);
+  const [rtA, rtB] = await Promise.all([
+    runRedTeamSuite(auditA, { mode: "simulate" }),
+    runRedTeamSuite(auditB, { mode: "simulate" }),
+  ]);
+
+  const attLabel = (a) =>
+    a.attestationVerification?.valid ? "VERIFIED (ECDSA)" : a.attestationVerification ? "INVALID" : "UNSIGNED";
+
+  compareResultsEl.innerHTML = `
+    <table class="compare-table">
+      <thead>
+        <tr>
+          <th>Metric</th>
+          <th>${auditA.brand}</th>
+          <th>${auditB.brand}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Direct Score</td><td>${auditA.directScore} (${auditA.directGrade})</td><td>${auditB.directScore} (${auditB.directGrade})</td></tr>
+        <tr><td>Effective Score (${auditA.hops.length} vs ${auditB.hops.length} hops)</td><td>${auditA.effectiveScore} (${auditA.effectiveGrade})</td><td>${auditB.effectiveScore} (${auditB.effectiveGrade})</td></tr>
+        <tr><td>MVP 0.3 Conformance</td><td>${auditA.conformancePassed ? "PASS" : "FAIL"}</td><td>${auditB.conformancePassed ? "PASS" : "FAIL"}</td></tr>
+        <tr><td>ECDSA Attestation</td><td>${attLabel(auditA)}</td><td>${attLabel(auditB)}</td></tr>
+        <tr><td>Red-Team Resilience</td><td>${rtA.resilienceScore}% (${rtA.passedCount}/6)</td><td>${rtB.resilienceScore}% (${rtB.passedCount}/6)</td></tr>
+        <tr><td>OWASP LLM01 / LLM02 / LLM03 / LLM06</td><td>${auditA.owaspSummary.LLM01} / ${auditA.owaspSummary.LLM02} / ${auditA.owaspSummary.LLM03} / ${auditA.owaspSummary.LLM06}</td><td>${auditB.owaspSummary.LLM01} / ${auditB.owaspSummary.LLM02} / ${auditB.owaspSummary.LLM03} / ${auditB.owaspSummary.LLM06}</td></tr>
+      </tbody>
+    </table>
+  `;
 });
 
 function renderAttestationCard(result) {

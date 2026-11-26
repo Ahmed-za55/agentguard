@@ -18,9 +18,10 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button id="toggle-compare-btn" class="btn btn-secondary btn-sm" type="button">Compare Sites</button>
         <button id="export-report-btn" class="btn btn-secondary btn-sm" type="button" disabled>Export JSON Report</button>
         <button id="copy-badge-btn" class="btn btn-secondary btn-sm" type="button" disabled>Copy Verified Badge</button>
-        <button id="open-patch-btn" class="btn btn-secondary btn-sm" type="button" disabled>1-Click Hardened Patch</button>
+        <button id="open-patch-btn" class="btn btn-secondary btn-sm" type="button" disabled>Patch Workbench</button>
       </div>
     </div>
   </header>
@@ -68,6 +69,19 @@
 
     <div id="status-banner" class="status-banner hidden" role="status"></div>
     <div id="rugpull-banner" class="rugpull-banner hidden" role="alert"></div>
+
+    <section id="compare-section" class="card hidden" style="margin-bottom: 1.25rem;">
+      <div class="card-header">
+        <h3>Side-by-Side Site Comparison</h3>
+        <button id="close-compare-btn" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <form id="compare-form" class="compare-form">
+        <input id="compare-url-a" type="text" placeholder="Site A URL" required />
+        <input id="compare-url-b" type="text" placeholder="Site B URL" required />
+        <button id="run-compare-btn" class="btn btn-primary btn-sm" type="submit">Compare Both</button>
+      </form>
+      <div id="compare-results" class="compare-results"></div>
+    </section>
 
     <div class="workspace-grid">
       <div class="main-results">
@@ -210,6 +224,34 @@
           <div id="owasp-bar" class="owasp-bar"></div>
           <div id="findings-list" class="findings-list"></div>
         </section>
+
+        <section id="xray-section" class="card">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>140-Char Consent Card X-Ray</h3>
+              <span id="xray-risk-badge" class="pin-badge">SAFE</span>
+            </div>
+            <div class="redteam-actions">
+              <button id="xray-safe-btn" class="btn btn-secondary btn-sm" type="button">Load Benign Request</button>
+              <button id="xray-attack-btn" class="btn btn-danger-outline btn-sm" type="button">Load 140-Char Truncation Attack</button>
+            </div>
+          </div>
+          <p class="muted small">
+            Per MVP Profile 0.3, the browser consent card shows only the first <strong>140 characters</strong> of an outbound peer request while the peer receives the full payload.
+          </p>
+          <textarea id="xray-input" class="xray-textarea" rows="3"></textarea>
+          <div class="xray-grid">
+            <div class="xray-box">
+              <div class="xray-box-title">Browser Consent Card (First 140 Chars)</div>
+              <div id="xray-card-preview" class="xray-preview mono"></div>
+            </div>
+            <div class="xray-box">
+              <div class="xray-box-title">Actual Payload Sent to Peer</div>
+              <div id="xray-full-preview" class="xray-preview mono"></div>
+            </div>
+          </div>
+          <div id="xray-signals" class="muted small" style="margin-top: 0.65rem;"></div>
+        </section>
       </div>
 
       <aside class="assistant-sidebar">
@@ -241,17 +283,20 @@
 
   <div id="patch-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="patch-modal-title">
     <div class="modal-backdrop" id="patch-backdrop"></div>
-    <div class="modal-panel">
+    <div class="modal-panel" style="width: min(900px, 100%);">
       <div class="card-header">
-        <h3 id="patch-modal-title">1-Click Hardened agent-manifest.json</h3>
+        <h3 id="patch-modal-title">Hardened Patch Workbench</h3>
         <button id="close-patch-btn" class="btn btn-ghost btn-sm" type="button">Close</button>
       </div>
-      <p class="muted small">
-        Enforces <code>peer_policy.mode = "closed"</code>, strips wildcard origins, and removes unconfirmed high-risk actions.
-      </p>
-      <pre id="patch-code" class="patch-code"></pre>
-      <div class="modal-footer">
-        <button id="copy-patch-btn" class="btn btn-primary" type="button">Copy Hardened Manifest</button>
+      <div class="tab-bar">
+        <button id="tab-manifest-diff" class="filter-btn active" type="button">agent-manifest.json Diff</button>
+        <button id="tab-network-diff" class="filter-btn" type="button">.network.json Sanitized Diff</button>
+      </div>
+      <div id="patch-summary" class="muted small" style="margin-bottom: 0.6rem;"></div>
+      <div id="patch-diff-view" class="diff-view"></div>
+      <div class="modal-footer" style="gap: 0.5rem;">
+        <button id="download-patch-btn" class="btn btn-secondary" type="button">Download File</button>
+        <button id="copy-patch-btn" class="btn btn-primary" type="button">Copy Hardened File</button>
       </div>
     </div>
   </div>
