@@ -29,6 +29,9 @@ jobs:
       - name: Build dist bundle
         run: node scripts/build_dist.mjs
 
+      - name: Run AgentGuard Self-Gating Security Audit
+        run: node cli/agentguard-cli.mjs ./dist --depth 0 --min-score 95 --redteam
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

@@ -1,0 +1,19 @@
+{
+  "name": "agentguard-oaw",
+  "version": "2.0.0",
+  "description": "SSL Labs + Firewall for the Open Agentic Web (MVP Profile 0.3)",
+  "type": "module",
+  "license": "Apache-2.0",
+  "bin": {
+    "agentguard": "./cli/agentguard-cli.mjs"
+  },
+  "scripts": {
+    "build": "node scripts/build_dist.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "audit:self": "node cli/agentguard-cli.mjs ./dist --depth 0 --min-score 95 --redteam",
+    "benchmark:official": "node scripts/benchmark_examples.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

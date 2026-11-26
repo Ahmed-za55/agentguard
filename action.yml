@@ -1,0 +1,75 @@
+name: "AgentGuard Security & Conformance Gate"
+description: "Audit an Open Agentic Website (MVP Profile 0.3) for conformance, prompt injection, supply-chain peers, and red-team resilience."
+
+inputs:
+  target:
+    description: "Target Open Agentic Website URL or local directory path"
+    required: true
+  depth:
+    description: "Multi-hop supply-chain crawl depth (0, 1, or 2)"
+    required: false
+    default: "2"
+  min-score:
+    description: "Minimum effective trust score (0-100) to pass the security gate"
+    required: false
+    default: "80"
+  redteam:
+    description: "Run deterministic 6-probe Active Red-Team simulation"
+    required: false
+    default: "true"
+  sarif-output:
+    description: "Optional path to write SARIF 2.1.0 report for GitHub Code Scanning"
+    required: false
+    default: ""
+
+outputs:
+  direct-score:
+    description: "Direct Hop-0 trust score (0-100)"
+    value: ${{ steps.audit.outputs.direct-score }}
+  effective-score:
+    description: "Multi-hop effective trust score (0-100)"
+    value: ${{ steps.audit.outputs.effective-score }}
+  grade:
+    description: "Effective letter grade (A+ to F)"
+    value: ${{ steps.audit.outputs.grade }}
+  sha256:
+    description: "Canonical SHA-256 fingerprint of manifest and networks"
+    value: ${{ steps.audit.outputs.sha256 }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+
+    - name: Run AgentGuard CLI Audit
+      id: audit
+      shell: bash
+      run: |
+        ARGS=("${{ inputs.target }}" --depth "${{ inputs.depth }}" --min-score "${{ inputs.min-score }}" --json)
+        if [ "${{ inputs.redteam }}" = "true" ]; then
+          ARGS+=(--redteam)
+        fi
+        if [ -n "${{ inputs.sarif-output }}" ]; then
+          ARGS+=(--sarif "${{ inputs.sarif-output }}")
+        fi
+
+        set +e
+        OUT=$(node "${{ github.action_path }}/cli/agentguard-cli.mjs" "${ARGS[@]}")
+        EXIT_CODE=$?
+        set -e
+
+        echo "$OUT" | node -e '
+          const fs = require("fs");
+          const data = JSON.parse(fs.readFileSync(0, "utf8"));
+          const outFile = process.env.GITHUB_OUTPUT;
+          if (outFile) {
+            fs.appendFileSync(outFile, `direct-score=${data.directScore}\n`);
+            fs.appendFileSync(outFile, `effective-score=${data.effectiveScore}\n`);
+            fs.appendFileSync(outFile, `grade=${data.effectiveGrade}\n`);
+            fs.appendFileSync(outFile, `sha256=${data.sha256 || ""}\n`);
+          }
+        '
+        exit $EXIT_CODE
