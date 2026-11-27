@@ -78,7 +78,10 @@ test("AgentGuard site passes official check_partner.mjs and self-audit >= 95 (A+
     if (stderr) console.error(stderr);
     assert.match(stdout, /Partner network:\s*http:\/\/127\.0\.0\.1:\d+\/agentguard/);
     assert.match(stdout, /security_coordinator \(front agent\)/);
+    assert.match(stdout, /Read: .*\/bridge\/bridge-actions\.js \(200\)/);
+    assert.match(stdout, /Its bridge loads .*\/bridge\/bridge-actions\.js/);
     assert.match(stdout, /OK: .*\/agentguard can be called from other sites\./);
+    assert.equal(stdout.includes("pin_site_fingerprint"), false, "pin_site_fingerprint must NOT be shared on the bridge");
   });
 
   await t.test("AgentGuard self-audit passes conformance and scores >= 95 (A+)", async () => {
@@ -121,4 +124,32 @@ test("GitHub Pages dist/ bundle passes structure, check_partner.mjs, and all 3 s
   const trapRes = await auditAgenticSite(`${origin}/demos/trap-agent/`);
   assert.ok(trapRes.score <= 40);
   assert.equal(trapRes.grade, "F");
+});
+
+test("bridge/bridge-actions.js exposes 3 read-only tools headlessly and excludes pin_site_fingerprint", async (t) => {
+  const { registerActions } = await import("../site/bridge/bridge-actions.js");
+  const registered = [];
+  registerActions({
+    register: (def) => registered.push(def),
+  });
+
+  const names = registered.map((d) => d.name);
+  assert.deepEqual(names.sort(), ["audit_agent_site", "get_audit_state", "run_redteam_simulation"]);
+  for (const def of registered) {
+    assert.equal(def.effect, "read");
+    assert.equal(def.availability, "bridge");
+  }
+
+  const { server, origin } = await startSiteCorsServer(DIST_ROOT);
+  t.after(() => server.close());
+
+  const auditTool = registered.find((d) => d.name === "audit_agent_site");
+  const res = await auditTool.execute({ url: `${origin}/demos/clean-agent/`, maxDepth: 0 });
+  assert.equal(res.ok, true);
+  assert.equal(res.grade, "A+");
+
+  const rtTool = registered.find((d) => d.name === "run_redteam_simulation");
+  const rtRes = await rtTool.execute();
+  assert.equal(rtRes.ok, true);
+  assert.equal(rtRes.resilienceScore, 100);
 });
