@@ -3,6 +3,8 @@
  * Zero-dependency ES module generating a self-contained, XSS-safe, print-optimized HTML report.
  */
 
+import { buildThreatMatrix } from "./threat-matrix.js";
+
 const SEVERITY_ORDER = {
   critical: 0,
   high: 1,
@@ -31,7 +33,12 @@ function esc(value) {
 /**
  * Generate a self-contained, print-optimized Executive Security Report HTML document.
  */
-export function generateExecutiveReportHtml(auditResult, redTeamReport = null, policyEvaluation = null) {
+export function generateExecutiveReportHtml(
+  auditResult,
+  redTeamReport = null,
+  policyEvaluation = null,
+  threatMatrix = null
+) {
   const r = auditResult || {};
   const directScore = r.directScore ?? r.score ?? 0;
   const directGrade = r.directGrade ?? r.grade ?? "F";
@@ -100,6 +107,19 @@ export function generateExecutiveReportHtml(auditResult, redTeamReport = null, p
       </table>
     </section>`
     : "";
+
+  const matrix = threatMatrix || buildThreatMatrix(r, redTeamReport);
+  const matrixRows = matrix.vectors
+    .map(
+      (v) => `
+      <tr>
+        <td><code>${esc(v.atlasId)}</code> / <code>${esc(v.owaspId)}</code></td>
+        <td>${esc(v.title)}</td>
+        <td class="sev-${v.status === "defended" ? "pass" : v.status === "warning" ? "medium" : "critical"}"><strong>${esc(v.status.toUpperCase())}</strong></td>
+        <td>${esc(v.summary)}</td>
+      </tr>`
+    )
+    .join("\n");
 
   const findingRows = findings
     .map(
@@ -201,6 +221,14 @@ export function generateExecutiveReportHtml(auditResult, redTeamReport = null, p
   }
 
   ${redTeamSection}
+
+  <section>
+    <h2>MITRE ATLAS &times; OWASP Threat-Model Coverage Matrix (${esc(matrix.defendedCount)}/${esc(matrix.totalCount)} Defended)</h2>
+    <table>
+      <thead><tr><th>MITRE ATLAS / OWASP</th><th>Threat Vector</th><th>Status</th><th>Summary</th></tr></thead>
+      <tbody>${matrixRows}</tbody>
+    </table>
+  </section>
 
   <section>
     <h2>Detailed Findings &amp; Remediation Checklist (${esc(findings.length)})</h2>

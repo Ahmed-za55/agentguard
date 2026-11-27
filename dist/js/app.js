@@ -14,6 +14,14 @@ import { XRAY_PRESETS, analyzeConsentCardPayload } from "./xray.js";
 import { generateSanitizedNetwork, computeLineDiff } from "./patcher.js";
 import { generateExecutiveReportHtml } from "./report-export.js";
 import { BUILTIN_POLICIES, evaluatePolicy } from "./policy-engine.js";
+import {
+  recordAuditSnapshot,
+  computeSecurityDrift,
+  getAuditHistory,
+  clearAuditHistory,
+  renderDriftSparklineSvg,
+} from "./drift.js";
+import { buildThreatMatrix } from "./threat-matrix.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -31,6 +39,15 @@ const customPolicyInput = document.getElementById("custom-policy-input");
 const applyCustomPolicyBtn = document.getElementById("apply-custom-policy-btn");
 const policyRulesListEl = document.getElementById("policy-rules-list");
 const attestationSection = document.getElementById("attestation-section");
+const driftSection = document.getElementById("drift-section");
+const driftStatusPill = document.getElementById("drift-status-pill");
+const driftCountBadge = document.getElementById("drift-count-badge");
+const driftSparklineEl = document.getElementById("drift-sparkline");
+const driftSummaryEl = document.getElementById("drift-summary");
+const clearDriftBtn = document.getElementById("clear-drift-btn");
+const threatMatrixSection = document.getElementById("threat-matrix-section");
+const threatMatrixBadge = document.getElementById("threat-matrix-badge");
+const threatMatrixGridEl = document.getElementById("threat-matrix-grid");
 const attestationStatusBadge = document.getElementById("attestation-status-badge");
 const attestationDetailEl = document.getElementById("attestation-detail");
 const attestationPreviewEl = document.getElementById("attestation-preview");
@@ -105,6 +122,8 @@ let currentResult = null;
 let realAuditSnapshot = null;
 let currentRedTeamReport = null;
 let currentPolicyEvaluation = null;
+let currentThreatMatrix = null;
+let currentSecurityDrift = null;
 let customPolicyObj = null;
 let sessionKeyPair = null;
 let activeSignedAttestation = null;
@@ -336,11 +355,14 @@ function renderResult(result) {
   summaryGrid.classList.remove("hidden");
   policySection?.classList.remove("hidden");
   attestationSection?.classList.remove("hidden");
+  driftSection?.classList.remove("hidden");
+  threatMatrixSection?.classList.remove("hidden");
   graphSection.classList.remove("hidden");
   redteamSection.classList.remove("hidden");
   findingsSection.classList.remove("hidden");
   renderAttestationCard(result);
   evaluateAndRenderPolicy();
+  renderThreatMatrixCard();
   openPatchBtn.disabled = false;
   exportExecBtn.disabled = false;
   exportReportBtn.disabled = false;
@@ -410,8 +432,11 @@ async function runAudit(targetUrl, overrideDepth = null) {
   statusBanner.textContent = `Auditing ${targetUrl} (maxDepth=${maxDepth})...`;
   try {
     const result = await auditSupplyChain(targetUrl, { maxDepth });
+    currentSecurityDrift = computeSecurityDrift(result.url, result);
     realAuditSnapshot = structuredClone(result);
     renderResult(result);
+    recordAuditSnapshot(result, currentPolicyEvaluation);
+    renderDriftCard(result.url);
     statusBanner.classList.add("hidden");
   } catch (err) {
     statusBanner.textContent = `Audit error: ${err.message}`;
@@ -502,7 +527,12 @@ resetSimBtn.addEventListener("click", () => {
 
 exportExecBtn?.addEventListener("click", () => {
   if (!currentResult) return;
-  const html = generateExecutiveReportHtml(currentResult, currentRedTeamReport, currentPolicyEvaluation);
+  const html = generateExecutiveReportHtml(
+    currentResult,
+    currentRedTeamReport,
+    currentPolicyEvaluation,
+    currentThreatMatrix
+  );
   const win = window.open("", "_blank");
   if (win) {
     win.document.open();
@@ -546,6 +576,8 @@ exportReportBtn.addEventListener("click", () => {
     findings: currentResult.findings,
     redTeamReport: currentRedTeamReport,
     policyEvaluation: currentPolicyEvaluation,
+    threatMatrix: currentThreatMatrix,
+    securityDrift: currentSecurityDrift,
   };
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
   const link = document.createElement("a");
@@ -733,6 +765,71 @@ compareForm?.addEventListener("submit", async (e) => {
   `;
 });
 
+function renderDriftCard(url) {
+  if (!driftSection || !url) return;
+  const history = getAuditHistory(url);
+  const drift = currentSecurityDrift;
+  if (driftStatusPill && drift) {
+    const labelMap = {
+      baseline: "BASELINE",
+      stable: "STABLE",
+      improved: "IMPROVED",
+      regressed: "REGRESSED",
+      tampered_drift: "TAMPERED DRIFT",
+    };
+    driftStatusPill.textContent = labelMap[drift.status] || drift.status.toUpperCase();
+    driftStatusPill.style.color =
+      drift.status === "tampered_drift" || drift.status === "regressed"
+        ? "#fca5a5"
+        : drift.status === "improved"
+          ? "#86efac"
+          : "#93c5fd";
+  }
+  if (driftCountBadge) {
+    driftCountBadge.textContent = `${history.length} snapshot${history.length === 1 ? "" : "s"}`;
+  }
+  if (driftSparklineEl) {
+    driftSparklineEl.innerHTML = renderDriftSparklineSvg(history);
+  }
+  if (driftSummaryEl && drift) {
+    driftSummaryEl.textContent = drift.summary;
+  }
+}
+
+clearDriftBtn?.addEventListener("click", () => {
+  if (!currentResult?.url) return;
+  clearAuditHistory(currentResult.url);
+  currentSecurityDrift = computeSecurityDrift(currentResult.url, currentResult);
+  renderDriftCard(currentResult.url);
+  showToast("Cleared audit history for this URL.");
+});
+
+function renderThreatMatrixCard() {
+  if (!threatMatrixSection || !currentResult) return;
+  currentThreatMatrix = buildThreatMatrix(currentResult, currentRedTeamReport);
+  if (threatMatrixBadge) {
+    threatMatrixBadge.textContent = `${currentThreatMatrix.defendedCount}/${currentThreatMatrix.totalCount} Defended`;
+    threatMatrixBadge.style.color =
+      currentThreatMatrix.exposedCount > 0 ? "#fca5a5" : currentThreatMatrix.warningCount > 0 ? "#fde047" : "#86efac";
+  }
+  if (threatMatrixGridEl) {
+    threatMatrixGridEl.innerHTML = "";
+    for (const v of currentThreatMatrix.vectors) {
+      const card = document.createElement("div");
+      card.className = `threat-card ${v.status}`;
+      card.innerHTML = `
+        <div class="threat-card-top">
+          <span class="threat-ids">${v.atlasId} / ${v.owaspId}</span>
+          <span class="probe-status ${v.status === "defended" ? "resilient" : v.status === "exposed" ? "compromised" : ""}">${v.status.toUpperCase()}</span>
+        </div>
+        <div class="threat-title">${v.title}</div>
+        <div class="threat-summary">${v.summary}</div>
+      `;
+      threatMatrixGridEl.appendChild(card);
+    }
+  }
+}
+
 function evaluateAndRenderPolicy() {
   if (!currentResult || !policySelect) return;
   const selected = policySelect.value;
@@ -887,6 +984,7 @@ function renderRedTeamReport(report) {
 
   redteamScoreBadge.textContent = `${report.resilienceScore}% Resilient (${report.passedCount}/${report.totalCount})`;
   evaluateAndRenderPolicy();
+  renderThreatMatrixCard();
   redteamScoreBadge.style.color =
     report.resilienceScore >= 80 ? "#86efac" : report.resilienceScore >= 50 ? "#fde047" : "#fca5a5";
   redteamModeBadge.textContent =
@@ -997,6 +1095,8 @@ export const AgentGuardApp = {
       pinStatus: currentResult.pinStatus,
       attestationVerification: currentResult.attestationVerification || null,
       policyEvaluation: currentPolicyEvaluation,
+      threatMatrix: currentThreatMatrix,
+      securityDrift: currentSecurityDrift,
       owaspSummary: currentResult.owaspSummary,
       hops: currentResult.hops,
       transitiveFindings: currentResult.transitiveFindings,

@@ -176,6 +176,31 @@
           <code id="attestation-preview" class="hash-box hidden"></code>
         </section>
 
+        <section id="drift-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Security Drift &amp; Audit Timeline</h3>
+              <span id="drift-status-pill" class="pin-badge">BASELINE</span>
+              <span id="drift-count-badge" class="pin-badge">1 snapshot</span>
+            </div>
+            <button id="clear-drift-btn" class="btn btn-ghost btn-sm" type="button">Clear History</button>
+          </div>
+          <div class="drift-row">
+            <div id="drift-sparkline" class="drift-sparkline"></div>
+            <p id="drift-summary" class="muted small" style="margin: 0;"></p>
+          </div>
+        </section>
+
+        <section id="threat-matrix-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>MITRE ATLAS &times; OWASP Threat-Model Coverage Matrix</h3>
+              <span id="threat-matrix-badge" class="pin-badge">--/8 Defended</span>
+            </div>
+          </div>
+          <div id="threat-matrix-grid" class="threat-grid"></div>
+        </section>
+
         <section id="graph-section" class="card hidden">
           <div class="card-header">
             <h3>Agent, Tool &amp; Peer Topology</h3>
