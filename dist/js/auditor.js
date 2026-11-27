@@ -14,6 +14,7 @@ import {
 import { analyzeMcpAndSchemas } from "./mcp-analyzer.js";
 import { analyzeInformationFlow } from "./taint-analyzer.js";
 import { verifyFormalInvariants } from "./formal-verifier.js";
+import { resolveDidWebDocument } from "./did-identity.js";
 
 const MAX_AGENTS_PER_NETWORK = 100;
 
@@ -783,6 +784,9 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     }
   }
 
+  // 5b-did. W3C did:web Decentralized Identity Resolution (non-penalizing if absent)
+  const didIdentity = await resolveDidWebDocument(baseUrl, attestationVerification, fetchImpl);
+
   // 5c. Deep MCP, Tool-Schema Security & LLM10 Token-Budget Analysis
   const primaryNetForMcp = loadedNetworks[0]?.data || null;
   const mcpSchemaAnalysis = primaryNetForMcp
@@ -829,6 +833,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     pinStatus,
     publishedAttestation,
     attestationVerification,
+    didIdentity,
     mcpSchemaAnalysis,
     findings,
     owaspSummary: computeOwaspSummary(findings),

@@ -213,6 +213,30 @@
           <code id="attestation-preview" class="hash-box hidden"></code>
         </section>
 
+        <section id="did-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Decentralized Agent Identity (<code>did:web</code> &amp; W3C VC)</h3>
+              <span id="did-status-badge" class="pin-badge">NOT PUBLISHED</span>
+            </div>
+            <div class="redteam-actions">
+              <button id="did-download-btn" class="btn btn-secondary btn-sm" type="button">
+                Download <code>did.json</code>
+              </button>
+              <button id="did-issue-vc-btn" class="btn btn-primary btn-sm" type="button">
+                Issue W3C Verifiable Credential (<code>vc.json</code>)
+              </button>
+            </div>
+          </div>
+          <div class="merkle-root-row">
+            <span class="muted small"><strong>Derived <code>did:web</code>:</strong></span>
+            <code id="did-identifier-code" class="hash-box">--</code>
+          </div>
+          <p id="did-detail" class="muted small">
+            Checks <code>/.well-known/did.json</code> and cryptographic key binding to ECDSA P-256 attestations.
+          </p>
+        </section>
+
         <section id="merkle-section" class="card hidden">
           <div class="card-header redteam-header">
             <div class="redteam-title-wrap">

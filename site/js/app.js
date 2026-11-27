@@ -35,6 +35,11 @@ import {
   getLogEntries,
   clearLogEntries,
 } from "./merkle-log.js";
+import {
+  generateDidDocument,
+  issueVerifiableSecurityCredential,
+  verifyVerifiableCredential,
+} from "./did-identity.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -86,6 +91,12 @@ const attestationPreviewEl = document.getElementById("attestation-preview");
 const signAttestationBtn = document.getElementById("sign-attestation-btn");
 const downloadAttestationBtn = document.getElementById("download-attestation-btn");
 const tamperAttestationBtn = document.getElementById("tamper-attestation-btn");
+const didSection = document.getElementById("did-section");
+const didStatusBadge = document.getElementById("did-status-badge");
+const didIdentifierCodeEl = document.getElementById("did-identifier-code");
+const didDetailEl = document.getElementById("did-detail");
+const didDownloadBtn = document.getElementById("did-download-btn");
+const didIssueVcBtn = document.getElementById("did-issue-vc-btn");
 const merkleSection = document.getElementById("merkle-section");
 const merkleSizeBadge = document.getElementById("merkle-size-badge");
 const merkleRootHexEl = document.getElementById("merkle-root-hex");
@@ -452,6 +463,7 @@ function renderResult(result) {
   postureSection?.classList.remove("hidden");
   policySection?.classList.remove("hidden");
   attestationSection?.classList.remove("hidden");
+  didSection?.classList.remove("hidden");
   merkleSection?.classList.remove("hidden");
   driftSection?.classList.remove("hidden");
   threatMatrixSection?.classList.remove("hidden");
@@ -461,6 +473,7 @@ function renderResult(result) {
   fuzzerSection?.classList.remove("hidden");
   findingsSection.classList.remove("hidden");
   renderAttestationCard(result);
+  renderDidCard(result);
   renderMerkleLogCard();
   evaluateAndRenderPolicy();
   renderThreatMatrixCard();
@@ -679,6 +692,7 @@ exportReportBtn.addEventListener("click", () => {
     conformancePassed: currentResult.conformancePassed,
     sha256: currentResult.sha256,
     attestationVerification: currentResult.attestationVerification || null,
+    didIdentity: currentResult.didIdentity || null,
     owaspSummary: currentResult.owaspSummary,
     hops: currentResult.hops,
     transitiveFindings: currentResult.transitiveFindings,
@@ -1404,6 +1418,84 @@ tamperAttestationBtn?.addEventListener("click", async () => {
   showToast("Tampered payload rejected by ECDSA P-256 verification!");
 });
 
+function renderDidCard(result) {
+  if (!didSection) return;
+  const did = result?.didIdentity;
+  if (!did) {
+    didSection.classList.add("hidden");
+    return;
+  }
+  didSection.classList.remove("hidden");
+  if (didIdentifierCodeEl) {
+    didIdentifierCodeEl.textContent = did.derivedDid || "--";
+  }
+  if (didStatusBadge) {
+    const labelMap = {
+      VERIFIED_KEY_BOUND: "VERIFIED & KEY-BOUND",
+      RESOLVED: "RESOLVED",
+      INVALID: "INVALID",
+      NOT_PUBLISHED: "NOT PUBLISHED",
+    };
+    didStatusBadge.textContent = labelMap[did.status] || did.status;
+    didStatusBadge.style.color =
+      did.status === "VERIFIED_KEY_BOUND"
+        ? "#86efac"
+        : did.status === "RESOLVED"
+          ? "#93c5fd"
+          : did.status === "INVALID"
+            ? "#fca5a5"
+            : "#94a3b8";
+  }
+  if (didDetailEl) {
+    didDetailEl.textContent = did.reason || "";
+  }
+}
+
+didDownloadBtn?.addEventListener("click", async () => {
+  if (!currentResult) return;
+  if (!sessionKeyPair) {
+    sessionKeyPair = await generateAuditorKeyPair();
+  }
+  const doc = generateDidDocument(
+    currentResult.url,
+    sessionKeyPair.publicKeyJwk,
+    sessionKeyPair.keyId
+  );
+  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "did.json";
+  link.click();
+  URL.revokeObjectURL(link.href);
+  showToast(`Generated W3C did.json for ${doc.id}`);
+});
+
+didIssueVcBtn?.addEventListener("click", async () => {
+  if (!currentResult) return;
+  if (!sessionKeyPair) {
+    sessionKeyPair = await generateAuditorKeyPair();
+  }
+  const issuerDid = "did:web:ahmed-za55.github.io:agentguard";
+  const vc = await issueVerifiableSecurityCredential(
+    currentResult,
+    issuerDid,
+    sessionKeyPair.privateKeyJwk,
+    sessionKeyPair.publicKeyJwk,
+    sessionKeyPair.keyId
+  );
+  const check = await verifyVerifiableCredential(vc);
+  if (didDetailEl) {
+    didDetailEl.textContent = `${check.valid ? "VC SIGNATURE VERIFIED" : "VC INVALID"} — Subject ${check.subjectId} (Issuer: ${issuerDid})`;
+  }
+  const blob = new Blob([JSON.stringify(vc, null, 2)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "vc.json";
+  link.click();
+  URL.revokeObjectURL(link.href);
+  showToast(check.valid ? "VC SIGNATURE VERIFIED — Downloaded vc.json" : "VC verification failed!");
+});
+
 async function renderMerkleLogCard() {
   if (!merkleSection) return;
   const entries = getLogEntries();
@@ -1785,6 +1877,8 @@ export const AgentGuardApp = {
       sha256: currentResult.sha256,
       pinStatus: currentResult.pinStatus,
       attestationVerification: currentResult.attestationVerification || null,
+      didIdentity: currentResult.didIdentity || null,
+    didIdentity: currentResult.didIdentity || null,
       policyEvaluation: currentPolicyEvaluation,
       threatMatrix: currentThreatMatrix,
       securityDrift: currentSecurityDrift,

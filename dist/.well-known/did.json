@@ -1,0 +1,34 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/did/v1",
+    "https://w3id.org/security/suites/jws-2020/v1"
+  ],
+  "id": "did:web:ahmed-za55.github.io:agentguard",
+  "verificationMethod": [
+    {
+      "id": "did:web:ahmed-za55.github.io:agentguard#b3cfe1ced99ff74d",
+      "type": "JsonWebKey2020",
+      "controller": "did:web:ahmed-za55.github.io:agentguard",
+      "publicKeyJwk": {
+        "key_ops": [
+          "verify"
+        ],
+        "ext": true,
+        "kty": "EC",
+        "x": "MmgrncRdZ10EJ_7CVAqcj2XrTofaZ37BF8Sfehk9i9I",
+        "y": "ArWUBh1hLAIoXuGaZDFJ37_OH0jYMnH6zfewwbjh0I4",
+        "crv": "P-256"
+      }
+    }
+  ],
+  "assertionMethod": [
+    "did:web:ahmed-za55.github.io:agentguard#b3cfe1ced99ff74d"
+  ],
+  "service": [
+    {
+      "id": "did:web:ahmed-za55.github.io:agentguard#agent-manifest",
+      "type": "OpenAgenticWebManifest",
+      "serviceEndpoint": "./agent-manifest.json"
+    }
+  ]
+}

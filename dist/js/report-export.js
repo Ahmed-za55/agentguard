@@ -200,6 +200,11 @@ export function generateExecutiveReportHtml(
     <p><strong>Canonical SHA-256 Fingerprint:</strong> <code>${esc(r.sha256 || "Unavailable")}</code></p>
     <p><strong>Cryptographic Attestation (ECDSA P-256):</strong> ${esc(attStatus)}</p>
     ${
+      r.didIdentity
+        ? `<p><strong>Decentralized Identity (W3C <code>did:web</code>):</strong> <code>${esc(r.didIdentity.derivedDid)}</code> — <strong>${esc(r.didIdentity.status)}</strong></p>`
+        : ""
+    }
+    ${
       merkleSummary
         ? `<p><strong>RFC 6962 Transparency Log:</strong> Tree Size <code>${esc(merkleSummary.treeSize)}</code> | Merkle Root <code>${esc(merkleSummary.merkleRoot)}</code></p>`
         : ""
