@@ -256,6 +256,10 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     "No action required."
   );
 
+  const isSameOrigin =
+    typeof globalThis.location?.origin === "string" &&
+    new URL(manifestUrl).origin === globalThis.location.origin;
+
   if (manifestRes.acao) {
     addFinding(
       "pass",
@@ -265,13 +269,22 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       `Access-Control-Allow-Origin: ${manifestRes.acao}`,
       "No action required."
     );
+  } else if (isSameOrigin) {
+    addFinding(
+      "pass",
+      "Conformance",
+      "OAW-0.3",
+      "Same-origin fetch verified",
+      `Same-origin fetch verified (${new URL(manifestUrl).origin}); cross-origin CORS headers apply to external callers.`,
+      "No action required."
+    );
   } else {
     addFinding(
       "low",
       "Conformance",
       "OAW-0.3",
       "Access-Control-Allow-Origin header not visible",
-      `No Access-Control-Allow-Origin header observed on ${manifestUrl} (may be same-origin or blocked by server).`,
+      `No Access-Control-Allow-Origin header observed on ${manifestUrl} (may be blocked by server).`,
       "Ensure cross-origin callers receive Access-Control-Allow-Origin: * on public agent artifacts."
     );
   }

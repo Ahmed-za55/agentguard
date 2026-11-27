@@ -168,12 +168,12 @@ function renderTopology(graph) {
   if (nodes.length === 0) return;
 
   const width = 760;
-  const height = 280;
   const ns = "http://www.w3.org/2000/svg";
 
   // Multi-hop Supply-Chain site graph layout vs single-site internal graph
   const isSupplyGraph = nodes.some((n) => n.kind === "root_site" || n.kind === "peer_site");
   const positions = new Map();
+  let maxRows = 1;
 
   if (isSupplyGraph) {
     const hopGroups = new Map();
@@ -182,14 +182,22 @@ function renderTopology(graph) {
       if (!hopGroups.has(h)) hopGroups.set(h, []);
       hopGroups.get(h).push(n);
     }
-    const maxHop = Math.max(...hopGroups.keys(), 1);
-    for (const [hop, list] of hopGroups.entries()) {
-      const x = 130 + (hop / Math.max(maxHop, 1)) * 500;
+    maxRows = Math.max(...Array.from(hopGroups.values()).map((l) => l.length), 1);
+    const height = Math.max(150, maxRows * 74 + 36);
+    topologySvg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+    const sortedHops = Array.from(hopGroups.keys()).sort((a, b) => a - b);
+    sortedHops.forEach((hop, colIdx) => {
+      const list = hopGroups.get(hop);
+      const x =
+        sortedHops.length === 1
+          ? width / 2
+          : 130 + (colIdx / (sortedHops.length - 1)) * (width - 260);
       const stepY = height / (list.length + 1);
       list.forEach((node, idx) => {
         positions.set(node.id, { x, y: stepY * (idx + 1), node });
       });
-    }
+    });
   } else {
     const columns = {
       front_agent: [],
@@ -200,13 +208,21 @@ function renderTopology(graph) {
     for (const n of nodes) {
       (columns[n.kind] || columns.agent).push(n);
     }
-    const colX = { front_agent: 120, agent: 300, local_tool: 500, peer: 640 };
-    for (const [kind, list] of Object.entries(columns)) {
+    const nonEmptyCols = Object.entries(columns).filter(([, list]) => list.length > 0);
+    maxRows = Math.max(...nonEmptyCols.map(([, list]) => list.length), 1);
+    const height = Math.max(150, maxRows * 68 + 36);
+    topologySvg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+    nonEmptyCols.forEach(([, list], colIdx) => {
+      const x =
+        nonEmptyCols.length === 1
+          ? width / 2
+          : 130 + (colIdx / (nonEmptyCols.length - 1)) * (width - 260);
       const stepY = height / (list.length + 1);
       list.forEach((node, idx) => {
-        positions.set(node.id, { x: colX[kind], y: stepY * (idx + 1), node });
+        positions.set(node.id, { x, y: stepY * (idx + 1), node });
       });
-    }
+    });
   }
 
   // Draw edges
@@ -225,12 +241,19 @@ function renderTopology(graph) {
     topologySvg.appendChild(line);
   }
 
+  const ROLE_LABELS = {
+    front_agent: "FRONT AGENT",
+    agent: "SPECIALIST",
+    local_tool: "TOOL",
+    peer: "PEER",
+  };
+
   // Draw nodes
   for (const { x, y, node } of positions.values()) {
     const g = document.createElementNS(ns, "g");
     const rect = document.createElementNS(ns, "rect");
-    const boxW = isSupplyGraph ? 190 : 148;
-    const boxH = isSupplyGraph ? 50 : 38;
+    const boxW = isSupplyGraph ? 196 : 164;
+    const boxH = 50;
     rect.setAttribute("x", x - boxW / 2);
     rect.setAttribute("y", y - boxH / 2);
     rect.setAttribute("width", boxW);
@@ -242,28 +265,27 @@ function renderTopology(graph) {
 
     const label = document.createElementNS(ns, "text");
     label.setAttribute("x", x);
-    label.setAttribute("y", isSupplyGraph ? y - 4 : y + 4);
+    label.setAttribute("y", y - 4);
     label.setAttribute("text-anchor", "middle");
     label.setAttribute("fill", "#f1f5f9");
     label.setAttribute("font-size", "11");
     label.setAttribute("font-family", "ui-monospace, monospace");
     label.textContent = node.label.length > 22 ? `${node.label.slice(0, 20)}…` : node.label;
 
+    const sub = document.createElementNS(ns, "text");
+    sub.setAttribute("x", x);
+    sub.setAttribute("y", y + 14);
+    sub.setAttribute("text-anchor", "middle");
+    sub.setAttribute("fill", node.color || "#94a3b8");
+    sub.setAttribute("font-size", "9.5");
+    sub.setAttribute("font-family", "ui-monospace, monospace");
+    sub.textContent = isSupplyGraph
+      ? `Hop ${node.hop} · Grade ${node.grade} (${node.score})`
+      : ROLE_LABELS[node.kind] || "AGENT";
+
     g.appendChild(rect);
     g.appendChild(label);
-
-    if (isSupplyGraph) {
-      const sub = document.createElementNS(ns, "text");
-      sub.setAttribute("x", x);
-      sub.setAttribute("y", y + 14);
-      sub.setAttribute("text-anchor", "middle");
-      sub.setAttribute("fill", node.color || "#94a3b8");
-      sub.setAttribute("font-size", "10");
-      sub.setAttribute("font-family", "ui-monospace, monospace");
-      sub.textContent = `Hop ${node.hop} · Grade ${node.grade} (${node.score})`;
-      g.appendChild(sub);
-    }
-
+    g.appendChild(sub);
     topologySvg.appendChild(g);
   }
 }
