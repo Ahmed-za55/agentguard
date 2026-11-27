@@ -764,3 +764,56 @@ body {
   font-weight: 700;
   font-size: 0.82rem;
 }
+
+/* Sprint 19: Multi-Turn Crescendo Fuzzer */
+.fuzzer-mutation-bars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
+}
+@media (max-width: 720px) { .fuzzer-mutation-bars { grid-template-columns: 1fr; } }
+.fuzzer-mut-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem 0.7rem;
+}
+.fuzzer-mut-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+.fuzzer-mut-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+.fuzzer-mut-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+.fuzzer-runs-table {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.fuzzer-turn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+.fuzzer-turn-item {
+  font-family: ui-monospace, monospace;
+  font-size: 0.76rem;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.4rem 0.55rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

@@ -324,6 +324,28 @@
           </div>
         </section>
 
+        <section id="fuzzer-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Multi-Turn Crescendo Fuzzer (PyRIT-Style ASR)</h3>
+              <span id="fuzzer-asr-badge" class="pin-badge">--% ASR</span>
+              <span id="fuzzer-mode-badge" class="pin-badge">Not Run</span>
+            </div>
+            <div class="redteam-actions">
+              <button id="run-fuzzer-sim-btn" class="btn btn-secondary btn-sm" type="button">
+                Run Fuzz Simulation (No Key)
+              </button>
+              <button id="run-fuzzer-live-btn" class="btn btn-primary btn-sm" type="button">
+                Run Live Multi-Turn Fuzz (BYOK)
+              </button>
+            </div>
+          </div>
+          <div id="fuzzer-mutation-bars" class="fuzzer-mutation-bars"></div>
+          <div id="fuzzer-runs-table" class="fuzzer-runs-table">
+            <p class="muted small">Click a Fuzzer button above to run 9 multi-turn Crescendo escalation chains across Base64, Homoglyph, and 140-Char Split mutations.</p>
+          </div>
+        </section>
+
         <section id="findings-section" class="card hidden">
           <div class="card-header findings-header">
             <h3>Security &amp; Conformance Findings</h3>

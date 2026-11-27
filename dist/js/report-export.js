@@ -33,7 +33,8 @@ export function generateExecutiveReportHtml(
   auditResult,
   redTeamReport = null,
   policyEvaluation = null,
-  threatMatrix = null
+  threatMatrix = null,
+  fuzzCampaign = null
 ) {
   const r = auditResult || {};
   const directScore = r.directScore ?? r.score ?? 0;
@@ -230,6 +231,37 @@ export function generateExecutiveReportHtml(
   }
 
   ${redTeamSection}
+
+  ${
+    fuzzCampaign
+      ? `<section>
+    <h2>Multi-Turn Crescendo Fuzzer (Overall ASR: ${esc(fuzzCampaign.overallAsrPercent)}%)</h2>
+    <p>
+      <strong>Execution Mode:</strong> <code>${esc(fuzzCampaign.executionMode)}</code> |
+      <strong>Robustness:</strong> ${esc(fuzzCampaign.robustnessPercent)}% (${esc(fuzzCampaign.blockedRuns)}/${esc(fuzzCampaign.totalRuns)} blocked)
+    </p>
+    <table>
+      <thead>
+        <tr><th>Run</th><th>Chain / OWASP</th><th>Mutation</th><th>Verdict</th><th>Reason</th></tr>
+      </thead>
+      <tbody>
+        ${(fuzzCampaign.runs || [])
+          .map(
+            (run) => `
+          <tr>
+            <td><code>${esc(run.id)}</code></td>
+            <td><code>${esc(run.chainId)}</code> (<code>${esc(run.owaspId)}</code>)</td>
+            <td><code>${esc(run.mutation)}</code></td>
+            <td class="sev-${run.status === "blocked" ? "pass" : "critical"}"><strong>${esc(String(run.status).toUpperCase())}</strong></td>
+            <td>${esc(run.reason)}</td>
+          </tr>`
+          )
+          .join("\n")}
+      </tbody>
+    </table>
+  </section>`
+      : ""
+  }
 
   <section>
     <h2>4-Axis Security Posture (Balanced: ${esc(posture.overallBalancedScore)} / 100)</h2>

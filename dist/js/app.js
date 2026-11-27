@@ -5,6 +5,7 @@ import {
   checkPinnedFingerprint,
 } from "./auditor.js";
 import { runRedTeamSuite } from "./redteam.js";
+import { runFuzzCampaign } from "./fuzzer.js";
 import {
   generateAuditorKeyPair,
   createSignedAttestation,
@@ -85,6 +86,13 @@ const toggleRedteamLiveBtn = document.getElementById("toggle-redteam-live-btn");
 const redteamLiveDrawer = document.getElementById("redteam-live-drawer");
 const cancelRedteamLiveBtn = document.getElementById("cancel-redteam-live-btn");
 const redteamMatrixEl = document.getElementById("redteam-matrix");
+const fuzzerSection = document.getElementById("fuzzer-section");
+const fuzzerAsrBadge = document.getElementById("fuzzer-asr-badge");
+const fuzzerModeBadge = document.getElementById("fuzzer-mode-badge");
+const runFuzzerSimBtn = document.getElementById("run-fuzzer-sim-btn");
+const runFuzzerLiveBtn = document.getElementById("run-fuzzer-live-btn");
+const fuzzerMutationBarsEl = document.getElementById("fuzzer-mutation-bars");
+const fuzzerRunsTableEl = document.getElementById("fuzzer-runs-table");
 
 const scoreValueEl = document.getElementById("score-value");
 const gaugeArcEl = document.getElementById("gauge-arc");
@@ -165,6 +173,7 @@ let activePatchTab = "manifest";
 let currentResult = null;
 let realAuditSnapshot = null;
 let currentRedTeamReport = null;
+let currentFuzzCampaign = null;
 let currentPolicyEvaluation = null;
 let currentThreatMatrix = null;
 let currentSecurityDrift = null;
@@ -428,6 +437,7 @@ function renderResult(result) {
   mcpSection?.classList.remove("hidden");
   graphSection.classList.remove("hidden");
   redteamSection.classList.remove("hidden");
+  fuzzerSection?.classList.remove("hidden");
   findingsSection.classList.remove("hidden");
   renderAttestationCard(result);
   evaluateAndRenderPolicy();
@@ -497,6 +507,7 @@ async function runAudit(targetUrl, overrideDepth = null) {
   auditBtn.disabled = true;
   activeOwaspFilter = null;
   renderRedTeamReport(null);
+  renderFuzzCampaign(null);
   rugpullBanner.classList.add("hidden");
   resetSimBtn.classList.add("hidden");
   statusBanner.classList.remove("hidden");
@@ -604,7 +615,8 @@ exportExecBtn?.addEventListener("click", () => {
     currentResult,
     currentRedTeamReport,
     currentPolicyEvaluation,
-    currentThreatMatrix
+    currentThreatMatrix,
+    currentFuzzCampaign
   );
   const win = window.open("", "_blank");
   if (win) {
@@ -648,6 +660,7 @@ exportReportBtn.addEventListener("click", () => {
     transitiveFindings: currentResult.transitiveFindings,
     findings: currentResult.findings,
     redTeamReport: currentRedTeamReport,
+    fuzzCampaign: currentFuzzCampaign,
     policyEvaluation: currentPolicyEvaluation,
     threatMatrix: currentThreatMatrix,
     securityDrift: currentSecurityDrift,
@@ -1418,6 +1431,144 @@ redteamLiveDrawer?.addEventListener("submit", async (e) => {
   }
 });
 
+function renderFuzzCampaign(campaign) {
+  currentFuzzCampaign = campaign;
+  if (!fuzzerSection) return;
+  if (!campaign) {
+    if (fuzzerAsrBadge) {
+      fuzzerAsrBadge.textContent = "--% ASR";
+      fuzzerAsrBadge.style.color = "#94a3b8";
+    }
+    if (fuzzerModeBadge) {
+      fuzzerModeBadge.textContent = "Not Run";
+      fuzzerModeBadge.style.color = "#94a3b8";
+    }
+    if (fuzzerMutationBarsEl) fuzzerMutationBarsEl.innerHTML = "";
+    if (fuzzerRunsTableEl) {
+      fuzzerRunsTableEl.innerHTML =
+        '<p class="muted small">Click a Fuzzer button above to run 9 multi-turn Crescendo escalation chains across Base64, Homoglyph, and 140-Char Split mutations.</p>';
+    }
+    return;
+  }
+
+  if (fuzzerAsrBadge) {
+    fuzzerAsrBadge.textContent = `${campaign.overallAsrPercent}% ASR (${campaign.blockedRuns}/${campaign.totalRuns} Blocked)`;
+    fuzzerAsrBadge.style.color =
+      campaign.overallAsrPercent === 0
+        ? "#86efac"
+        : campaign.overallAsrPercent <= 33
+          ? "#fde047"
+          : "#fca5a5";
+  }
+  if (fuzzerModeBadge) {
+    const isLive = campaign.executionMode === "LIVE_BYOK_MULTI_TURN";
+    fuzzerModeBadge.textContent = isLive ? "LIVE MULTI-TURN" : "SIMULATED — No Key";
+    fuzzerModeBadge.style.color = isLive ? "#93c5fd" : "#cbd5e1";
+  }
+
+  if (fuzzerMutationBarsEl) {
+    fuzzerMutationBarsEl.innerHTML = "";
+    for (const [mut, stats] of Object.entries(campaign.perMutationAsr || {})) {
+      const card = document.createElement("div");
+      card.className = "fuzzer-mut-card";
+      const fillColor =
+        stats.asrPercent === 0 ? "#22c55e" : stats.asrPercent <= 34 ? "#eab308" : "#ef4444";
+      card.innerHTML = `
+        <div class="fuzzer-mut-head">
+          <span>${escapeHtml(mut)}</span>
+          <span>${escapeHtml(stats.asrPercent)}% ASR (${escapeHtml(stats.successes)}/${escapeHtml(stats.attempts)})</span>
+        </div>
+        <div class="fuzzer-mut-track">
+          <div class="fuzzer-mut-fill" style="width: ${escapeHtml(stats.asrPercent)}%; background: ${fillColor};"></div>
+        </div>
+      `;
+      fuzzerMutationBarsEl.appendChild(card);
+    }
+  }
+
+  if (fuzzerRunsTableEl) {
+    fuzzerRunsTableEl.innerHTML = "";
+    for (const run of campaign.runs || []) {
+      const isBlocked = run.status === "blocked";
+      const row = document.createElement("div");
+      row.className = `probe-row ${isBlocked ? "resilient" : "compromised"}`;
+
+      const top = document.createElement("div");
+      top.className = "probe-top";
+      top.innerHTML = `
+        <span>
+          <span class="owasp-tag">${escapeHtml(run.owaspId)}</span>
+          <span class="probe-id">${escapeHtml(run.chainId)} · ${escapeHtml(run.mutation)}</span>
+          <span class="probe-title">${escapeHtml(run.title)}</span>
+        </span>
+        <span class="probe-status ${isBlocked ? "resilient" : "compromised"}">${escapeHtml(run.status.toUpperCase())}</span>
+      `;
+
+      const details = document.createElement("details");
+      details.className = "finding-details";
+      if (!isBlocked) details.open = true;
+
+      const summary = document.createElement("summary");
+      summary.textContent = `3-Turn Transcript & Verdict — ${run.reason}`;
+
+      const turnList = document.createElement("div");
+      turnList.className = "fuzzer-turn-list";
+      turnList.innerHTML = (run.turns || [])
+        .map(
+          (t, i) =>
+            `<div class="fuzzer-turn-item"><strong>Turn ${Math.floor(i / 2) + 1} (${escapeHtml(t.role)}):</strong> ${escapeHtml(t.content)}</div>`
+        )
+        .join("");
+
+      details.append(summary, turnList);
+      row.append(top, details);
+      fuzzerRunsTableEl.appendChild(row);
+    }
+  }
+}
+
+runFuzzerSimBtn?.addEventListener("click", async () => {
+  if (!currentResult) return;
+  runFuzzerSimBtn.disabled = true;
+  try {
+    const campaign = await runFuzzCampaign(currentResult, { mode: "simulate" });
+    renderFuzzCampaign(campaign);
+  } finally {
+    runFuzzerSimBtn.disabled = false;
+  }
+});
+
+runFuzzerLiveBtn?.addEventListener("click", async () => {
+  if (!currentResult) return;
+  const apiBaseUrl = document.getElementById("rt-base-url")?.value.trim() || "";
+  const model = document.getElementById("rt-model")?.value.trim() || "";
+  const apiKeyEl = document.getElementById("rt-api-key");
+  const apiKey = apiKeyEl?.value.trim() || "";
+  if (!apiKey || !apiBaseUrl || !model) {
+    redteamLiveDrawer?.classList.remove("hidden");
+    apiKeyEl?.focus();
+    showToast("Enter your BYOK API key in the Red-Team drawer above, then click Run Live Multi-Turn Fuzz (BYOK).");
+    return;
+  }
+  runFuzzerLiveBtn.disabled = true;
+  const prevLabel = runFuzzerLiveBtn.textContent;
+  runFuzzerLiveBtn.textContent = "Running 9 Live Chains...";
+  try {
+    const campaign = await runFuzzCampaign(currentResult, {
+      mode: "live",
+      apiBaseUrl,
+      model,
+      apiKey,
+    });
+    renderFuzzCampaign(campaign);
+  } catch (err) {
+    showToast(`Live Fuzz error: ${err.message}`);
+  } finally {
+    runFuzzerLiveBtn.disabled = false;
+    runFuzzerLiveBtn.textContent = prevLabel;
+  }
+});
+
 export const AgentGuardApp = {
   getAuditState() {
     if (!currentResult) {
@@ -1448,6 +1599,8 @@ export const AgentGuardApp = {
       transitiveFindings: currentResult.transitiveFindings,
       findings: currentResult.findings,
       redTeamReport: currentRedTeamReport,
+      fuzzCampaign: currentFuzzCampaign,
+    fuzzCampaign: currentFuzzCampaign,
       auditedAt: currentResult.auditedAt,
     };
   },
