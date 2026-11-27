@@ -89,6 +89,9 @@
         <button class="pill pill-self" type="button" data-preset="./">
           Audit Self (AgentGuard)
         </button>
+        <button id="judge-tour-btn" class="pill pill-tour" type="button">
+          &#9654; 60s Judge Tour
+        </button>
       </div>
     </section>
 
@@ -606,6 +609,21 @@ const verdict = await gate.verifyPeer(peerUrl, outboundRequestText);</pre>
         <button id="download-patch-btn" class="btn btn-secondary" type="button">Download File</button>
         <button id="copy-patch-btn" class="btn btn-primary" type="button">Copy Hardened File</button>
       </div>
+    </div>
+  </div>
+
+  <div id="judge-tour-bar" class="judge-tour-bar hidden" role="region" aria-label="60-Second Judge Tour">
+    <div class="judge-tour-info">
+      <div class="judge-tour-meta">
+        <span id="tour-step-badge" class="pin-badge">Step 1 / 4</span>
+        <strong id="tour-step-title"></strong>
+      </div>
+      <p id="tour-step-callout" class="muted small" style="margin: 0.2rem 0 0;"></p>
+    </div>
+    <div class="judge-tour-actions">
+      <button id="tour-back-btn" class="btn btn-secondary btn-sm" type="button">&larr; Back</button>
+      <button id="tour-next-btn" class="btn btn-primary btn-sm" type="button">Next &rarr;</button>
+      <button id="tour-exit-btn" class="btn btn-ghost btn-sm" type="button">Exit</button>
     </div>
   </div>
 

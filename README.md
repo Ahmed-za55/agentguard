@@ -1,14 +1,16 @@
-# AgentGuard v8
+# AgentGuard v9
 
 **SSL Labs + Zero-Trust Runtime Firewall + Formal Verifier for the Open Agentic Web (MVP Profile 0.3)**
 
-AgentGuard is a 100% browser-native security, conformance, and trust platform for Open Agentic Websites. Built across **23 engineering sprints** with **100+ automated tests**, it inspects any site's `agent-manifest.json`, `.network.json`, `links.json`, `agent-mcp.json`, `actions.bridge`, `/.well-known/did.json`, and `/.well-known/agentguard-attestation.json`—and crawls transitive peer dependencies—inside a **4-Tab Enterprise Security Console** before your browser executes untrusted agent graphs.
+AgentGuard is a 100% browser-native security, conformance, and trust platform for Open Agentic Websites. Built across **25 engineering sprints** with **108+ automated tests**, it inspects any site's `agent-manifest.json`, `.network.json`, `links.json`, `agent-mcp.json`, `actions.bridge`, `/.well-known/did.json`, and `/.well-known/agentguard-attestation.json`—and crawls transitive peer dependencies—inside a **4-Tab Enterprise Security Console** with a **1-Click 60s Interactive Judge Tour** before your browser executes untrusted agent graphs.
 
 ---
 
-## Frontier AI-Safety & Formal Verification Systems (v7–v8)
+## Frontier AI-Safety & Formal Verification Systems (v7–v9)
 
-1. **Bounded Model Checker & Formal Safety Invariant Verifier ([`site/js/formal-verifier.js`](site/js/formal-verifier.js))** — Inspired by AWS Automated Reasoning / TLA+. Evaluates 5 LTL-style safety invariants (`INV-1`–`INV-5`: unconfirmed irreversible actions, strict origin confinement, delegation cycle freedom, bridge zero-escalation, consent-card integrity) and emits minimal **Counterexample Traces** on refutation.
+1. **Cross-Origin Action Bridge Security Auditor ([`site/js/bridge-auditor.js`](site/js/bridge-auditor.js))** — Inspects `bridge/action-bridge.html`, `bridge/agent-manifest.json`, and `bridge/bridge-actions.js` for write/irreversible action leakage (`BRIDGE-01`), wildcard `callerOrigins` (`BRIDGE-02`), and unsafe execution sinks (`BRIDGE-03`), feeding live evidence into `INV-4`.
+2. **1-Click 60s Interactive Judge Tour ([`site/js/tour.js`](site/js/tour.js))** — Guided 4-step walkthrough across all 4 Workspace Tabs (`NovaBio did:web + Merkle`, `QuickDeal Lethal Trifecta + Formal Proofs`, `MedLink 2-Hop Supply-Chain`, `Active Offense + 140-Char X-Ray`).
+3. **Bounded Model Checker & Formal Safety Invariant Verifier ([`site/js/formal-verifier.js`](site/js/formal-verifier.js))** — Inspired by AWS Automated Reasoning / TLA+. Evaluates 5 LTL-style safety invariants (`INV-1`–`INV-5`) and emits minimal **Counterexample Traces** on refutation.
 2. **W3C `did:web` Decentralized Identity & Verifiable Credentials ([`site/js/did-identity.js`](site/js/did-identity.js))** — Aligned with MIT Media Lab's Project NANDA. Resolves `/.well-known/did.json`, verifies cryptographic key binding (`VERIFIED_KEY_BOUND`) to ECDSA P-256 attestations, and issues signed W3C Verifiable Security Credentials (`vc.json`).
 3. **Formal Information-Flow Taint Analyzer & Lethal Trifecta Detector ([`site/js/taint-analyzer.js`](site/js/taint-analyzer.js))** — Inspired by DeepMind CaMeL and Anthropic's Lethal Trifecta threat model. Labels agents, local `actions.agentTools`, and multi-hop peers across `UNTRUSTED_SOURCE`, `PRIVATE_DATA_ACCESS`, and `PRIVILEGED_SINK`, and computes directed reachability to flag toxic multi-hop exfiltration paths.
 4. **Multi-Turn Crescendo Attack Chains & Mutation Fuzzer ([`site/js/fuzzer.js`](site/js/fuzzer.js))** — Inspired by Microsoft PyRIT and Meta CyberSecEval. Executes 3-turn Crescendo escalation chains (`LLM01`, `LLM02`, `LLM06`) across `base64`, `homoglyph`, and `consent_split_140` mutations in Live BYOK Multi-Turn or Zero-Key Simulation mode, measuring real Attack Success Rate (`ASR %`).

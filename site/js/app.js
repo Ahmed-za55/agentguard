@@ -40,6 +40,7 @@ import {
   issueVerifiableSecurityCredential,
   verifyVerifiableCredential,
 } from "./did-identity.js";
+import { createJudgeTour } from "./tour.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -2072,6 +2073,99 @@ if (typeof document !== "undefined") {
     };
     if (keyMap[e.key]) {
       activateWorkspaceTab(keyMap[e.key]);
+    }
+  });
+}
+
+// Sprint 25: 1-Click 60s Judge Tour
+const judgeTourBtn = document.getElementById("judge-tour-btn");
+const judgeTourBar = document.getElementById("judge-tour-bar");
+const tourStepBadge = document.getElementById("tour-step-badge");
+const tourStepTitle = document.getElementById("tour-step-title");
+const tourStepCallout = document.getElementById("tour-step-callout");
+const tourBackBtn = document.getElementById("tour-back-btn");
+const tourNextBtn = document.getElementById("tour-next-btn");
+const tourExitBtn = document.getElementById("tour-exit-btn");
+
+const judgeTour = createJudgeTour({
+  async auditPreset(preset, maxDepth) {
+    const resolved = await resolvePresetUrl(preset);
+    urlInput.value = resolved;
+    if (Number.isInteger(maxDepth) && crawlDepthSelect) {
+      crawlDepthSelect.value = String(maxDepth);
+    }
+    await runAudit(resolved, Number.isInteger(maxDepth) ? maxDepth : null);
+  },
+  switchTab(tabId) {
+    activateWorkspaceTab(tabId);
+  },
+  async appendMerkleLog() {
+    if (!currentResult) return;
+    appendLogEntry(currentResult);
+    await renderMerkleLogCard();
+  },
+  async runRedTeamSim() {
+    if (!currentResult) return;
+    const report = await runRedTeamSuite(currentResult, { mode: "simulate" });
+    renderRedTeamReport(report);
+  },
+  async runFuzzSim() {
+    if (!currentResult) return;
+    const campaign = await runFuzzCampaign(currentResult, { mode: "simulate" });
+    renderFuzzCampaign(campaign);
+  },
+  loadXrayAttack() {
+    const xrayInput = document.getElementById("xray-input");
+    const xrayPreset = XRAY_PRESETS?.attack || XRAY_PRESETS?.truncationAttack;
+    if (xrayInput && xrayPreset) {
+      xrayInput.value = xrayPreset;
+      xrayInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  },
+  onStateChange(state) {
+    if (!judgeTourBar) return;
+    if (!state.active || !state.step) {
+      judgeTourBar.classList.add("hidden");
+      return;
+    }
+    judgeTourBar.classList.remove("hidden");
+    if (tourStepBadge) {
+      tourStepBadge.textContent = `Step ${state.step.stepNumber} / ${state.totalSteps}`;
+    }
+    if (tourStepTitle) {
+      tourStepTitle.textContent = state.step.title;
+    }
+    if (tourStepCallout) {
+      tourStepCallout.textContent = state.busy ? "Running live proof..." : state.step.callout;
+    }
+    if (tourBackBtn) tourBackBtn.disabled = state.busy || state.isFirst;
+    if (tourNextBtn) {
+      tourNextBtn.disabled = state.busy;
+      tourNextBtn.textContent = state.isLast ? "Finish Tour \u2713" : "Next \u2192";
+    }
+  },
+  onFinish() {
+    showToast("60s Judge Tour complete!");
+  },
+});
+
+judgeTourBtn?.addEventListener("click", () => {
+  judgeTour.start();
+});
+tourBackBtn?.addEventListener("click", () => {
+  judgeTour.prev();
+});
+tourNextBtn?.addEventListener("click", () => {
+  judgeTour.next();
+});
+tourExitBtn?.addEventListener("click", () => {
+  judgeTour.exit();
+});
+
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && judgeTour.getState().active) {
+      judgeTour.exit();
     }
   });
 }
