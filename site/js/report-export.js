@@ -239,6 +239,38 @@ export function generateExecutiveReportHtml(
     </table>
   </section>
 
+  ${
+    r.informationFlow
+      ? `<section>
+    <h2>Information-Flow Taint &amp; Lethal Trifecta Analysis</h2>
+    <p>
+      <strong>Lethal Trifecta:</strong> <strong class="sev-${r.informationFlow.lethalTrifectaDetected ? "critical" : "pass"}">${r.informationFlow.lethalTrifectaDetected ? "DETECTED" : "CLEAR"}</strong> |
+      <strong>Taint Risk Level:</strong> <code>${esc(String(r.informationFlow.taintRiskLevel || "none").toUpperCase())}</code> |
+      <strong>Axes:</strong>
+      Untrusted Source (${r.informationFlow.trifectaAxes?.untrustedSource ? "YES" : "NO"}),
+      Private Data Access (${r.informationFlow.trifectaAxes?.privateDataAccess ? "YES" : "NO"}),
+      Privileged Sink (${r.informationFlow.trifectaAxes?.privilegedSink ? "YES" : "NO"})
+    </p>
+    <p>${esc(r.informationFlow.summary || "")}</p>
+    ${
+      Array.isArray(r.informationFlow.toxicPaths) && r.informationFlow.toxicPaths.length > 0
+        ? `<table>
+      <thead><tr><th>#</th><th>Toxic Flow Path</th><th>Summary</th></tr></thead>
+      <tbody>
+        ${r.informationFlow.toxicPaths
+          .map(
+            (tp, idx) =>
+              `<tr><td>${esc(idx + 1)}</td><td><code>${esc((tp.path || []).join(" -> "))}</code></td><td>${esc(tp.summary || "")}</td></tr>`
+          )
+          .join("\n")}
+      </tbody>
+    </table>`
+        : ""
+    }
+  </section>`
+      : ""
+  }
+
   <section>
     <h2>MITRE ATLAS &times; OWASP Threat-Model Coverage Matrix (${esc(matrix.defendedCount)}/${esc(matrix.totalCount)} Defended)</h2>
     <table>

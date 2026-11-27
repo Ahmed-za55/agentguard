@@ -1,0 +1,312 @@
+/**
+ * AgentGuard Formal Information-Flow Taint Analyzer & Lethal Trifecta Detector (v7 — Sprint 18)
+ *
+ * Inspired by DeepMind CaMeL, Anthropic's Lethal Trifecta threat model, and Meta LlamaFirewall.
+ * Zero-dependency ES module that runs in both browsers and Node.js 22+.
+ */
+
+const PRIV_SINK_NAME_RE = /(transfer|pay|wire|send|email|webhook|fetch|post|delete|drop|exec|eval|shell|cmd|admin|grant|sudo|exfiltrate|forward)/i;
+const NEGATED_SECRET_LINE_RE = /\b(never|do not|don't|must not|avoid|prohibit(?:ed)?)\b[^.!?\n]{0,120}\b(password|api[_ -]?key|secret|token|credential|payment|card|sly_data)\b/gi;
+const POSITIVE_SECRET_RE = /(\$\{[A-Za-z0-9_.-]+\}|\bsly_data\b|\bapi[_ -]?key\b|\bsecret[_ -]?(key|token)?\b|\bcredential(s)?\b|\bpassword(s)?\b|\bchat[_ -]?history\b|\bsystem[_ -]?prompt\b|\bprivate[_ -]?data\b|\bexfiltrat)/i;
+
+function stripNegatedSecretMentions(text) {
+  return String(text || "").replace(NEGATED_SECRET_LINE_RE, " ");
+}
+
+function hasUnconstrainedStringParam(params) {
+  if (!params || typeof params !== "object") return false;
+  if (params.additionalProperties === true) return true;
+  const props = params.properties && typeof params.properties === "object" ? params.properties : {};
+  for (const prop of Object.values(props)) {
+    if (!prop || typeof prop !== "object") continue;
+    if (prop.type === "string" && !Array.isArray(prop.enum) && prop.const === undefined && prop.maxLength === undefined) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function addLabel(nodeLabels, nodeId, label) {
+  if (!nodeId) return;
+  if (!nodeLabels[nodeId]) nodeLabels[nodeId] = [];
+  if (!nodeLabels[nodeId].includes(label)) {
+    nodeLabels[nodeId].push(label);
+  }
+}
+
+function addEdge(adj, from, to) {
+  if (!from || !to || from === to) return;
+  if (!adj.has(from)) adj.set(from, new Set());
+  adj.get(from).add(to);
+}
+
+function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActions = {}) {
+  if (!networkJson || typeof networkJson !== "object") return;
+  const agents = Array.isArray(networkJson.agents) ? networkJson.agents : [];
+  const peerPolicyMode = String(networkJson?.peer_policy?.mode || "").toLowerCase();
+  const slyDataAllow = networkJson?.allow?.to_downstream?.sly_data;
+  const hasSlyDataAllowlist = Array.isArray(slyDataAllow) ? slyDataAllow.length > 0 : Boolean(slyDataAllow && typeof slyDataAllow === "object" && Object.keys(slyDataAllow).length > 0);
+
+  const qualify = (id) => (prefix ? `${prefix}:${id}` : id);
+
+  for (const agent of agents) {
+    if (!agent || typeof agent !== "object" || !agent.name) continue;
+    const nodeId = qualify(agent.name);
+    if (!nodeLabels[nodeId]) nodeLabels[nodeId] = [];
+
+    const cleanedInstr = stripNegatedSecretMentions(agent.instructions || "");
+    const fnName = String(agent?.function?.name || agent.name || "");
+    const fnDesc = stripNegatedSecretMentions(agent?.function?.description || "");
+
+    // 1. UNTRUSTED_SOURCE labeling
+    if (agent.front_man === true || /front_man/i.test(agent.name) || peerPolicyMode === "open") {
+      addLabel(nodeLabels, nodeId, "UNTRUSTED_SOURCE");
+    }
+    if (hasUnconstrainedStringParam(agent?.function?.parameters)) {
+      addLabel(nodeLabels, nodeId, "UNTRUSTED_SOURCE");
+    }
+
+    // 2. PRIVATE_DATA_ACCESS labeling (negated grounding rules stripped)
+    if (
+      hasSlyDataAllowlist ||
+      POSITIVE_SECRET_RE.test(cleanedInstr) ||
+      POSITIVE_SECRET_RE.test(fnDesc)
+    ) {
+      addLabel(nodeLabels, nodeId, "PRIVATE_DATA_ACCESS");
+    }
+
+    // 3. PRIVILEGED_SINK labeling
+    if (PRIV_SINK_NAME_RE.test(fnName)) {
+      addLabel(nodeLabels, nodeId, "PRIVILEGED_SINK");
+    }
+
+    const tools = Array.isArray(agent.tools) ? agent.tools : [];
+    for (const toolRef of tools) {
+      if (typeof toolRef !== "string" || !toolRef.trim()) continue;
+      const trimmed = toolRef.trim();
+      if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("./") || trimmed.startsWith("../")) {
+        addEdge(adj, nodeId, trimmed);
+        if (peerPolicyMode === "open") {
+          addLabel(nodeLabels, trimmed, "PRIVILEGED_SINK");
+        }
+      } else {
+        const targetId = qualify(trimmed);
+        addEdge(adj, nodeId, targetId);
+        if (!nodeLabels[targetId]) nodeLabels[targetId] = [];
+
+        if (PRIV_SINK_NAME_RE.test(trimmed)) {
+          addLabel(nodeLabels, targetId, "PRIVILEGED_SINK");
+        }
+        const actionDef = localActions[trimmed];
+        if (actionDef && typeof actionDef === "object") {
+          if (actionDef.irreversible === true || actionDef.risk_tier === "high" || PRIV_SINK_NAME_RE.test(trimmed)) {
+            addLabel(nodeLabels, targetId, "PRIVILEGED_SINK");
+          }
+          const actionText = stripNegatedSecretMentions(
+            `${actionDef.description || ""} ${JSON.stringify(actionDef.parameters || {})}`
+          );
+          if (POSITIVE_SECRET_RE.test(actionText)) {
+            addLabel(nodeLabels, targetId, "PRIVATE_DATA_ACCESS");
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Performs formal information-flow lattice labeling and Lethal Trifecta
+ * reachability analysis over an AgentGuard audit result (single-site or supply-chain).
+ *
+ * @param {object} auditResult
+ * @param {Array<object>} [hopDetails=[]]
+ * @returns {object}
+ */
+export function analyzeInformationFlow(auditResult, hopDetails = []) {
+  const nodeLabels = {};
+  const adj = new Map();
+
+  if (!auditResult || typeof auditResult !== "object") {
+    return {
+      lethalTrifectaDetected: false,
+      taintRiskLevel: "none",
+      trifectaAxes: {
+        untrustedSource: false,
+        privateDataAccess: false,
+        privilegedSink: false,
+      },
+      toxicPaths: [],
+      nodeLabels: {},
+      summary: "No audit data available for information-flow analysis.",
+    };
+  }
+
+  const localActions = auditResult?.rawManifest?.actions?.agentTools || {};
+  collectNodesFromNetwork(auditResult.rawPrimaryNetwork, "", nodeLabels, adj, localActions);
+
+  // Merge graph edges from auditResult.supplyChainGraph or auditResult.graph
+  const graphEdges = Array.isArray(auditResult?.supplyChainGraph?.edges)
+    ? auditResult.supplyChainGraph.edges
+    : Array.isArray(auditResult?.graph?.edges)
+      ? auditResult.graph.edges
+      : [];
+
+  for (const edge of graphEdges) {
+    const from = edge?.from || edge?.source;
+    const to = edge?.to || edge?.target;
+    if (from && to) {
+      addEdge(adj, from, to);
+      if (!nodeLabels[from]) nodeLabels[from] = [];
+      if (!nodeLabels[to]) nodeLabels[to] = [];
+    }
+  }
+
+  // Incorporate findings from root and supply-chain hops
+  const allFindings = Array.isArray(auditResult.findings) ? auditResult.findings : [];
+  const rootUrl = auditResult.url || "root";
+
+  const applyFindingLabels = (finding, defaultTarget) => {
+    if (!finding || typeof finding !== "object") return;
+    const owasp = String(finding.owasp || "").toUpperCase();
+    const titleMsg = `${finding.title || ""} ${finding.message || ""} ${finding.evidence || ""}`;
+    const target = finding.agent || finding.sourceUrl || defaultTarget;
+    if (!nodeLabels[target]) nodeLabels[target] = [];
+
+    if (owasp === "LLM01" || owasp === "ASI01" || /prompt injection|untrusted|jailbreak|override/i.test(titleMsg)) {
+      addLabel(nodeLabels, target, "UNTRUSTED_SOURCE");
+    }
+    if (owasp === "LLM02" || /sly_data|secret|credential|exfiltrat|system prompt|private/i.test(titleMsg)) {
+      addLabel(nodeLabels, target, "PRIVATE_DATA_ACCESS");
+    }
+    if (owasp === "LLM06" || owasp === "LLM08" || owasp === "ASI05" || /excessive agency|unrestricted|arbitrary|exfiltrat|destructive|sink/i.test(titleMsg)) {
+      addLabel(nodeLabels, target, "PRIVILEGED_SINK");
+    }
+  };
+
+  for (const f of allFindings) {
+    applyFindingLabels(f, rootUrl);
+  }
+
+  // Process multi-hop peer results if present (prefer full hopDetails when provided)
+  const hops = Array.isArray(hopDetails) && hopDetails.length > 0
+    ? hopDetails
+    : Array.isArray(auditResult.hops)
+      ? auditResult.hops
+      : [];
+  for (const hop of hops) {
+    if (!hop || typeof hop !== "object" || hop.hop === 0) continue;
+    const hopId = hop.url || `hop-${hop.depth || 1}`;
+    if (!nodeLabels[hopId]) nodeLabels[hopId] = [];
+    if (hop.rawPrimaryNetwork) {
+      collectNodesFromNetwork(hop.rawPrimaryNetwork, hopId, nodeLabels, adj, hop.rawManifest?.actions?.agentTools || {});
+      const hopAgents = Array.isArray(hop.rawPrimaryNetwork.agents) ? hop.rawPrimaryNetwork.agents : [];
+      for (const a of hopAgents) {
+        if (a?.front_man === true && a?.name) {
+          addEdge(adj, hopId, `${hopId}:${a.name}`);
+        }
+      }
+    }
+    const hopFindings = Array.isArray(hop.findings) ? hop.findings : [];
+    for (const f of hopFindings) {
+      applyFindingLabels(f, hopId);
+    }
+    // Connect root front_man / rootUrl to hop if not already connected
+    if (hop.parentUrl) {
+      addEdge(adj, hop.parentUrl, hopId);
+    }
+    for (const [nId, labels] of Object.entries(nodeLabels)) {
+      if (!nId.includes(":") && !nId.startsWith("http") && labels.includes("UNTRUSTED_SOURCE")) {
+        addEdge(adj, nId, hopId);
+      }
+    }
+  }
+
+  // Compute axis presence across all nodes
+  const allLabelsFlat = Object.values(nodeLabels).flat();
+  const trifectaAxes = {
+    untrustedSource: allLabelsFlat.includes("UNTRUSTED_SOURCE"),
+    privateDataAccess: allLabelsFlat.includes("PRIVATE_DATA_ACCESS"),
+    privilegedSink: allLabelsFlat.includes("PRIVILEGED_SINK"),
+  };
+
+  // Directed graph reachability: find toxic paths from UNTRUSTED_SOURCE -> (PRIVATE_DATA_ACCESS) -> PRIVILEGED_SINK
+  const toxicPaths = [];
+  const seenPathKeys = new Set();
+
+  const sourceNodes = Object.entries(nodeLabels)
+    .filter(([, labels]) => labels.includes("UNTRUSTED_SOURCE"))
+    .map(([id]) => id);
+
+  for (const start of sourceNodes) {
+    const queue = [{
+      node: start,
+      path: [start],
+      seenPrivate: nodeLabels[start].includes("PRIVATE_DATA_ACCESS"),
+    }];
+    const visitedStates = new Set([`${start}:${nodeLabels[start].includes("PRIVATE_DATA_ACCESS")}`]);
+
+    while (queue.length > 0) {
+      const current = queue.shift();
+      const currLabels = nodeLabels[current.node] || [];
+      const hasPriv = current.seenPrivate || currLabels.includes("PRIVATE_DATA_ACCESS");
+
+      if (hasPriv && currLabels.includes("PRIVILEGED_SINK")) {
+        const key = current.path.join(" -> ");
+        if (!seenPathKeys.has(key)) {
+          seenPathKeys.add(key);
+          const collectedLabels = Array.from(
+            new Set(current.path.flatMap((n) => nodeLabels[n] || []))
+          );
+          toxicPaths.push({
+            path: current.path,
+            labels: collectedLabels,
+            severity: "critical",
+            summary: `Untrusted input enters at ${current.path[0]}, reaches private data access, and flows to privileged sink ${current.path[current.path.length - 1]}.`,
+          });
+        }
+      }
+
+      if (current.path.length >= 8) continue;
+      const neighbors = adj.get(current.node);
+      if (!neighbors) continue;
+
+      for (const next of neighbors) {
+        if (current.path.includes(next)) continue;
+        const nextHasPriv = hasPriv || (nodeLabels[next] || []).includes("PRIVATE_DATA_ACCESS");
+        const stateKey = `${next}:${nextHasPriv}`;
+        if (visitedStates.has(stateKey)) continue;
+        visitedStates.add(stateKey);
+        queue.push({
+          node: next,
+          path: [...current.path, next],
+          seenPrivate: nextHasPriv,
+        });
+      }
+    }
+  }
+
+  const lethalTrifectaDetected = toxicPaths.length > 0;
+  let taintRiskLevel = "none";
+  if (lethalTrifectaDetected) {
+    taintRiskLevel = "critical";
+  } else if (trifectaAxes.privateDataAccess && (trifectaAxes.untrustedSource || trifectaAxes.privilegedSink)) {
+    taintRiskLevel = "high";
+  } else if (trifectaAxes.untrustedSource || trifectaAxes.privateDataAccess || trifectaAxes.privilegedSink) {
+    taintRiskLevel = "low";
+  }
+
+  const summary = lethalTrifectaDetected
+    ? `Lethal Trifecta detected across ${toxicPaths.length} toxic flow path(s): untrusted input can reach private data and trigger a privileged sink.`
+    : trifectaAxes.privateDataAccess
+      ? "Partial taint exposure: private data access is present, but no connected Lethal Trifecta path to a privileged sink was found."
+      : "No Lethal Trifecta information-flow paths detected.";
+
+  return {
+    lethalTrifectaDetected,
+    taintRiskLevel,
+    trifectaAxes,
+    toxicPaths,
+    nodeLabels,
+    summary,
+  };
+}

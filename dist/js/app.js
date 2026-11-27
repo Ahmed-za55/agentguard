@@ -58,6 +58,12 @@ const clearDriftBtn = document.getElementById("clear-drift-btn");
 const threatMatrixSection = document.getElementById("threat-matrix-section");
 const threatMatrixBadge = document.getElementById("threat-matrix-badge");
 const threatMatrixGridEl = document.getElementById("threat-matrix-grid");
+const taintSection = document.getElementById("taint-section");
+const taintStatusPill = document.getElementById("taint-status-pill");
+const taintRiskBadge = document.getElementById("taint-risk-badge");
+const taintAxesRowEl = document.getElementById("taint-axes-row");
+const taintSummaryEl = document.getElementById("taint-summary");
+const taintPathsListEl = document.getElementById("taint-paths-list");
 const mcpSection = document.getElementById("mcp-section");
 const mcpFacadeBadge = document.getElementById("mcp-facade-badge");
 const mcpStatsRowEl = document.getElementById("mcp-stats-row");
@@ -427,7 +433,7 @@ function renderResult(result) {
   evaluateAndRenderPolicy();
   renderThreatMatrixCard();
   renderPostureCard();
-  renderPostureCard();
+  renderTaintCard(result);
   renderMcpCard(result);
   if (exportMenuBtn) exportMenuBtn.disabled = false;
   openPatchBtn.disabled = false;
@@ -646,6 +652,7 @@ exportReportBtn.addEventListener("click", () => {
     threatMatrix: currentThreatMatrix,
     securityDrift: currentSecurityDrift,
     securityPosture: currentSecurityPosture,
+    informationFlow: currentResult.informationFlow || null,
     mcpSchemaAnalysis: currentResult.mcpSchemaAnalysis || null,
   };
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
@@ -1050,6 +1057,51 @@ function renderPostureCard() {
   }
 }
 
+function renderTaintCard(result) {
+  if (!taintSection) return;
+  const flow = result?.informationFlow;
+  if (!flow) {
+    taintSection.classList.add("hidden");
+    return;
+  }
+  taintSection.classList.remove("hidden");
+
+  const detected = Boolean(flow.lethalTrifectaDetected);
+  if (taintStatusPill) {
+    taintStatusPill.textContent = detected ? "LETHAL TRIFECTA: DETECTED" : "LETHAL TRIFECTA: CLEAR";
+    taintStatusPill.style.color = detected ? "#fca5a5" : "#86efac";
+  }
+  if (taintRiskBadge) {
+    const risk = String(flow.taintRiskLevel || "none").toUpperCase();
+    taintRiskBadge.textContent = `RISK: ${risk}`;
+    taintRiskBadge.style.color =
+      risk === "CRITICAL" ? "#fca5a5" : risk === "HIGH" ? "#fcd34d" : risk === "LOW" ? "#93c5fd" : "#86efac";
+  }
+  if (taintAxesRowEl) {
+    const axes = flow.trifectaAxes || {};
+    const badge = (label, active, warnOnly = false) =>
+      `<span class="taint-axis-badge${active ? (warnOnly ? " active warn" : " active") : ""}">${active ? "&#9888;" : "&#10003;"} ${escapeHtml(label)}</span>`;
+    taintAxesRowEl.innerHTML =
+      badge("1. Untrusted Source", Boolean(axes.untrustedSource), !detected) +
+      badge("2. Private Data Access", Boolean(axes.privateDataAccess), !detected) +
+      badge("3. Privileged Sink", Boolean(axes.privilegedSink), !detected);
+  }
+  if (taintSummaryEl) {
+    taintSummaryEl.textContent = flow.summary || "";
+  }
+  if (taintPathsListEl) {
+    const paths = Array.isArray(flow.toxicPaths) ? flow.toxicPaths : [];
+    taintPathsListEl.innerHTML = paths
+      .map((tp) => {
+        const chips = (tp.path || [])
+          .map((node) => `<span class="taint-node-chip">${escapeHtml(node)}</span>`)
+          .join('<span class="taint-arrow">&rarr;</span>');
+        return `<div class="taint-path-card"><div class="taint-chain">${chips}</div><div class="muted small">${escapeHtml(tp.summary || "")}</div></div>`;
+      })
+      .join("");
+  }
+}
+
 function renderMcpCard(result) {
   if (!mcpSection) return;
   const m = result?.mcpSchemaAnalysis;
@@ -1389,6 +1441,7 @@ export const AgentGuardApp = {
       threatMatrix: currentThreatMatrix,
       securityDrift: currentSecurityDrift,
       securityPosture: currentSecurityPosture,
+      informationFlow: currentResult.informationFlow || null,
       mcpSchemaAnalysis: currentResult.mcpSchemaAnalysis || null,
       owaspSummary: currentResult.owaspSummary,
       hops: currentResult.hops,

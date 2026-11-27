@@ -12,6 +12,7 @@ import {
   sanitizeJsonObject,
 } from "./security-utils.js";
 import { analyzeMcpAndSchemas } from "./mcp-analyzer.js";
+import { analyzeInformationFlow } from "./taint-analyzer.js";
 
 const MAX_AGENTS_PER_NETWORK = 100;
 
@@ -864,6 +865,7 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
   const queue = [{ url: rootUrl, hop: 0, parentUrl: null, pathLabels: [] }];
 
   const hops = [];
+  const hopDetails = [];
   const transitiveFindings = [];
   const supplyNodes = [];
   const supplyEdges = [];
@@ -895,6 +897,17 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
       sha256: res.sha256,
       path: pathLabels.join(" -> "),
     });
+
+    if (current.hop > 0) {
+      hopDetails.push({
+        hop: current.hop,
+        url: res.url,
+        parentUrl: current.parentUrl,
+        rawPrimaryNetwork: res.rawPrimaryNetwork,
+        rawManifest: res.rawManifest,
+        findings: res.findings,
+      });
+    }
 
     const nodeRisk =
       !res.reachable
@@ -988,7 +1001,6 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
   const effectiveGrade = gradeFromScore(effectiveScore);
 
   const combinedFindings = [...rootResult.findings, ...transitiveFindings];
-  const owaspSummary = computeOwaspSummary(combinedFindings);
 
   // Merge Hop 0 internal graph with multi-hop site topology when peers were crawled
   const mergedGraph =
@@ -996,7 +1008,7 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
       ? { nodes: supplyNodes, edges: supplyEdges }
       : rootResult.graph;
 
-  return {
+  const preliminaryResult = {
     ...rootResult,
     maxDepth,
     directScore,
@@ -1008,8 +1020,38 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
     hops,
     transitiveFindings,
     findings: combinedFindings,
-    owaspSummary,
+    owaspSummary: computeOwaspSummary(combinedFindings),
     supplyChainGraph: { nodes: supplyNodes, edges: supplyEdges },
     graph: mergedGraph,
+  };
+
+  const informationFlow = analyzeInformationFlow(preliminaryResult, hopDetails);
+  let finalScore = effectiveScore;
+  if (informationFlow.lethalTrifectaDetected) {
+    const firstPath = informationFlow.toxicPaths[0]?.path?.join(" -> ") || "untrusted_source -> private_data -> privileged_sink";
+    combinedFindings.push({
+      severity: "critical",
+      category: "Information Flow & Taint",
+      owaspId: "LLM06",
+      owaspLabel: OWASP_LABELS.LLM06,
+      title: "Lethal Trifecta Information-Flow Path Detected",
+      evidence: `Toxic path: ${firstPath}. ${informationFlow.summary}`,
+      remediation:
+        "Break the Lethal Trifecta by isolating untrusted visitor inputs from private data (sly_data/secrets) or gating privileged sinks behind deterministic human confirmation.",
+    });
+    finalScore = Math.max(0, effectiveScore - SEVERITY_PENALTY.critical);
+  }
+  const finalGrade = gradeFromScore(finalScore);
+  const owaspSummary = computeOwaspSummary(combinedFindings);
+
+  return {
+    ...preliminaryResult,
+    effectiveScore: finalScore,
+    effectiveGrade: finalGrade,
+    score: finalScore,
+    grade: finalGrade,
+    findings: combinedFindings,
+    owaspSummary,
+    informationFlow,
   };
 }
