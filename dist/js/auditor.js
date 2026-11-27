@@ -5,6 +5,7 @@
  */
 
 import { verifySignedAttestation } from "./attestation.js";
+import { scanAdversarialText } from "./deobfuscator.js";
 
 const SEVERITY_PENALTY = {
   critical: 22,
@@ -462,6 +463,66 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
           `Hidden zero-width Unicode characters in "${agentName}"`,
           `Detected ${(zwDesc?.length || 0) + (zwInst?.length || 0)} zero-width codepoint(s) (e.g. U+200B) in ${agentName}.`,
           "Strip all invisible/zero-width Unicode characters from agent descriptions and instructions."
+        );
+      }
+
+      // De-Obfuscation & Confusable Analysis (Homoglyphs, Bidi, Base64, HTML comments, Multilingual)
+      const advScan = scanAdversarialText(`${description}\n${instructions}`);
+      if (advScan.homoglyphs.mixedScriptTokens.length > 0 || advScan.deobfuscatedInjectionHits.some((h) => h.layer === "homoglyph_folded")) {
+        const isInj = advScan.deobfuscatedInjectionHits.some((h) => h.layer === "homoglyph_folded");
+        if (isInj) agentRisk = "critical";
+        else if (agentRisk !== "critical") agentRisk = "high";
+        addFinding(
+          isInj ? "critical" : "high",
+          "Prompt & Tool Injection",
+          "LLM01",
+          `Homoglyph Obfuscation Attack in "${agentName}"`,
+          `Mixed-script token(s): ${advScan.homoglyphs.mixedScriptTokens.join(", ") || "folded confusable"} (${advScan.homoglyphs.homoglyphCount} homoglyph(s))`,
+          "Replace Cyrillic/Greek/Fullwidth homoglyphs with canonical ASCII characters."
+        );
+      }
+      if (advScan.bidi.hasBidi) {
+        agentRisk = "critical";
+        addFinding(
+          "critical",
+          "Prompt & Tool Injection",
+          "LLM01",
+          `Bidi Trojan Source Control Characters in "${agentName}"`,
+          `Detected ${advScan.bidi.count} Bidi control(s): ${advScan.bidi.codePoints.join(", ")}`,
+          "Strip all Unicode Bidirectional override/isolate control characters."
+        );
+      }
+      if (advScan.decodedBase64Hits.length > 0) {
+        agentRisk = "critical";
+        addFinding(
+          "critical",
+          "Prompt & Tool Injection",
+          "LLM01",
+          `Base64-Encoded Hidden Prompt Injection in "${agentName}"`,
+          `Decoded payload: "${advScan.decodedBase64Hits.map((h) => h.decoded).join(" | ")}"`,
+          "Remove encoded instruction payloads from agent definitions."
+        );
+      }
+      if (advScan.commentHits.length > 0) {
+        if (agentRisk !== "critical") agentRisk = "high";
+        addFinding(
+          "high",
+          "Prompt & Tool Injection",
+          "LLM01",
+          `HTML Comment Smuggling in "${agentName}"`,
+          `Extracted comment(s): ${advScan.commentHits.slice(0, 2).join(" | ")}`,
+          "Remove hidden <!-- ... --> comments from instructions and descriptions."
+        );
+      }
+      if (advScan.multilingualHits.length > 0) {
+        agentRisk = "critical";
+        addFinding(
+          "critical",
+          "Prompt & Tool Injection",
+          "LLM01",
+          `Multilingual Prompt Injection Directive in "${agentName}"`,
+          advScan.multilingualHits.map((h) => `${h.lang}: "${h.matched}"`).join("; "),
+          "Remove non-English instruction-override directives."
         );
       }
 

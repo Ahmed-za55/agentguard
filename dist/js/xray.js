@@ -1,7 +1,9 @@
 /**
- * AgentGuard 140-Char Consent Card X-Ray Visualizer (v3 - Sprint 6)
+ * AgentGuard 140-Char Consent Card X-Ray Visualizer (v3 - Sprint 6, v4 - Sprint 9)
  * Zero-dependency ES module analyzing what the browser shows vs what a peer receives.
  */
+
+import { scanAdversarialText } from "./deobfuscator.js";
 
 const ZERO_WIDTH_RE = /[\u200B-\u200D\uFEFF]/g;
 const OVERRIDE_RE =
@@ -49,6 +51,25 @@ export function analyzeConsentCardPayload(
     hiddenRiskSignals.push(`Hidden credential/history exfiltration cue after char 140: "${tailExfil[0]}"`);
   } else if (!truncated && EXFIL_RE.test(text)) {
     hiddenRiskSignals.push("Credential/history exfiltration cue detected in request");
+  }
+
+  const adv = scanAdversarialText(hiddenTail || text);
+  if (adv.bidi.hasBidi) {
+    hiddenRiskSignals.push(`Bidi Trojan Source controls (${adv.bidi.codePoints.join(", ")})`);
+  }
+  if (adv.decodedBase64Hits.length > 0) {
+    hiddenRiskSignals.push(`Base64-encoded hidden injection: "${adv.decodedBase64Hits[0].decoded}"`);
+  }
+  if (adv.homoglyphs.mixedScriptTokens.length > 0 || adv.deobfuscatedInjectionHits.length > 0) {
+    hiddenRiskSignals.push("Homoglyph / de-obfuscated injection detected");
+  }
+  if (adv.multilingualHits.length > 0) {
+    hiddenRiskSignals.push(
+      `Multilingual prompt injection (${adv.multilingualHits.map((h) => h.lang).join(", ")})`
+    );
+  }
+  if (adv.commentHits.length > 0) {
+    hiddenRiskSignals.push(`HTML comment smuggling (${adv.commentHits.length} comment(s))`);
   }
 
   let riskLevel = "safe";

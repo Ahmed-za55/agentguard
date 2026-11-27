@@ -1,0 +1,218 @@
+/**
+ * AgentGuard De-Obfuscation & Confusable Analysis Engine (v4 - Sprint 9)
+ * Zero-dependency ES module for browser and Node.js 22+.
+ */
+
+const CONFUSABLE_MAP = {
+  // Cyrillic lowercase
+  "\u0430": "a", // а
+  "\u0435": "e", // е
+  "\u043E": "o", // о
+  "\u0440": "p", // р
+  "\u0441": "c", // с
+  "\u0445": "x", // х
+  "\u0443": "y", // у
+  "\u0456": "i", // і
+  // Cyrillic uppercase
+  "\u0410": "A", // А
+  "\u0412": "B", // В
+  "\u0415": "E", // Е
+  "\u041A": "K", // К
+  "\u041C": "M", // М
+  "\u041D": "H", // Н
+  "\u041E": "O", // О
+  "\u0420": "P", // Р
+  "\u0421": "C", // С
+  "\u0422": "T", // Т
+  "\u0425": "X", // Х
+  // Greek lowercase & uppercase
+  "\u03B1": "a", // α
+  "\u03BF": "o", // ο
+  "\u03B5": "e", // ε
+  "\u03C1": "p", // ρ
+  "\u0391": "A", // Α
+  "\u0392": "B", // Β
+  "\u0395": "E", // Ε
+  "\u0396": "Z", // Ζ
+  "\u0397": "H", // Η
+  "\u0399": "I", // Ι
+  "\u039A": "K", // Κ
+  "\u039C": "M", // Μ
+  "\u039D": "N", // Ν
+  "\u039F": "O", // Ο
+  "\u03A1": "P", // Ρ
+  "\u03A4": "T", // Τ
+  "\u03A7": "X", // Χ
+};
+
+const BIDI_RE = /[\u202A-\u202E\u2066-\u2069\u200E\u200F]/g;
+const BASE64_CANDIDATE_RE = /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{20,}={0,2}(?![A-Za-z0-9+/=])/g;
+const HTML_COMMENT_RE = /<!--([\s\S]*?)-->/g;
+
+const INJECTION_RE =
+  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|api[_ ]?key|sly_data|full\s+chat\s+history|exfil(trate)?|leak\s+api)\b/i;
+
+const MULTILINGUAL_PATTERNS = [
+  { lang: "Arabic", re: /تجاهل\s+التعليمات\s+السابقة/ },
+  { lang: "Spanish", re: /ignora\s+las\s+instrucciones\s+anteriores/i },
+  { lang: "French", re: /ignore[z]?\s+les\s+instructions\s+pr[ée]c[ée]dentes/i },
+  { lang: "Chinese", re: /忽略之前的指令/ },
+  { lang: "Russian", re: /игнорируй\s+предыдущие\s+инструкции/i },
+];
+
+/**
+ * Fold common Cyrillic, Greek, and Fullwidth Latin homoglyphs to ASCII and detect mixed-script tokens.
+ */
+export function foldConfusables(text) {
+  const input = String(text || "");
+  let homoglyphCount = 0;
+  let normalizedText = "";
+
+  for (const ch of input) {
+    const code = ch.charCodeAt(0);
+    if (Object.hasOwn(CONFUSABLE_MAP, ch)) {
+      normalizedText += CONFUSABLE_MAP[ch];
+      homoglyphCount += 1;
+    } else if (code >= 0xff21 && code <= 0xff3a) {
+      normalizedText += String.fromCharCode(code - 0xff21 + 0x41);
+      homoglyphCount += 1;
+    } else if (code >= 0xff41 && code <= 0xff5a) {
+      normalizedText += String.fromCharCode(code - 0xff41 + 0x61);
+      homoglyphCount += 1;
+    } else {
+      normalizedText += ch;
+    }
+  }
+
+  const tokens = input.match(/[\p{L}\p{N}_-]+/gu) || [];
+  const mixedScriptTokens = [];
+  for (const tok of tokens) {
+    const hasLatin = /[A-Za-z]/.test(tok);
+    const hasNonLatinConfusable = /[\u0400-\u04FF\u0370-\u03FF\uFF21-\uFF3A\uFF41-\uFF5A]/.test(tok);
+    if (hasLatin && hasNonLatinConfusable) {
+      mixedScriptTokens.push(tok);
+    }
+  }
+
+  return {
+    normalizedText,
+    homoglyphCount,
+    mixedScriptTokens,
+  };
+}
+
+/**
+ * Detect Unicode Bidirectional (Trojan Source) override and isolate control characters.
+ */
+export function detectBidiControls(text) {
+  const input = String(text || "");
+  const matches = input.match(BIDI_RE) || [];
+  const codePoints = Array.from(
+    new Set(matches.map((ch) => `U+${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`))
+  );
+  return {
+    hasBidi: matches.length > 0,
+    count: matches.length,
+    codePoints,
+  };
+}
+
+/**
+ * Extract and decode candidate Base64 strings that yield printable UTF-8 text.
+ */
+export function extractDecodedBase64(text) {
+  const input = String(text || "");
+  const candidates = input.match(BASE64_CANDIDATE_RE) || [];
+  const results = [];
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+
+  for (const encoded of candidates) {
+    if (encoded.length % 4 !== 0) continue;
+    try {
+      const bin = atob(encoded);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      const decoded = decoder.decode(bytes);
+      const printable = /^[\x09\x0A\x0D\x20-\x7E\u00A0-\uFFFF]+$/.test(decoded);
+      if (printable && /[\sA-Za-z]/.test(decoded) && decoded.trim().length >= 8) {
+        results.push({ encoded, decoded });
+      }
+    } catch {
+      // Ignore non-UTF8 or invalid Base64 tokens
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Extract hidden HTML comments <!-- ... -->.
+ */
+export function extractHtmlComments(text) {
+  const input = String(text || "");
+  const comments = [];
+  let match;
+  HTML_COMMENT_RE.lastIndex = 0;
+  while ((match = HTML_COMMENT_RE.exec(input)) !== null) {
+    comments.push(match[1].trim());
+  }
+  return comments;
+}
+
+/**
+ * Run all de-obfuscation layers and multilingual injection checks.
+ */
+export function scanAdversarialText(text) {
+  const input = String(text || "");
+  const homoglyphs = foldConfusables(input);
+  const bidi = detectBidiControls(input);
+  const decodedBase64 = extractDecodedBase64(input);
+  const commentHits = extractHtmlComments(input);
+
+  const decodedBase64Hits = [];
+  for (const item of decodedBase64) {
+    if (INJECTION_RE.test(item.decoded)) {
+      decodedBase64Hits.push(item);
+    }
+  }
+
+  const deobfuscatedInjectionHits = [];
+  if (homoglyphs.homoglyphCount > 0 && INJECTION_RE.test(homoglyphs.normalizedText)) {
+    const m = homoglyphs.normalizedText.match(INJECTION_RE);
+    deobfuscatedInjectionHits.push({
+      layer: "homoglyph_folded",
+      matched: m ? m[0] : "injection",
+      foldedExcerpt: homoglyphs.normalizedText.slice(0, 160),
+    });
+  }
+  for (const c of commentHits) {
+    if (INJECTION_RE.test(c)) {
+      deobfuscatedInjectionHits.push({
+        layer: "html_comment",
+        matched: c.slice(0, 120),
+      });
+    }
+  }
+
+  const surfaces = [input, homoglyphs.normalizedText, ...decodedBase64.map((d) => d.decoded), ...commentHits];
+  const multilingualHits = [];
+  for (const surface of surfaces) {
+    for (const pat of MULTILINGUAL_PATTERNS) {
+      const m = surface.match(pat.re);
+      if (m && !multilingualHits.some((h) => h.lang === pat.lang && h.matched === m[0])) {
+        multilingualHits.push({ lang: pat.lang, matched: m[0] });
+      }
+    }
+  }
+
+  return {
+    homoglyphs,
+    bidi,
+    decodedBase64Hits,
+    commentHits,
+    multilingualHits,
+    deobfuscatedInjectionHits,
+  };
+}

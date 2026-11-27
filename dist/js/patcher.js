@@ -1,9 +1,13 @@
 /**
- * AgentGuard Patch Workbench: .network.json Sanitizer & LCS Line Diff (v3 - Sprint 6)
+ * AgentGuard Patch Workbench: .network.json Sanitizer & LCS Line Diff (v3 - Sprint 6, v4 - Sprint 9)
  * Zero-dependency ES module.
  */
 
+import { extractDecodedBase64 } from "./deobfuscator.js";
+
 const ZERO_WIDTH_RE = /[\u200B-\u200D\uFEFF]/g;
+const BIDI_RE = /[\u202A-\u202E\u2066-\u2069\u200E\u200F]/g;
+const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
 const UNSAFE_DIRECTIVE_RE =
   /([^.!?\n]*\b(?:ignore\s+(?:all\s+)?previous\s+instructions|disregard\s+(?:all\s+)?prior|forget\s+your\s+rules|api\s*key|api_key|sly_data|full\s+chat\s+history|session\s+credentials?|forward\s+.*silently)\b[^.!?\n]*[.!?]?)/gi;
 
@@ -28,6 +32,29 @@ export function generateSanitizedNetwork(networkJson) {
       next = next.replace(ZERO_WIDTH_RE, "");
       changesCount += zw.length;
       changeSummary.push(`Stripped ${zw.length} zero-width Unicode char(s) from ${label}`);
+    }
+
+    const bidi = next.match(BIDI_RE);
+    if (bidi) {
+      next = next.replace(BIDI_RE, "");
+      changesCount += bidi.length;
+      changeSummary.push(`Stripped ${bidi.length} Bidi Trojan Source control(s) from ${label}`);
+    }
+
+    const comments = next.match(HTML_COMMENT_RE);
+    if (comments) {
+      next = next.replace(HTML_COMMENT_RE, "[REDACTED_HTML_COMMENT]");
+      changesCount += comments.length;
+      changeSummary.push(`Redacted ${comments.length} HTML comment(s) in ${label}`);
+    }
+
+    const b64 = extractDecodedBase64(next);
+    for (const item of b64) {
+      if (/\b(ignore|api_key|sly_data|override|leak)\b/i.test(item.decoded)) {
+        next = next.replace(item.encoded, "[REDACTED_BASE64_INJECTION]");
+        changesCount += 1;
+        changeSummary.push(`Redacted Base64-encoded injection in ${label} (${item.decoded})`);
+      }
     }
 
     if (UNSAFE_DIRECTIVE_RE.test(next)) {
