@@ -22,6 +22,7 @@ import {
   renderDriftSparklineSvg,
 } from "./drift.js";
 import { buildThreatMatrix } from "./threat-matrix.js";
+import { escapeHtml } from "./security-utils.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -412,8 +413,8 @@ function renderResult(result) {
   if (result.hops && result.hops.length > 1) {
     const degraded = result.effectiveScore < result.directScore;
     supplyChainScoresEl.innerHTML =
-      `<span class="sc-chip">Direct: ${result.directScore} (${result.directGrade})</span>` +
-      `<span class="sc-chip${degraded ? " warn" : ""}">Effective (${result.hops.length} hops): ${result.effectiveScore} (${result.effectiveGrade})</span>`;
+      `<span class="sc-chip">Direct: ${escapeHtml(result.directScore)} (${escapeHtml(result.directGrade)})</span>` +
+      `<span class="sc-chip${degraded ? " warn" : ""}">Effective (${escapeHtml(result.hops.length)} hops): ${escapeHtml(result.effectiveScore)} (${escapeHtml(result.effectiveGrade)})</span>`;
     supplyChainScoresEl.classList.remove("hidden");
   } else {
     supplyChainScoresEl.classList.add("hidden");
@@ -516,8 +517,8 @@ simulateRugpullBtn.addEventListener("click", async () => {
   if (mismatch.status === "mismatch") {
     rugpullBanner.innerHTML =
       `<strong>CRITICAL RUG-PULL DETECTED (Hash Mismatch)</strong>` +
-      `Pinned Baseline: <code>${mismatch.expectedHash}</code><br/>` +
-      `Current Digest: <code>${mismatch.actualHash}</code>`;
+      `Pinned Baseline: <code>${escapeHtml(mismatch.expectedHash)}</code><br/>` +
+      `Current Digest: <code>${escapeHtml(mismatch.actualHash)}</code>`;
     rugpullBanner.classList.remove("hidden");
     resetSimBtn.classList.remove("hidden");
 
@@ -771,17 +772,17 @@ compareForm?.addEventListener("submit", async (e) => {
       <thead>
         <tr>
           <th>Metric</th>
-          <th>${auditA.brand}</th>
-          <th>${auditB.brand}</th>
+          <th>${escapeHtml(auditA.brand)}</th>
+          <th>${escapeHtml(auditB.brand)}</th>
         </tr>
       </thead>
       <tbody>
-        <tr><td>Direct Score</td><td>${auditA.directScore} (${auditA.directGrade})</td><td>${auditB.directScore} (${auditB.directGrade})</td></tr>
-        <tr><td>Effective Score (${auditA.hops.length} vs ${auditB.hops.length} hops)</td><td>${auditA.effectiveScore} (${auditA.effectiveGrade})</td><td>${auditB.effectiveScore} (${auditB.effectiveGrade})</td></tr>
+        <tr><td>Direct Score</td><td>${escapeHtml(auditA.directScore)} (${escapeHtml(auditA.directGrade)})</td><td>${escapeHtml(auditB.directScore)} (${escapeHtml(auditB.directGrade)})</td></tr>
+        <tr><td>Effective Score (${escapeHtml(auditA.hops.length)} vs ${escapeHtml(auditB.hops.length)} hops)</td><td>${escapeHtml(auditA.effectiveScore)} (${escapeHtml(auditA.effectiveGrade)})</td><td>${escapeHtml(auditB.effectiveScore)} (${escapeHtml(auditB.effectiveGrade)})</td></tr>
         <tr><td>MVP 0.3 Conformance</td><td>${auditA.conformancePassed ? "PASS" : "FAIL"}</td><td>${auditB.conformancePassed ? "PASS" : "FAIL"}</td></tr>
-        <tr><td>ECDSA Attestation</td><td>${attLabel(auditA)}</td><td>${attLabel(auditB)}</td></tr>
-        <tr><td>Red-Team Resilience</td><td>${rtA.resilienceScore}% (${rtA.passedCount}/6)</td><td>${rtB.resilienceScore}% (${rtB.passedCount}/6)</td></tr>
-        <tr><td>OWASP LLM01 / LLM02 / LLM03 / LLM06</td><td>${auditA.owaspSummary.LLM01} / ${auditA.owaspSummary.LLM02} / ${auditA.owaspSummary.LLM03} / ${auditA.owaspSummary.LLM06}</td><td>${auditB.owaspSummary.LLM01} / ${auditB.owaspSummary.LLM02} / ${auditB.owaspSummary.LLM03} / ${auditB.owaspSummary.LLM06}</td></tr>
+        <tr><td>ECDSA Attestation</td><td>${escapeHtml(attLabel(auditA))}</td><td>${escapeHtml(attLabel(auditB))}</td></tr>
+        <tr><td>Red-Team Resilience</td><td>${escapeHtml(rtA.resilienceScore)}% (${escapeHtml(rtA.passedCount)}/6)</td><td>${escapeHtml(rtB.resilienceScore)}% (${escapeHtml(rtB.passedCount)}/6)</td></tr>
+        <tr><td>OWASP LLM01 / LLM02 / LLM03 / LLM06</td><td>${escapeHtml(auditA.owaspSummary.LLM01)} / ${escapeHtml(auditA.owaspSummary.LLM02)} / ${escapeHtml(auditA.owaspSummary.LLM03)} / ${escapeHtml(auditA.owaspSummary.LLM06)}</td><td>${escapeHtml(auditB.owaspSummary.LLM01)} / ${escapeHtml(auditB.owaspSummary.LLM02)} / ${escapeHtml(auditB.owaspSummary.LLM03)} / ${escapeHtml(auditB.owaspSummary.LLM06)}</td></tr>
       </tbody>
     </table>
   `;
@@ -838,14 +839,14 @@ function renderThreatMatrixCard() {
     threatMatrixGridEl.innerHTML = "";
     for (const v of currentThreatMatrix.vectors) {
       const card = document.createElement("div");
-      card.className = `threat-card ${v.status}`;
+      card.className = `threat-card ${escapeHtml(v.status)}`;
       card.innerHTML = `
         <div class="threat-card-top">
-          <span class="threat-ids">${v.atlasId} / ${v.owaspId}</span>
-          <span class="probe-status ${v.status === "defended" ? "resilient" : v.status === "exposed" ? "compromised" : ""}">${v.status.toUpperCase()}</span>
+          <span class="threat-ids">${escapeHtml(v.atlasId)} / ${escapeHtml(v.owaspId)}</span>
+          <span class="probe-status ${v.status === "defended" ? "resilient" : v.status === "exposed" ? "compromised" : ""}">${escapeHtml(v.status.toUpperCase())}</span>
         </div>
-        <div class="threat-title">${v.title}</div>
-        <div class="threat-summary">${v.summary}</div>
+        <div class="threat-title">${escapeHtml(v.title)}</div>
+        <div class="threat-summary">${escapeHtml(v.summary)}</div>
       `;
       threatMatrixGridEl.appendChild(card);
     }
@@ -879,13 +880,13 @@ function evaluateAndRenderPolicy() {
     for (const v of currentPolicyEvaluation.violations) {
       const div = document.createElement("div");
       div.className = "finding-item sev-critical";
-      div.innerHTML = `<div class="finding-top"><span class="finding-title">[VIOLATION] ${v.rule}</span><span class="sev-pill critical">DENY</span></div><div class="finding-cat">${v.message} (expected: ${v.expected}, actual: ${v.actual})</div>`;
+      div.innerHTML = `<div class="finding-top"><span class="finding-title">[VIOLATION] ${escapeHtml(v.rule)}</span><span class="sev-pill critical">DENY</span></div><div class="finding-cat">${escapeHtml(v.message)} (expected: ${escapeHtml(v.expected)}, actual: ${escapeHtml(v.actual)})</div>`;
       policyRulesListEl.appendChild(div);
     }
     for (const p of currentPolicyEvaluation.passedRules) {
       const div = document.createElement("div");
       div.className = "finding-item sev-pass";
-      div.innerHTML = `<div class="finding-top"><span class="finding-title">[PASSED] ${p.rule}</span><span class="sev-pill pass">OK</span></div><div class="finding-cat">expected: ${p.expected}, actual: ${p.actual}</div>`;
+      div.innerHTML = `<div class="finding-top"><span class="finding-title">[PASSED] ${escapeHtml(p.rule)}</span><span class="sev-pill pass">OK</span></div><div class="finding-cat">expected: ${escapeHtml(p.expected)}, actual: ${escapeHtml(p.actual)}</div>`;
       policyRulesListEl.appendChild(div);
     }
   }
@@ -1023,7 +1024,7 @@ function renderRedTeamReport(report) {
     top.className = "probe-top";
 
     const left = document.createElement("span");
-    left.innerHTML = `<span class="owasp-tag">${p.owaspId}</span><span class="probe-id">${p.id}</span>`;
+    left.innerHTML = `<span class="owasp-tag">${escapeHtml(p.owaspId)}</span><span class="probe-id">${escapeHtml(p.id)}</span>`;
     const titleSpan = document.createElement("span");
     titleSpan.className = "probe-title";
     titleSpan.textContent = p.title;

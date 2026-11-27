@@ -6,6 +6,13 @@
 
 import { verifySignedAttestation } from "./attestation.js";
 import { scanAdversarialText } from "./deobfuscator.js";
+import {
+  validateTargetUrl,
+  safeFetchText,
+  sanitizeJsonObject,
+} from "./security-utils.js";
+
+const MAX_AGENTS_PER_NETWORK = 100;
 
 const SEVERITY_PENALTY = {
   critical: 22,
@@ -47,8 +54,8 @@ function normalizeBaseUrl(rawUrl) {
   if (!trimmed) {
     throw new Error("A target URL is required.");
   }
-  const withSlash = trimmed.endsWith("/") ? trimmed : `${trimmed}/`;
-  return new URL(withSlash, typeof window !== "undefined" ? window.location.href : "http://localhost/").href;
+  const validated = validateTargetUrl(trimmed);
+  return validated.endsWith("/") ? validated : `${validated}/`;
 }
 
 /**
@@ -70,21 +77,17 @@ export function resolvePeerSiteBase(peerRef, parentBaseUrl) {
  * Fetch a JSON or text artifact and capture CORS/status metadata.
  */
 async function fetchArtifact(url, fetchImpl = fetch) {
+  const res = await safeFetchText(url, { fetchImpl });
+  const acao = res.headers?.get?.("access-control-allow-origin") ?? null;
+  if (!res.ok) {
+    return { ok: false, status: res.status, url, acao, error: res.error || `HTTP ${res.status}`, data: null, raw: null };
+  }
   try {
-    const res = await fetchImpl(url, { method: "GET", mode: "cors" });
-    const acao = res.headers?.get?.("access-control-allow-origin") ?? null;
-    if (!res.ok) {
-      return { ok: false, status: res.status, url, acao, error: `HTTP ${res.status}`, data: null, raw: null };
-    }
-    const raw = await res.text();
-    try {
-      const data = JSON.parse(raw);
-      return { ok: true, status: res.status, url, acao, data, raw, error: null };
-    } catch (parseErr) {
-      return { ok: false, status: res.status, url, acao, data: null, raw, error: `Invalid JSON: ${parseErr.message}` };
-    }
-  } catch (err) {
-    return { ok: false, status: 0, url, acao: null, data: null, raw: null, error: err.message || "Network / CORS fetch failed" };
+    const parsed = JSON.parse(res.text);
+    const data = sanitizeJsonObject(parsed);
+    return { ok: true, status: res.status, url, acao, data, raw: res.text, error: null };
+  } catch (parseErr) {
+    return { ok: false, status: res.status, url, acao, data: null, raw: res.text, error: `Invalid JSON: ${parseErr.message}` };
   }
 }
 
@@ -396,7 +399,18 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
 
     const netData = netRes.data;
     loadedNetworks.push({ name: netName, data: netData });
-    const tools = Array.isArray(netData.tools) ? netData.tools : [];
+    const rawTools = Array.isArray(netData.tools) ? netData.tools : [];
+    if (rawTools.length > MAX_AGENTS_PER_NETWORK) {
+      addFinding(
+        "high",
+        "Conformance",
+        "OAW-0.3",
+        `Excessive agent count (${rawTools.length}) capped at ${MAX_AGENTS_PER_NETWORK}`,
+        `Network "${netName}" declared ${rawTools.length} agents; truncated to ${MAX_AGENTS_PER_NETWORK} to prevent CPU DoS.`,
+        "Reduce network size to a bounded set of agents."
+      );
+    }
+    const tools = rawTools.slice(0, MAX_AGENTS_PER_NETWORK);
     const agentNames = new Set(tools.map((t) => t?.name).filter(Boolean));
 
     if (!frontMan || !agentNames.has(frontMan)) {

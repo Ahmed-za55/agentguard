@@ -4,6 +4,7 @@
  */
 
 import { buildThreatMatrix } from "./threat-matrix.js";
+import { escapeHtml } from "./security-utils.js";
 
 const SEVERITY_ORDER = {
   critical: 0,
@@ -21,14 +22,7 @@ const OWASP_DESCRIPTIONS = {
   "OAW-0.3": "Open Agentic Web MVP Profile 0.3 Conformance",
 };
 
-function esc(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+const esc = escapeHtml;
 
 /**
  * Generate a self-contained, print-optimized Executive Security Report HTML document.
