@@ -13,6 +13,7 @@ import {
 } from "./security-utils.js";
 import { analyzeMcpAndSchemas } from "./mcp-analyzer.js";
 import { analyzeInformationFlow } from "./taint-analyzer.js";
+import { verifyFormalInvariants } from "./formal-verifier.js";
 
 const MAX_AGENTS_PER_NETWORK = 100;
 
@@ -1026,6 +1027,7 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
   };
 
   const informationFlow = analyzeInformationFlow(preliminaryResult, hopDetails);
+  const formalVerification = verifyFormalInvariants(preliminaryResult, hopDetails);
   let finalScore = effectiveScore;
   if (informationFlow.lethalTrifectaDetected) {
     const firstPath = informationFlow.toxicPaths[0]?.path?.join(" -> ") || "untrusted_source -> private_data -> privileged_sink";
@@ -1053,5 +1055,6 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
     findings: combinedFindings,
     owaspSummary,
     informationFlow,
+    formalVerification,
   };
 }

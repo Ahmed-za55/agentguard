@@ -866,3 +866,39 @@ body {
   gap: 0.4rem;
   flex-wrap: wrap;
 }
+
+/* Sprint 21: Formal Model Checker */
+.formal-invariants-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.formal-inv-row {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+}
+.formal-inv-row.proven { border-left: 3px solid #22c55e; }
+.formal-inv-row.refuted { border-left: 3px solid #ef4444; }
+.formal-inv-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.45rem;
+}
+.formal-formula {
+  display: block;
+  margin-top: 0.3rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.76rem;
+  color: #93c5fd;
+}
+.formal-witness-list {
+  margin: 0.4rem 0 0 1.1rem;
+  padding: 0;
+  font-family: ui-monospace, monospace;
+  font-size: 0.76rem;
+  color: #fecaca;
+}

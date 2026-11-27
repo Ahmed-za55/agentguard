@@ -269,6 +269,31 @@ export function generateExecutiveReportHtml(
       : ""
   }
 
+  ${
+    r.formalVerification
+      ? `<section>
+    <h2>Formal Model Checker (${esc(r.formalVerification.provenCount)}/${esc(r.formalVerification.totalCount)} Invariants Proven)</h2>
+    <table>
+      <thead><tr><th>ID</th><th>Invariant</th><th>Symbolic Formula</th><th>Status</th><th>Explanation / Witness</th></tr></thead>
+      <tbody>
+        ${(r.formalVerification.invariants || [])
+          .map(
+            (inv) => `
+          <tr>
+            <td><code>${esc(inv.id)}</code></td>
+            <td>${esc(inv.name)}</td>
+            <td><code>${esc(inv.formula)}</code></td>
+            <td class="sev-${inv.status === "PROVEN" ? "pass" : "critical"}"><strong>${esc(inv.status)}</strong></td>
+            <td>${esc(inv.explanation)}${inv.witness && inv.witness.length ? `<br /><code>${esc(inv.witness.join(" | "))}</code>` : ""}</td>
+          </tr>`
+          )
+          .join("\n")}
+      </tbody>
+    </table>
+  </section>`
+      : ""
+  }
+
   <section>
     <h2>4-Axis Security Posture (Balanced: ${esc(posture.overallBalancedScore)} / 100)</h2>
     <table>

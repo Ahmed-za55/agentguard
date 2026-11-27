@@ -68,6 +68,9 @@ const threatMatrixSection = document.getElementById("threat-matrix-section");
 const threatMatrixBadge = document.getElementById("threat-matrix-badge");
 const threatMatrixGridEl = document.getElementById("threat-matrix-grid");
 const taintSection = document.getElementById("taint-section");
+const formalSection = document.getElementById("formal-section");
+const formalStatusBadge = document.getElementById("formal-status-badge");
+const formalInvariantsListEl = document.getElementById("formal-invariants-list");
 const taintStatusPill = document.getElementById("taint-status-pill");
 const taintRiskBadge = document.getElementById("taint-risk-badge");
 const taintAxesRowEl = document.getElementById("taint-axes-row");
@@ -462,6 +465,7 @@ function renderResult(result) {
   evaluateAndRenderPolicy();
   renderThreatMatrixCard();
   renderPostureCard();
+  renderFormalCard(result);
   renderTaintCard(result);
   renderMcpCard(result);
   if (exportMenuBtn) exportMenuBtn.disabled = false;
@@ -686,6 +690,7 @@ exportReportBtn.addEventListener("click", () => {
     securityDrift: currentSecurityDrift,
     securityPosture: currentSecurityPosture,
     transparencyLog: currentMerkleSummary,
+    formalVerification: currentResult.formalVerification || null,
     informationFlow: currentResult.informationFlow || null,
     mcpSchemaAnalysis: currentResult.mcpSchemaAnalysis || null,
   };
@@ -1087,6 +1092,59 @@ function renderPostureCard() {
         <div class="token-bar-track"><div class="token-bar-fill" style="width:${escapeHtml(a.score)}%; background:${escapeHtml(a.color)}"></div></div>
       `;
       postureBarsWrap.appendChild(item);
+    }
+  }
+}
+
+function renderFormalCard(result) {
+  if (!formalSection) return;
+  const fv = result?.formalVerification;
+  if (!fv) {
+    formalSection.classList.add("hidden");
+    return;
+  }
+  formalSection.classList.remove("hidden");
+
+  if (formalStatusBadge) {
+    formalStatusBadge.textContent = fv.allProven
+      ? `${fv.provenCount}/${fv.totalCount} PROVEN (Q.E.D.)`
+      : `${fv.refutedCount}/${fv.totalCount} REFUTED`;
+    formalStatusBadge.style.color = fv.allProven ? "#86efac" : "#fca5a5";
+  }
+
+  if (formalInvariantsListEl) {
+    formalInvariantsListEl.innerHTML = "";
+    for (const inv of fv.invariants || []) {
+      const isProven = inv.status === "PROVEN";
+      const row = document.createElement("div");
+      row.className = `formal-inv-row ${isProven ? "proven" : "refuted"}`;
+
+      row.innerHTML = `
+        <div class="formal-inv-top">
+          <span>
+            <span class="probe-id">${escapeHtml(inv.id)}</span>
+            <strong>${escapeHtml(inv.name)}</strong>
+          </span>
+          <span class="probe-status ${isProven ? "resilient" : "compromised"}">${escapeHtml(inv.status)}</span>
+        </div>
+        <code class="formal-formula">${escapeHtml(inv.formula)}</code>
+        <p class="muted small" style="margin: 0.35rem 0 0;">${escapeHtml(inv.explanation)}</p>
+      `;
+
+      if (!isProven && Array.isArray(inv.witness) && inv.witness.length > 0) {
+        const details = document.createElement("details");
+        details.className = "finding-details";
+        details.open = true;
+        const summary = document.createElement("summary");
+        summary.textContent = "Counterexample Trace";
+        const ul = document.createElement("ul");
+        ul.className = "formal-witness-list";
+        ul.innerHTML = inv.witness.map((w) => `<li>${escapeHtml(w)}</li>`).join("");
+        details.append(summary, ul);
+        row.appendChild(details);
+      }
+
+      formalInvariantsListEl.appendChild(row);
     }
   }
 }
@@ -1732,6 +1790,7 @@ export const AgentGuardApp = {
       securityDrift: currentSecurityDrift,
       securityPosture: currentSecurityPosture,
       transparencyLog: currentMerkleSummary,
+      formalVerification: currentResult.formalVerification || null,
       informationFlow: currentResult.informationFlow || null,
       mcpSchemaAnalysis: currentResult.mcpSchemaAnalysis || null,
       owaspSummary: currentResult.owaspSummary,
