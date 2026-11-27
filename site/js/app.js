@@ -75,6 +75,7 @@ const threatMatrixGridEl = document.getElementById("threat-matrix-grid");
 const taintSection = document.getElementById("taint-section");
 const formalSection = document.getElementById("formal-section");
 const formalStatusBadge = document.getElementById("formal-status-badge");
+const formalBridgeStatusEl = document.getElementById("formal-bridge-status");
 const formalInvariantsListEl = document.getElementById("formal-invariants-list");
 const taintStatusPill = document.getElementById("taint-status-pill");
 const taintRiskBadge = document.getElementById("taint-risk-badge");
@@ -694,6 +695,7 @@ exportReportBtn.addEventListener("click", () => {
     sha256: currentResult.sha256,
     attestationVerification: currentResult.attestationVerification || null,
     didIdentity: currentResult.didIdentity || null,
+    bridgeAudit: currentResult.bridgeAudit || null,
     owaspSummary: currentResult.owaspSummary,
     hops: currentResult.hops,
     transitiveFindings: currentResult.transitiveFindings,
@@ -1125,6 +1127,19 @@ function renderFormalCard(result) {
       ? `${fv.provenCount}/${fv.totalCount} PROVEN (Q.E.D.)`
       : `${fv.refutedCount}/${fv.totalCount} REFUTED`;
     formalStatusBadge.style.color = fv.allProven ? "#86efac" : "#fca5a5";
+  }
+
+  if (formalBridgeStatusEl) {
+    const ba = result?.bridgeAudit;
+    if (!ba || !ba.hasBridge) {
+      formalBridgeStatusEl.textContent = "Bridge: Not Declared (actions.bridge absent)";
+    } else if (ba.writeLeakDetected || ba.unsafeSinkDetected) {
+      formalBridgeStatusEl.textContent = `Bridge: VIOLATION — ${ba.leakedWriteActions?.join(", ") || "unsafe execution sink"}`;
+      formalBridgeStatusEl.style.color = "#fca5a5";
+    } else {
+      formalBridgeStatusEl.textContent = `Bridge: ${ba.sharedActionsCount} Read-Only Action(s) Verified (0 Write Leaks)`;
+      formalBridgeStatusEl.style.color = "#86efac";
+    }
   }
 
   if (formalInvariantsListEl) {
@@ -1881,7 +1896,10 @@ export const AgentGuardApp = {
       pinStatus: currentResult.pinStatus,
       attestationVerification: currentResult.attestationVerification || null,
       didIdentity: currentResult.didIdentity || null,
+      bridgeAudit: currentResult.bridgeAudit || null,
+    bridgeAudit: currentResult.bridgeAudit || null,
     didIdentity: currentResult.didIdentity || null,
+    bridgeAudit: currentResult.bridgeAudit || null,
       policyEvaluation: currentPolicyEvaluation,
       threatMatrix: currentThreatMatrix,
       securityDrift: currentSecurityDrift,

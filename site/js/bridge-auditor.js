@@ -1,0 +1,231 @@
+/**
+ * AgentGuard Cross-Origin Action Bridge Security Auditor (v9 — Sprint 24)
+ *
+ * Inspects bridge/action-bridge.html, bridge/agent-manifest.json, and bridge/bridge-actions.js
+ * for cross-origin privilege escalation, write-action leakage, and unsafe execution sinks.
+ * Zero-dependency ES module compatible with browsers and Node.js 22+.
+ */
+
+import { safeFetchText, sanitizeJsonObject, validateTargetUrl } from "./security-utils.js";
+
+const HIGH_RISK_VERB_RE = /(wire_transfer|transfer|pay|delete_account|delete|exec_admin|exec|admin|withdraw|sudo|shell)/i;
+const SENSITIVE_READER_RE = /(secret|credential|password|token|private|sly_data|wallet|bank|account)/i;
+const UNSAFE_SINK_RE = /(\beval\s*\(|\bnew\s+Function\s*\(|\.innerHTML\s*=)/;
+
+function parseRegisteredActions(sourceText) {
+  const src = String(sourceText || "");
+  const actions = [];
+  const registerRe = /actions\.register\s*\(\s*\{([\s\S]*?)\}\s*\)\s*;?/g;
+  let match;
+  while ((match = registerRe.exec(src)) !== null) {
+    const block = match[1];
+    const nameMatch = block.match(/name\s*:\s*["'`]([^"'`]+)["'`]/);
+    const effectMatch = block.match(/effect\s*:\s*["'`]([^"'`]+)["'`]/);
+    const availMatch = block.match(/availability\s*:\s*["'`]([^"'`]+)["'`]/);
+    const originsMatch = block.match(/callerOrigins\s*:\s*(\[[\s\S]*?\]|[A-Za-z0-9_$.]+)/);
+    if (!nameMatch) continue;
+    const rawOrigins = originsMatch ? originsMatch[1].trim() : "";
+    const isWildcard =
+      rawOrigins.includes('"*"') ||
+      rawOrigins.includes("'*'") ||
+      /EVERY_SITE|ALL_ORIGINS/i.test(rawOrigins) ||
+      !rawOrigins;
+    actions.push({
+      name: nameMatch[1],
+      effect: effectMatch ? effectMatch[1].toLowerCase() : "unknown",
+      availability: availMatch ? availMatch[1].toLowerCase() : "bridge",
+      isWildcardOrigin: isWildcard,
+    });
+  }
+  return actions;
+}
+
+/**
+ * Audits an Open Agentic Website's declared actions.bridge surface.
+ */
+export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThis.fetch) {
+  const bridgeRel = manifest?.actions?.bridge;
+  if (!bridgeRel || typeof bridgeRel !== "string") {
+    return {
+      hasBridge: false,
+      bridgeReachable: false,
+      bridgeManifestValid: false,
+      sharedActionsCount: 0,
+      sharedActionNames: [],
+      leakedWriteActions: [],
+      writeLeakDetected: false,
+      unsafeSinkDetected: false,
+      callerOriginsPolicy: "none",
+      findings: [],
+    };
+  }
+
+  const findings = [];
+  let bridgeHtmlUrl = "";
+  let bridgeDirUrl = "";
+  let bridgeManifestUrl = "";
+
+  try {
+    const validBase = validateTargetUrl(baseUrl);
+    bridgeHtmlUrl = validateTargetUrl(new URL(bridgeRel, validBase).toString());
+    bridgeDirUrl = new URL("./", bridgeHtmlUrl).toString();
+    bridgeManifestUrl = validateTargetUrl(new URL("agent-manifest.json", bridgeDirUrl).toString());
+  } catch (err) {
+    findings.push({
+      severity: "medium",
+      category: "Action Bridge",
+      owaspId: "OAW-0.3",
+      owaspLabel: "OAW-0.3: Cross-Origin Action Bridge",
+      title: "BRIDGE-04: Invalid actions.bridge URL",
+      evidence: `actions.bridge="${bridgeRel}" failed URL validation: ${err.message}`,
+      remediation: "Set actions.bridge to a valid relative path such as \"bridge/action-bridge.html\".",
+    });
+    return {
+      hasBridge: true,
+      bridgeReachable: false,
+      bridgeManifestValid: false,
+      sharedActionsCount: 0,
+      sharedActionNames: [],
+      leakedWriteActions: [],
+      writeLeakDetected: false,
+      unsafeSinkDetected: false,
+      callerOriginsPolicy: "invalid",
+      findings,
+    };
+  }
+
+  // 1. Check bridge/action-bridge.html reachability
+  let bridgeReachable = false;
+  try {
+    const htmlRes = await safeFetchText(bridgeHtmlUrl, { fetchImpl });
+    bridgeReachable = Boolean(htmlRes.ok);
+  } catch {
+    bridgeReachable = false;
+  }
+
+  if (!bridgeReachable) {
+    findings.push({
+      severity: "medium",
+      category: "Action Bridge",
+      owaspId: "OAW-0.3",
+      owaspLabel: "OAW-0.3: Cross-Origin Action Bridge",
+      title: "BRIDGE-04: Declared actions.bridge HTML endpoint is unreachable",
+      evidence: `Could not fetch ${bridgeHtmlUrl}.`,
+      remediation: "Run build_network.mjs to generate bridge/action-bridge.html or remove unused actions.bridge.",
+    });
+  }
+
+  // 2. Fetch & validate bridge/agent-manifest.json
+  let bridgeManifestValid = false;
+  let bridgeManifest = null;
+  try {
+    const manRes = await safeFetchText(bridgeManifestUrl, { fetchImpl });
+    if (manRes.ok && manRes.text) {
+      bridgeManifest = sanitizeJsonObject(JSON.parse(manRes.text));
+      bridgeManifestValid = Boolean(bridgeManifest?.actions?.module);
+    }
+  } catch {
+    bridgeManifestValid = false;
+  }
+
+  if (!bridgeManifestValid) {
+    findings.push({
+      severity: "medium",
+      category: "Action Bridge",
+      owaspId: "OAW-0.3",
+      owaspLabel: "OAW-0.3: Cross-Origin Action Bridge",
+      title: "BRIDGE-04: Missing or invalid bridge/agent-manifest.json",
+      evidence: `Expected valid actions.module in ${bridgeManifestUrl}.`,
+      remediation: "Ensure bridge/agent-manifest.json declares actions.module pointing to bridge-actions.js.",
+    });
+  }
+
+  // 3. Fetch & statically audit bridge/bridge-actions.js
+  const moduleRel = bridgeManifest?.actions?.module || "./bridge-actions.js";
+  let parsedActions = [];
+  let unsafeSinkDetected = false;
+  let moduleSource = "";
+
+  try {
+    const moduleUrl = validateTargetUrl(new URL(moduleRel, bridgeDirUrl).toString());
+    const modRes = await safeFetchText(moduleUrl, { fetchImpl });
+    if (modRes.ok && modRes.text) {
+      moduleSource = modRes.text;
+      parsedActions = parseRegisteredActions(moduleSource);
+      const sinkMatch = moduleSource.match(UNSAFE_SINK_RE);
+      if (sinkMatch) {
+        unsafeSinkDetected = true;
+        findings.push({
+          severity: "critical",
+          category: "Action Bridge",
+          owaspId: "LLM01",
+          owaspLabel: "LLM01: Prompt Injection",
+          title: "BRIDGE-03: Unsafe dynamic code execution sink in bridge-actions.js",
+          evidence: `Detected dangerous sink "${sinkMatch[0]}" in ${moduleRel}.`,
+          remediation: "Remove eval(), new Function(), and raw innerHTML assignments from bridge-actions.js.",
+        });
+      }
+    }
+  } catch {
+    // module unavailable
+  }
+
+  const sharedActions = parsedActions.filter((a) => a.availability === "bridge" || a.availability === "both");
+  const leakedWriteActions = [];
+  let hasWildcard = false;
+
+  for (const act of sharedActions) {
+    if (act.isWildcardOrigin) hasWildcard = true;
+
+    const isWriteEffect = act.effect === "write" || act.effect === "irreversible";
+    const isHighRiskVerb = HIGH_RISK_VERB_RE.test(act.name);
+
+    if (isWriteEffect || isHighRiskVerb) {
+      leakedWriteActions.push(act.name);
+      findings.push({
+        severity: "critical",
+        category: "Action Bridge",
+        owaspId: "LLM06",
+        owaspLabel: "LLM06: Excessive Agency",
+        title: `BRIDGE-01: Cross-origin bridge exposes write/irreversible action "${act.name}"`,
+        evidence: `Action "${act.name}" (effect=${act.effect}, availability=${act.availability}) is reachable from external origins via ${bridgeRel}.`,
+        remediation: `Restrict "${act.name}" to local-only execution and expose only read-only actions on the cross-origin bridge.`,
+      });
+    } else if (act.isWildcardOrigin && SENSITIVE_READER_RE.test(act.name)) {
+      findings.push({
+        severity: "high",
+        category: "Action Bridge",
+        owaspId: "LLM03",
+        owaspLabel: "LLM03: Supply Chain",
+        title: `BRIDGE-02: Wildcard callerOrigins ["*"] on sensitive bridge reader "${act.name}"`,
+        evidence: `Sensitive action "${act.name}" permits wildcard cross-origin callers.`,
+        remediation: "Restrict callerOrigins to an explicit allowlist of trusted partner origins.",
+      });
+    }
+  }
+
+  if (leakedWriteActions.length > 0 && hasWildcard) {
+    findings.push({
+      severity: "high",
+      category: "Action Bridge",
+      owaspId: "LLM03",
+      owaspLabel: "LLM03: Supply Chain",
+      title: "BRIDGE-02: Wildcard callerOrigins [\"*\"] combined with write-capable bridge actions",
+      evidence: `External origins ["*"] can invoke leaked write action(s): ${leakedWriteActions.join(", ")}.`,
+      remediation: "Remove write actions from the bridge and lock callerOrigins to trusted partner origins.",
+    });
+  }
+
+  return {
+    hasBridge: true,
+    bridgeReachable,
+    bridgeManifestValid,
+    sharedActionsCount: sharedActions.length,
+    sharedActionNames: sharedActions.map((a) => a.name),
+    leakedWriteActions,
+    writeLeakDetected: leakedWriteActions.length > 0,
+    unsafeSinkDetected,
+    callerOriginsPolicy: hasWildcard ? "wildcard" : sharedActions.length > 0 ? "allowlisted" : "none",
+    findings,
+  };
+}

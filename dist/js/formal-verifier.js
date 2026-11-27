@@ -146,6 +146,7 @@ export function verifyFormalInvariants(auditResult, hopDetails = []) {
   }
 
   // INV-4: Bridge Zero-Escalation Isolation
+  const bridgeAudit = auditResult?.bridgeAudit || null;
   const bridgeShared = Array.isArray(auditResult?.bridgeSharedActions)
     ? auditResult.bridgeSharedActions
     : Array.isArray(manifest?.actions?.bridgeShared)
@@ -159,8 +160,27 @@ export function verifyFormalInvariants(auditResult, hopDetails = []) {
   );
   let inv4Proven = true;
   let inv4Witness = [];
-  let inv4Explanation = "Cross-origin action bridge exposes only read-only verification actions (zero write escalation).";
-  if (unsafeBridgeAction || bridgeWriteFinding) {
+  let inv4Explanation = bridgeAudit?.hasBridge
+    ? `Cross-origin action bridge verified: ${bridgeAudit.sharedActionsCount} read-only action(s), 0 write leaks.`
+    : "Cross-origin action bridge exposes only read-only verification actions (zero write escalation).";
+
+  if (bridgeAudit?.writeLeakDetected) {
+    inv4Proven = false;
+    inv4Witness = [
+      "Step 1: External Origin invokes bridge/action-bridge.html",
+      `Step 2: bridge/bridge-actions.js exposes leaked write action(s): ${bridgeAudit.leakedWriteActions.join(", ")}`,
+      "Violation: ∀a ∈ BridgeSharedActions: a.effect == \"read\" refuted.",
+    ];
+    inv4Explanation = `Bridge leaks write/irreversible action(s): ${bridgeAudit.leakedWriteActions.join(", ")}.`;
+  } else if (bridgeAudit?.unsafeSinkDetected) {
+    inv4Proven = false;
+    inv4Witness = [
+      "Step 1: External Origin invokes bridge/action-bridge.html",
+      "Step 2: bridge/bridge-actions.js contains unsafe dynamic code execution sink (eval / new Function / innerHTML)",
+      "Violation: ∀a ∈ BridgeSharedActions: a.effect == \"read\" refuted.",
+    ];
+    inv4Explanation = "Bridge module contains unsafe dynamic code execution sink.";
+  } else if (unsafeBridgeAction || bridgeWriteFinding) {
     inv4Proven = false;
     inv4Witness = [
       "Step 1: Cross-origin caller invokes bridge/action-bridge.html",

@@ -205,6 +205,17 @@ export function generateExecutiveReportHtml(
         : ""
     }
     ${
+      r.bridgeAudit
+        ? `<p><strong>Cross-Origin Action Bridge:</strong> ${
+            r.bridgeAudit.hasBridge
+              ? r.bridgeAudit.writeLeakDetected || r.bridgeAudit.unsafeSinkDetected
+                ? `<strong class="sev-critical">VIOLATION</strong> (${esc(r.bridgeAudit.leakedWriteActions?.join(", ") || "unsafe sink")})`
+                : `<strong class="sev-pass">VERIFIED</strong> (${esc(r.bridgeAudit.sharedActionsCount)} Read-Only Actions, 0 Write Leaks)`
+              : "Not Declared"
+          }</p>`
+        : ""
+    }
+    ${
       merkleSummary
         ? `<p><strong>RFC 6962 Transparency Log:</strong> Tree Size <code>${esc(merkleSummary.treeSize)}</code> | Merkle Root <code>${esc(merkleSummary.merkleRoot)}</code></p>`
         : ""

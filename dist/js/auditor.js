@@ -15,6 +15,7 @@ import { analyzeMcpAndSchemas } from "./mcp-analyzer.js";
 import { analyzeInformationFlow } from "./taint-analyzer.js";
 import { verifyFormalInvariants } from "./formal-verifier.js";
 import { resolveDidWebDocument } from "./did-identity.js";
+import { auditActionBridge } from "./bridge-auditor.js";
 
 const MAX_AGENTS_PER_NETWORK = 100;
 
@@ -787,6 +788,14 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   // 5b-did. W3C did:web Decentralized Identity Resolution (non-penalizing if absent)
   const didIdentity = await resolveDidWebDocument(baseUrl, attestationVerification, fetchImpl);
 
+  // 5b-bridge. Cross-Origin Action Bridge Security Audit
+  const bridgeAudit = await auditActionBridge(baseUrl, manifest, fetchImpl);
+  if (bridgeAudit?.findings?.length) {
+    for (const bf of bridgeAudit.findings) {
+      findings.push(bf);
+    }
+  }
+
   // 5c. Deep MCP, Tool-Schema Security & LLM10 Token-Budget Analysis
   const primaryNetForMcp = loadedNetworks[0]?.data || null;
   const mcpSchemaAnalysis = primaryNetForMcp
@@ -834,6 +843,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     publishedAttestation,
     attestationVerification,
     didIdentity,
+    bridgeAudit,
     mcpSchemaAnalysis,
     findings,
     owaspSummary: computeOwaspSummary(findings),
