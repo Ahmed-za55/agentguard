@@ -22,7 +22,8 @@ import {
   renderDriftSparklineSvg,
 } from "./drift.js";
 import { buildThreatMatrix } from "./threat-matrix.js";
-import { escapeHtml } from "./security-utils.js";
+import { escapeHtml, validateTargetUrl } from "./security-utils.js";
+import { ECOSYSTEM_DIRECTORY, batchAuditEcosystem } from "./ecosystem.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -95,6 +96,15 @@ const exportExecBtn = document.getElementById("export-exec-btn");
 const exportReportBtn = document.getElementById("export-report-btn");
 const copyBadgeBtn = document.getElementById("copy-badge-btn");
 const toggleCompareBtn = document.getElementById("toggle-compare-btn");
+const openEcosystemBtn = document.getElementById("open-ecosystem-btn");
+const ecosystemModal = document.getElementById("ecosystem-modal");
+const ecosystemBackdrop = document.getElementById("ecosystem-backdrop");
+const closeEcosystemBtn = document.getElementById("close-ecosystem-btn");
+const batchScanEcosystemBtn = document.getElementById("batch-scan-ecosystem-btn");
+const ecosystemProgressWrap = document.getElementById("ecosystem-progress-wrap");
+const ecosystemProgressLabel = document.getElementById("ecosystem-progress-label");
+const ecosystemProgressFill = document.getElementById("ecosystem-progress-fill");
+const ecosystemTbody = document.getElementById("ecosystem-tbody");
 const compareSection = document.getElementById("compare-section");
 const closeCompareBtn = document.getElementById("close-compare-btn");
 const compareForm = document.getElementById("compare-form");
@@ -758,6 +768,79 @@ toggleCompareBtn?.addEventListener("click", async () => {
 });
 
 closeCompareBtn?.addEventListener("click", () => compareSection.classList.add("hidden"));
+
+function renderEcosystemRows(rows) {
+  if (!ecosystemTbody) return;
+  ecosystemTbody.innerHTML = "";
+  for (const r of rows) {
+    const tr = document.createElement("tr");
+    const statusText = r.reachable === undefined ? "READY" : !r.reachable ? "UNREACHABLE" : r.conformancePassed ? "PASS" : "FAIL";
+    const statusClass = statusText === "PASS" ? "resilient" : statusText === "READY" ? "" : "compromised";
+    const scoreText = r.score !== undefined ? `${r.score} (${r.grade})` : "--";
+    const tokText = r.tokens !== null && r.tokens !== undefined ? `${r.tokens}` : "--";
+    const hashText = r.sha256Prefix || "--";
+    let safeHref = "#";
+    try {
+      safeHref = validateTargetUrl(r.url);
+    } catch {
+      safeHref = "#";
+    }
+
+    tr.innerHTML = `
+      <td><strong>${escapeHtml(r.name)}</strong><div class="mono muted" style="font-size:0.72rem;">${escapeHtml(safeHref)}</div></td>
+      <td>${escapeHtml(r.category)}</td>
+      <td><span class="probe-status ${statusClass}">${escapeHtml(statusText)}</span></td>
+      <td class="mono">${escapeHtml(scoreText)}</td>
+      <td class="mono">${escapeHtml(tokText)}</td>
+      <td class="mono">${escapeHtml(hashText)}</td>
+      <td><button class="btn btn-secondary btn-sm ecosystem-inspect-btn" type="button" data-url="${escapeHtml(safeHref)}">Inspect</button></td>
+    `;
+    ecosystemTbody.appendChild(tr);
+  }
+}
+
+openEcosystemBtn?.addEventListener("click", () => {
+  renderEcosystemRows(ECOSYSTEM_DIRECTORY);
+  ecosystemModal?.classList.remove("hidden");
+});
+closeEcosystemBtn?.addEventListener("click", () => ecosystemModal?.classList.add("hidden"));
+ecosystemBackdrop?.addEventListener("click", () => ecosystemModal?.classList.add("hidden"));
+
+ecosystemTbody?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".ecosystem-inspect-btn");
+  if (!btn) return;
+  try {
+    const safeUrl = validateTargetUrl(btn.getAttribute("data-url"));
+    ecosystemModal?.classList.add("hidden");
+    urlInput.value = safeUrl;
+    runAudit(safeUrl);
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+batchScanEcosystemBtn?.addEventListener("click", async () => {
+  batchScanEcosystemBtn.disabled = true;
+  ecosystemProgressWrap?.classList.remove("hidden");
+  ecosystemProgressLabel.textContent = `Scanning 0/${ECOSYSTEM_DIRECTORY.length}...`;
+  ecosystemProgressFill.style.width = "0%";
+
+  try {
+    const results = await batchAuditEcosystem(ECOSYSTEM_DIRECTORY, {
+      concurrency: 3,
+      maxDepth: 0,
+      onProgress: (_entry, done, total) => {
+        const pct = Math.round((done / total) * 100);
+        ecosystemProgressLabel.textContent = `Scanning ${done}/${total}...`;
+        ecosystemProgressFill.style.width = `${pct}%`;
+      },
+    });
+    renderEcosystemRows(results);
+    ecosystemProgressLabel.textContent = `Completed ${results.length}/${results.length} sites.`;
+  } finally {
+    batchScanEcosystemBtn.disabled = false;
+  }
+});
 
 compareForm?.addEventListener("submit", async (e) => {
   e.preventDefault();

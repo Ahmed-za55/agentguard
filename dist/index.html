@@ -22,6 +22,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button id="open-ecosystem-btn" class="btn btn-secondary btn-sm" type="button">Ecosystem Directory</button>
         <button id="toggle-compare-btn" class="btn btn-secondary btn-sm" type="button">Compare Sites</button>
         <button id="export-exec-btn" class="btn btn-secondary btn-sm" type="button" disabled>Executive PDF / HTML Report</button>
         <button id="export-report-btn" class="btn btn-secondary btn-sm" type="button" disabled>Export JSON Report</button>
@@ -351,6 +352,39 @@
       </aside>
     </div>
   </main>
+
+  <div id="ecosystem-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ecosystem-modal-title">
+    <div class="modal-backdrop" id="ecosystem-backdrop"></div>
+    <div class="modal-panel" style="width: min(980px, 100%);">
+      <div class="card-header">
+        <h3 id="ecosystem-modal-title">Live Open Agentic Web Ecosystem Directory</h3>
+        <div class="redteam-actions">
+          <button id="batch-scan-ecosystem-btn" class="btn btn-primary btn-sm" type="button">Batch Scan All Live Sites</button>
+          <button id="close-ecosystem-btn" class="btn btn-ghost btn-sm" type="button">Close</button>
+        </div>
+      </div>
+      <div id="ecosystem-progress-wrap" class="hidden" style="margin-bottom: 0.75rem;">
+        <div id="ecosystem-progress-label" class="muted small" style="margin-bottom: 0.3rem;">Scanning 0/9...</div>
+        <div class="token-bar-track"><div id="ecosystem-progress-fill" class="token-bar-fill" style="width: 0%;"></div></div>
+      </div>
+      <div style="overflow: auto; max-height: 62vh;">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Site</th>
+              <th>Category</th>
+              <th>Status</th>
+              <th>Score / Grade</th>
+              <th>Tokens</th>
+              <th>SHA-256</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="ecosystem-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 
   <div id="patch-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="patch-modal-title">
     <div class="modal-backdrop" id="patch-backdrop"></div>
