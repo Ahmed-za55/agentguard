@@ -525,6 +525,7 @@ function renderResult(result) {
   renderTopology(result.graph);
   renderOwaspBar();
   renderFindings();
+  updateTabBadges(result);
 }
 
 async function resolvePresetUrl(preset) {
@@ -1673,6 +1674,7 @@ function renderRedTeamReport(report) {
     row.append(top, details);
     redteamMatrixEl.appendChild(row);
   }
+  updateTabBadges(currentResult);
 }
 
 runRedteamSimBtn?.addEventListener("click", async () => {
@@ -1814,6 +1816,7 @@ function renderFuzzCampaign(campaign) {
       fuzzerRunsTableEl.appendChild(row);
     }
   }
+  updateTabBadges(currentResult);
 }
 
 runFuzzerSimBtn?.addEventListener("click", async () => {
@@ -1961,8 +1964,106 @@ export const AgentGuardApp = {
   },
 };
 
+// Sprint 23: 4-Tab Enterprise Security Console Navigation & Live Badges
+const tabBadgeTopology = document.getElementById("tab-badge-topology");
+const tabBadgeOffense = document.getElementById("tab-badge-offense");
+const tabBadgeCrypto = document.getElementById("tab-badge-crypto");
+const workspaceTabBtns = Array.from(document.querySelectorAll("[data-tab-target]"));
+const workspacePanels = Array.from(document.querySelectorAll(".workspace-tabpanel"));
+
+function activateWorkspaceTab(tabId, updateHash = true) {
+  const validIds = ["tab-overview", "tab-topology", "tab-offense", "tab-crypto"];
+  const target = validIds.includes(tabId) ? tabId : "tab-overview";
+  for (const btn of workspaceTabBtns) {
+    const isSelected = btn.getAttribute("data-tab-target") === target;
+    btn.classList.toggle("active", isSelected);
+    btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+  }
+  for (const panel of workspacePanels) {
+    const isMatch = panel.getAttribute("aria-labelledby") === target;
+    panel.classList.toggle("hidden", !isMatch);
+  }
+  if (updateHash && typeof window !== "undefined" && window.history?.replaceState) {
+    window.history.replaceState(null, "", `#${target}`);
+  }
+}
+
+function updateTabBadges(result) {
+  if (tabBadgeTopology && result) {
+    const fv = result.formalVerification;
+    const trifecta = Boolean(result.informationFlow?.lethalTrifectaDetected);
+    if (trifecta || (fv && !fv.allProven)) {
+      tabBadgeTopology.textContent = trifecta ? "TRIFECTA / REFUTED" : `${fv.refutedCount}/${fv.totalCount} REFUTED`;
+      tabBadgeTopology.className = "tab-pill danger";
+    } else if (fv) {
+      tabBadgeTopology.textContent = `${fv.provenCount}/${fv.totalCount} Q.E.D.`;
+      tabBadgeTopology.className = "tab-pill ok";
+    }
+  }
+
+  if (tabBadgeOffense) {
+    if (currentFuzzCampaign) {
+      tabBadgeOffense.textContent = `ASR ${currentFuzzCampaign.overallAsrPercent}%`;
+      tabBadgeOffense.className = `tab-pill ${currentFuzzCampaign.overallAsrPercent === 0 ? "ok" : "danger"}`;
+    } else if (currentRedTeamReport) {
+      tabBadgeOffense.textContent = `${currentRedTeamReport.resilienceScore}% Resilient`;
+      tabBadgeOffense.className = `tab-pill ${currentRedTeamReport.resilienceScore >= 80 ? "ok" : "danger"}`;
+    } else {
+      tabBadgeOffense.textContent = "3 Tools";
+      tabBadgeOffense.className = "tab-pill";
+    }
+  }
+
+  if (tabBadgeCrypto && result) {
+    const didBound = result.didIdentity?.status === "VERIFIED_KEY_BOUND";
+    const attVerified = Boolean(result.attestationVerification?.valid && result.attestationVerification?.hashMatched);
+    if (didBound) {
+      tabBadgeCrypto.textContent = "KEY-BOUND";
+      tabBadgeCrypto.className = "tab-pill ok";
+    } else if (attVerified) {
+      tabBadgeCrypto.textContent = "VERIFIED";
+      tabBadgeCrypto.className = "tab-pill ok";
+    } else {
+      tabBadgeCrypto.textContent = "UNSIGNED";
+      tabBadgeCrypto.className = "tab-pill";
+    }
+  }
+}
+
+for (const btn of workspaceTabBtns) {
+  btn.addEventListener("click", () => {
+    activateWorkspaceTab(btn.getAttribute("data-tab-target"));
+  });
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const active = document.activeElement;
+    if (
+      active &&
+      (active.matches("input, textarea, select") || active.isContentEditable)
+    ) {
+      return;
+    }
+    const keyMap = {
+      "1": "tab-overview",
+      "2": "tab-topology",
+      "3": "tab-offense",
+      "4": "tab-crypto",
+    };
+    if (keyMap[e.key]) {
+      activateWorkspaceTab(keyMap[e.key]);
+    }
+  });
+}
+
 // Auto-audit Clean Demo on initial load when running in a browser
 if (typeof window !== "undefined") {
+  const initialHash = window.location?.hash?.replace(/^#/, "");
+  if (initialHash) {
+    activateWorkspaceTab(initialHash, false);
+  }
   const initialUrl = await resolvePresetUrl("clean-agent");
   urlInput.value = initialUrl;
   runAudit(initialUrl);

@@ -150,19 +150,25 @@
           </div>
         </section>
 
-        <section id="posture-section" class="card hidden">
-          <div class="card-header redteam-header">
-            <div class="redteam-title-wrap">
-              <h3>4-Axis Security Posture</h3>
-              <span id="posture-overall-badge" class="pin-badge">Balanced: --/100</span>
-            </div>
-          </div>
-          <div class="posture-grid">
-            <div id="posture-radar-wrap" class="posture-radar-wrap"></div>
-            <div id="posture-bars-wrap" class="posture-bars-wrap"></div>
-          </div>
-        </section>
+        <nav id="workspace-tabs" class="workspace-tabs" role="tablist" aria-label="Security Console Workspaces">
+          <button id="tab-overview" class="workspace-tab active" type="button" role="tab" aria-selected="true" aria-controls="panel-overview" data-tab-target="tab-overview">
+            <span>1. Overview &amp; Findings</span>
+          </button>
+          <button id="tab-topology" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-topology" data-tab-target="tab-topology">
+            <span>2. Topology &amp; Formal Proofs</span>
+            <span id="tab-badge-topology" class="tab-pill">5/5 Q.E.D.</span>
+          </button>
+          <button id="tab-offense" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-offense" data-tab-target="tab-offense">
+            <span>3. Active Offense</span>
+            <span id="tab-badge-offense" class="tab-pill">3 Tools</span>
+          </button>
+          <button id="tab-crypto" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-crypto" data-tab-target="tab-crypto">
+            <span>4. Crypto Trust &amp; Drift</span>
+            <span id="tab-badge-crypto" class="tab-pill">UNSIGNED</span>
+          </button>
+        </nav>
 
+        <div id="panel-overview" class="workspace-tabpanel" role="tabpanel" aria-labelledby="tab-overview">
         <section id="policy-section" class="card hidden">
           <div class="card-header redteam-header">
             <div class="redteam-title-wrap">
@@ -189,94 +195,16 @@
           </details>
         </section>
 
-        <section id="attestation-section" class="card hidden">
+        <section id="posture-section" class="card hidden">
           <div class="card-header redteam-header">
             <div class="redteam-title-wrap">
-              <h3>Cryptographic Trust Attestation (ECDSA P-256)</h3>
-              <span id="attestation-status-badge" class="pin-badge">UNSIGNED</span>
-            </div>
-            <div class="redteam-actions">
-              <button id="sign-attestation-btn" class="btn btn-primary btn-sm" type="button">
-                Sign &amp; Export Attestation
-              </button>
-              <button id="download-attestation-btn" class="btn btn-secondary btn-sm hidden" type="button">
-                Download agentguard-attestation.json
-              </button>
-              <button id="tamper-attestation-btn" class="btn btn-danger-outline btn-sm hidden" type="button">
-                Verify Tamper Test
-              </button>
+              <h3>4-Axis Security Posture</h3>
+              <span id="posture-overall-badge" class="pin-badge">Balanced: --/100</span>
             </div>
           </div>
-          <p id="attestation-detail" class="muted small">
-            Checks <code>/.well-known/agentguard-attestation.json</code> or lets you sign a new ECDSA P-256 attestation in-browser.
-          </p>
-          <code id="attestation-preview" class="hash-box hidden"></code>
-        </section>
-
-        <section id="did-section" class="card hidden">
-          <div class="card-header redteam-header">
-            <div class="redteam-title-wrap">
-              <h3>Decentralized Agent Identity (<code>did:web</code> &amp; W3C VC)</h3>
-              <span id="did-status-badge" class="pin-badge">NOT PUBLISHED</span>
-            </div>
-            <div class="redteam-actions">
-              <button id="did-download-btn" class="btn btn-secondary btn-sm" type="button">
-                Download <code>did.json</code>
-              </button>
-              <button id="did-issue-vc-btn" class="btn btn-primary btn-sm" type="button">
-                Issue W3C Verifiable Credential (<code>vc.json</code>)
-              </button>
-            </div>
-          </div>
-          <div class="merkle-root-row">
-            <span class="muted small"><strong>Derived <code>did:web</code>:</strong></span>
-            <code id="did-identifier-code" class="hash-box">--</code>
-          </div>
-          <p id="did-detail" class="muted small">
-            Checks <code>/.well-known/did.json</code> and cryptographic key binding to ECDSA P-256 attestations.
-          </p>
-        </section>
-
-        <section id="merkle-section" class="card hidden">
-          <div class="card-header redteam-header">
-            <div class="redteam-title-wrap">
-              <h3>Cryptographic Transparency Log (RFC 6962 Merkle Tree)</h3>
-              <span id="merkle-size-badge" class="pin-badge">0 entries</span>
-            </div>
-            <div class="redteam-actions">
-              <button id="merkle-append-btn" class="btn btn-primary btn-sm" type="button">
-                Append Current Audit
-              </button>
-              <button id="merkle-export-btn" class="btn btn-secondary btn-sm" type="button">
-                Export Transparency Log (JSON)
-              </button>
-              <button id="merkle-clear-btn" class="btn btn-ghost btn-sm" type="button">
-                Clear Log
-              </button>
-            </div>
-          </div>
-          <div class="merkle-root-row">
-            <span class="muted small"><strong>Merkle Root (SHA-256):</strong></span>
-            <code id="merkle-root-hex" class="hash-box">--</code>
-          </div>
-          <div id="merkle-proof-banner" class="merkle-proof-banner hidden"></div>
-          <div id="merkle-entries-list" class="merkle-entries-list">
-            <p class="muted small">No entries in the Transparency Log yet. Click <strong>Append Current Audit</strong> to anchor this audit into the RFC 6962 Merkle Tree.</p>
-          </div>
-        </section>
-
-        <section id="drift-section" class="card hidden">
-          <div class="card-header redteam-header">
-            <div class="redteam-title-wrap">
-              <h3>Security Drift &amp; Audit Timeline</h3>
-              <span id="drift-status-pill" class="pin-badge">BASELINE</span>
-              <span id="drift-count-badge" class="pin-badge">1 snapshot</span>
-            </div>
-            <button id="clear-drift-btn" class="btn btn-ghost btn-sm" type="button">Clear History</button>
-          </div>
-          <div class="drift-row">
-            <div id="drift-sparkline" class="drift-sparkline"></div>
-            <p id="drift-summary" class="muted small" style="margin: 0;"></p>
+          <div class="posture-grid">
+            <div id="posture-radar-wrap" class="posture-radar-wrap"></div>
+            <div id="posture-bars-wrap" class="posture-bars-wrap"></div>
           </div>
         </section>
 
@@ -290,40 +218,23 @@
           <div id="threat-matrix-grid" class="threat-grid"></div>
         </section>
 
-        <section id="formal-section" class="card hidden">
-          <div class="card-header redteam-header">
-            <div class="redteam-title-wrap">
-              <h3>Formal Model Checker (5 Safety Invariants)</h3>
-              <span id="formal-status-badge" class="pin-badge">5/5 PROVEN (Q.E.D.)</span>
+        <section id="findings-section" class="card hidden">
+          <div class="card-header findings-header">
+            <h3>Security &amp; Conformance Findings</h3>
+            <div id="severity-filters" class="filter-bar">
+              <button class="filter-btn active" type="button" data-filter="all">All</button>
+              <button class="filter-btn" type="button" data-filter="critical">Critical</button>
+              <button class="filter-btn" type="button" data-filter="high">High</button>
+              <button class="filter-btn" type="button" data-filter="medium">Medium</button>
+              <button class="filter-btn" type="button" data-filter="pass">Pass</button>
             </div>
           </div>
-          <div id="formal-invariants-list" class="formal-invariants-list"></div>
+          <div id="owasp-bar" class="owasp-bar"></div>
+          <div id="findings-list" class="findings-list"></div>
         </section>
+        </div>
 
-        <section id="taint-section" class="card hidden">
-          <div class="card-header redteam-header">
-            <div class="redteam-title-wrap">
-              <h3>Information-Flow Taint &amp; Lethal Trifecta Analysis</h3>
-              <span id="taint-status-pill" class="pin-badge">LETHAL TRIFECTA: CLEAR</span>
-              <span id="taint-risk-badge" class="pin-badge">RISK: NONE</span>
-            </div>
-          </div>
-          <div id="taint-axes-row" class="taint-axes-row"></div>
-          <p id="taint-summary" class="muted small"></p>
-          <div id="taint-paths-list" class="taint-paths-list"></div>
-        </section>
-
-        <section id="mcp-section" class="card hidden">
-          <div class="card-header redteam-header">
-            <div class="redteam-title-wrap">
-              <h3>MCP, Tool Schema &amp; Token-Budget Analysis</h3>
-              <span id="mcp-facade-badge" class="pin-badge">MCP: --</span>
-            </div>
-          </div>
-          <div id="mcp-stats-row" class="mcp-stats-row"></div>
-          <div id="mcp-agent-bars" class="mcp-agent-bars"></div>
-        </section>
-
+        <div id="panel-topology" class="workspace-tabpanel hidden" role="tabpanel" aria-labelledby="tab-topology">
         <section id="graph-section" class="card hidden">
           <div class="card-header">
             <h3>Agent, Tool &amp; Peer Topology</h3>
@@ -339,6 +250,42 @@
           </div>
         </section>
 
+        <section id="taint-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Information-Flow Taint &amp; Lethal Trifecta Analysis</h3>
+              <span id="taint-status-pill" class="pin-badge">LETHAL TRIFECTA: CLEAR</span>
+              <span id="taint-risk-badge" class="pin-badge">RISK: NONE</span>
+            </div>
+          </div>
+          <div id="taint-axes-row" class="taint-axes-row"></div>
+          <p id="taint-summary" class="muted small"></p>
+          <div id="taint-paths-list" class="taint-paths-list"></div>
+        </section>
+
+        <section id="formal-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Formal Model Checker (5 Safety Invariants)</h3>
+              <span id="formal-status-badge" class="pin-badge">5/5 PROVEN (Q.E.D.)</span>
+            </div>
+          </div>
+          <div id="formal-invariants-list" class="formal-invariants-list"></div>
+        </section>
+
+        <section id="mcp-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>MCP, Tool Schema &amp; Token-Budget Analysis</h3>
+              <span id="mcp-facade-badge" class="pin-badge">MCP: --</span>
+            </div>
+          </div>
+          <div id="mcp-stats-row" class="mcp-stats-row"></div>
+          <div id="mcp-agent-bars" class="mcp-agent-bars"></div>
+        </section>
+        </div>
+
+        <div id="panel-offense" class="workspace-tabpanel hidden" role="tabpanel" aria-labelledby="tab-offense">
         <section id="redteam-section" class="card hidden">
           <div class="card-header redteam-header">
             <div class="redteam-title-wrap">
@@ -408,21 +355,6 @@
           </div>
         </section>
 
-        <section id="findings-section" class="card hidden">
-          <div class="card-header findings-header">
-            <h3>Security &amp; Conformance Findings</h3>
-            <div id="severity-filters" class="filter-bar">
-              <button class="filter-btn active" type="button" data-filter="all">All</button>
-              <button class="filter-btn" type="button" data-filter="critical">Critical</button>
-              <button class="filter-btn" type="button" data-filter="high">High</button>
-              <button class="filter-btn" type="button" data-filter="medium">Medium</button>
-              <button class="filter-btn" type="button" data-filter="pass">Pass</button>
-            </div>
-          </div>
-          <div id="owasp-bar" class="owasp-bar"></div>
-          <div id="findings-list" class="findings-list"></div>
-        </section>
-
         <section id="xray-section" class="card">
           <div class="card-header redteam-header">
             <div class="redteam-title-wrap">
@@ -450,6 +382,101 @@
           </div>
           <div id="xray-signals" class="muted small" style="margin-top: 0.65rem;"></div>
         </section>
+        </div>
+
+        <div id="panel-crypto" class="workspace-tabpanel hidden" role="tabpanel" aria-labelledby="tab-crypto">
+        <section id="did-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Decentralized Agent Identity (<code>did:web</code> &amp; W3C VC)</h3>
+              <span id="did-status-badge" class="pin-badge">NOT PUBLISHED</span>
+            </div>
+            <div class="redteam-actions">
+              <button id="did-download-btn" class="btn btn-secondary btn-sm" type="button">
+                Download <code>did.json</code>
+              </button>
+              <button id="did-issue-vc-btn" class="btn btn-primary btn-sm" type="button">
+                Issue W3C Verifiable Credential (<code>vc.json</code>)
+              </button>
+            </div>
+          </div>
+          <div class="merkle-root-row">
+            <span class="muted small"><strong>Derived <code>did:web</code>:</strong></span>
+            <code id="did-identifier-code" class="hash-box">--</code>
+          </div>
+          <p id="did-detail" class="muted small">
+            Checks <code>/.well-known/did.json</code> and cryptographic key binding to ECDSA P-256 attestations.
+          </p>
+        </section>
+
+        <section id="attestation-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Cryptographic Trust Attestation (ECDSA P-256)</h3>
+              <span id="attestation-status-badge" class="pin-badge">UNSIGNED</span>
+            </div>
+            <div class="redteam-actions">
+              <button id="sign-attestation-btn" class="btn btn-primary btn-sm" type="button">
+                Sign &amp; Export Attestation
+              </button>
+              <button id="download-attestation-btn" class="btn btn-secondary btn-sm hidden" type="button">
+                Download agentguard-attestation.json
+              </button>
+              <button id="tamper-attestation-btn" class="btn btn-danger-outline btn-sm hidden" type="button">
+                Verify Tamper Test
+              </button>
+            </div>
+          </div>
+          <p id="attestation-detail" class="muted small">
+            Checks <code>/.well-known/agentguard-attestation.json</code> or lets you sign a new ECDSA P-256 attestation in-browser.
+          </p>
+          <code id="attestation-preview" class="hash-box hidden"></code>
+        </section>
+
+        <section id="merkle-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Cryptographic Transparency Log (RFC 6962 Merkle Tree)</h3>
+              <span id="merkle-size-badge" class="pin-badge">0 entries</span>
+            </div>
+            <div class="redteam-actions">
+              <button id="merkle-append-btn" class="btn btn-primary btn-sm" type="button">
+                Append Current Audit
+              </button>
+              <button id="merkle-export-btn" class="btn btn-secondary btn-sm" type="button">
+                Export Transparency Log (JSON)
+              </button>
+              <button id="merkle-clear-btn" class="btn btn-ghost btn-sm" type="button">
+                Clear Log
+              </button>
+            </div>
+          </div>
+          <div class="merkle-root-row">
+            <span class="muted small"><strong>Merkle Root (SHA-256):</strong></span>
+            <code id="merkle-root-hex" class="hash-box">--</code>
+          </div>
+          <div id="merkle-proof-banner" class="merkle-proof-banner hidden"></div>
+          <div id="merkle-entries-list" class="merkle-entries-list">
+            <p class="muted small">No entries in the Transparency Log yet. Click <strong>Append Current Audit</strong> to anchor this audit into the RFC 6962 Merkle Tree.</p>
+          </div>
+        </section>
+
+        <section id="drift-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Security Drift &amp; Audit Timeline</h3>
+              <span id="drift-status-pill" class="pin-badge">BASELINE</span>
+              <span id="drift-count-badge" class="pin-badge">1 snapshot</span>
+            </div>
+            <button id="clear-drift-btn" class="btn btn-ghost btn-sm" type="button">Clear History</button>
+          </div>
+          <div class="drift-row">
+            <div id="drift-sparkline" class="drift-sparkline"></div>
+            <p id="drift-summary" class="muted small" style="margin: 0;"></p>
+          </div>
+        </section>
+        </div>
+
       </div>
 
       <aside class="assistant-sidebar">
