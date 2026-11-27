@@ -82,6 +82,18 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 
 ---
 
+## Drop-In Runtime Firewall SDK (3-Line Integration)
+
+Any Open Agentic Website can gate outbound peer calls in the browser before execution using [`site/sdk/agentguard-gate.js`](site/sdk/agentguard-gate.js):
+
+```js
+import { createAgentGuardGate } from "https://ahmed-za55.github.io/agentguard/sdk/agentguard-gate.js";
+const gate = createAgentGuardGate({ policy: "strict", maxDepth: 2 });
+const verdict = await gate.verifyPeer(peerUrl, outboundRequestText); // ALLOW | WARN | DENY
+```
+
+---
+
 ## Quick Start (CLI, GitHub Action & Local Server)
 
 Requires **Node.js 22+**.

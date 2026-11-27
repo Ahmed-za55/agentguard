@@ -22,6 +22,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button id="open-sdk-btn" class="btn btn-secondary btn-sm" type="button">Firewall SDK</button>
         <button id="open-ecosystem-btn" class="btn btn-secondary btn-sm" type="button">Ecosystem Directory</button>
         <button id="toggle-compare-btn" class="btn btn-secondary btn-sm" type="button">Compare Sites</button>
         <button id="export-exec-btn" class="btn btn-secondary btn-sm" type="button" disabled>Executive PDF / HTML Report</button>
@@ -352,6 +353,55 @@
       </aside>
     </div>
   </main>
+
+  <div id="sdk-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sdk-modal-title">
+    <div class="modal-backdrop" id="sdk-backdrop"></div>
+    <div class="modal-panel" style="width: min(880px, 100%);">
+      <div class="card-header">
+        <h3 id="sdk-modal-title">Drop-In Runtime Firewall SDK (agentguard-gate.js)</h3>
+        <button id="close-sdk-btn" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.4rem;">
+        <span class="muted small">3-Line Browser Integration:</span>
+        <button id="copy-sdk-snippet-btn" class="btn btn-secondary btn-sm" type="button">Copy Snippet</button>
+      </div>
+      <pre id="sdk-snippet" class="patch-code" style="max-height:110px; margin:0 0 1rem;">import { createAgentGuardGate } from "https://ahmed-za55.github.io/agentguard/sdk/agentguard-gate.js";
+const gate = createAgentGuardGate({ policy: "strict", maxDepth: 2 });
+const verdict = await gate.verifyPeer(peerUrl, outboundRequestText);</pre>
+
+      <div class="card-header" style="margin-bottom:0.5rem;">
+        <h3>Live SDK Playground</h3>
+        <div class="redteam-actions">
+          <span id="sdk-verdict-badge" class="pin-badge">READY</span>
+          <span id="sdk-cache-badge" class="pin-badge">Cache: 0 hits</span>
+        </div>
+      </div>
+      <div class="compare-form">
+        <select id="sdk-preset" class="depth-select">
+          <option value="clean-agent">Clean Demo (NovaBio)</option>
+          <option value="trap-agent">Trap Demo (QuickDeal)</option>
+          <option value="supply-chain-demo">Supply-Chain Demo (MedLink)</option>
+          <option value="protected-client">Protected Client (SafeTravel)</option>
+          <option value="custom">Custom URL</option>
+        </select>
+        <input id="sdk-url" type="text" placeholder="Peer URL" />
+        <select id="sdk-policy" class="depth-select">
+          <option value="standard">standard</option>
+          <option value="strict" selected>strict</option>
+          <option value="research">research</option>
+        </select>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+        <span class="muted small">Optional Outbound Request Payload:</span>
+        <button id="sdk-load-attack-btn" class="btn btn-danger-outline btn-sm" type="button">Load 140-Char Attack Payload</button>
+      </div>
+      <textarea id="sdk-request" class="xray-textarea" rows="2" placeholder="Leave blank or enter outbound peer request text..."></textarea>
+      <div style="display:flex; justify-content:flex-end; margin-bottom:0.75rem;">
+        <button id="sdk-run-btn" class="btn btn-primary btn-sm" type="button">Run gate.verifyPeer()</button>
+      </div>
+      <pre id="sdk-output" class="patch-code" style="max-height:220px; margin:0;">Click "Run gate.verifyPeer()" to inspect the live SDK verdict.</pre>
+    </div>
+  </div>
 
   <div id="ecosystem-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ecosystem-modal-title">
     <div class="modal-backdrop" id="ecosystem-backdrop"></div>

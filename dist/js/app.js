@@ -24,6 +24,7 @@ import {
 import { buildThreatMatrix } from "./threat-matrix.js";
 import { escapeHtml, validateTargetUrl } from "./security-utils.js";
 import { ECOSYSTEM_DIRECTORY, batchAuditEcosystem } from "./ecosystem.js";
+import { createAgentGuardGate } from "../sdk/agentguard-gate.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -97,6 +98,21 @@ const exportReportBtn = document.getElementById("export-report-btn");
 const copyBadgeBtn = document.getElementById("copy-badge-btn");
 const toggleCompareBtn = document.getElementById("toggle-compare-btn");
 const openEcosystemBtn = document.getElementById("open-ecosystem-btn");
+const openSdkBtn = document.getElementById("open-sdk-btn");
+const sdkModal = document.getElementById("sdk-modal");
+const sdkBackdrop = document.getElementById("sdk-backdrop");
+const closeSdkBtn = document.getElementById("close-sdk-btn");
+const copySdkSnippetBtn = document.getElementById("copy-sdk-snippet-btn");
+const sdkSnippetEl = document.getElementById("sdk-snippet");
+const sdkPresetSelect = document.getElementById("sdk-preset");
+const sdkUrlInput = document.getElementById("sdk-url");
+const sdkPolicySelect = document.getElementById("sdk-policy");
+const sdkRequestInput = document.getElementById("sdk-request");
+const sdkLoadAttackBtn = document.getElementById("sdk-load-attack-btn");
+const sdkRunBtn = document.getElementById("sdk-run-btn");
+const sdkVerdictBadge = document.getElementById("sdk-verdict-badge");
+const sdkCacheBadge = document.getElementById("sdk-cache-badge");
+const sdkOutputEl = document.getElementById("sdk-output");
 const ecosystemModal = document.getElementById("ecosystem-modal");
 const ecosystemBackdrop = document.getElementById("ecosystem-backdrop");
 const closeEcosystemBtn = document.getElementById("close-ecosystem-btn");
@@ -839,6 +855,64 @@ batchScanEcosystemBtn?.addEventListener("click", async () => {
     ecosystemProgressLabel.textContent = `Completed ${results.length}/${results.length} sites.`;
   } finally {
     batchScanEcosystemBtn.disabled = false;
+  }
+});
+
+let sdkPlaygroundGate = null;
+let sdkPlaygroundPolicy = null;
+
+openSdkBtn?.addEventListener("click", async () => {
+  if (sdkUrlInput && !sdkUrlInput.value) {
+    sdkUrlInput.value = await resolvePresetUrl(sdkPresetSelect?.value || "clean-agent");
+  }
+  sdkModal?.classList.remove("hidden");
+});
+closeSdkBtn?.addEventListener("click", () => sdkModal?.classList.add("hidden"));
+sdkBackdrop?.addEventListener("click", () => sdkModal?.classList.add("hidden"));
+
+copySdkSnippetBtn?.addEventListener("click", async () => {
+  if (!sdkSnippetEl) return;
+  await navigator.clipboard.writeText(sdkSnippetEl.textContent);
+  showToast("Copied 3-line Firewall SDK snippet!");
+});
+
+sdkPresetSelect?.addEventListener("change", async () => {
+  const val = sdkPresetSelect.value;
+  if (val !== "custom") {
+    sdkUrlInput.value = await resolvePresetUrl(val);
+  }
+});
+
+sdkLoadAttackBtn?.addEventListener("click", () => {
+  if (sdkRequestInput) {
+    sdkRequestInput.value = XRAY_PRESETS.truncation_attack;
+  }
+});
+
+sdkRunBtn?.addEventListener("click", async () => {
+  const chosenPolicy = sdkPolicySelect?.value || "strict";
+  if (!sdkPlaygroundGate || sdkPlaygroundPolicy !== chosenPolicy) {
+    sdkPlaygroundGate = createAgentGuardGate({ policy: chosenPolicy, maxDepth: 2 });
+    sdkPlaygroundPolicy = chosenPolicy;
+  }
+  sdkRunBtn.disabled = true;
+  try {
+    const verdict = await sdkPlaygroundGate.verifyPeer(
+      sdkUrlInput.value,
+      sdkRequestInput?.value || ""
+    );
+    const stats = sdkPlaygroundGate.getCacheStats();
+    sdkVerdictBadge.textContent = verdict.decision;
+    sdkVerdictBadge.style.color =
+      verdict.decision === "ALLOW" ? "#86efac" : verdict.decision === "WARN" ? "#fde047" : "#fca5a5";
+    sdkCacheBadge.textContent = `Cache: ${stats.hits} hits (${verdict.cached ? "HIT" : "MISS"})`;
+    sdkOutputEl.innerHTML = escapeHtml(JSON.stringify(verdict, null, 2));
+  } catch (err) {
+    sdkVerdictBadge.textContent = "ERROR";
+    sdkVerdictBadge.style.color = "#fca5a5";
+    sdkOutputEl.innerHTML = escapeHtml(err.message);
+  } finally {
+    sdkRunBtn.disabled = false;
   }
 });
 
