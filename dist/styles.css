@@ -650,3 +650,54 @@ body {
 .token-bar-row { display: grid; grid-template-columns: 180px 1fr 90px; align-items: center; gap: 0.75rem; font-size: 0.78rem; }
 .token-bar-track { height: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 9999px; overflow: hidden; }
 .token-bar-fill { height: 100%; background: var(--primary); border-radius: 9999px; }
+
+/* Phase 17 (v6 - Sprint 17): Top Navbar Dropdown & 4-Axis Security Posture */
+.dropdown-wrap { position: relative; }
+.dropdown-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 220px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.35rem;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 40;
+}
+.dropdown-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dropdown-item:hover:not(:disabled) { background: var(--surface-2); }
+.dropdown-item:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.posture-grid {
+  display: grid;
+  grid-template-columns: 294px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: center;
+}
+@media (max-width: 760px) { .posture-grid { grid-template-columns: 1fr; } }
+.posture-radar-wrap {
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.25rem;
+}
+.posture-bars-wrap { display: flex; flex-direction: column; gap: 0.75rem; }
+.posture-bar-item { display: flex; flex-direction: column; gap: 0.3rem; }
+.posture-bar-head { display: flex; justify-content: space-between; font-size: 0.82rem; font-weight: 600; }

@@ -5,6 +5,7 @@
 
 import { buildThreatMatrix } from "./threat-matrix.js";
 import { escapeHtml } from "./security-utils.js";
+import { computeSecurityPosture } from "./posture.js";
 
 const SEVERITY_ORDER = {
   critical: 0,
@@ -102,6 +103,14 @@ export function generateExecutiveReportHtml(
       </table>
     </section>`
     : "";
+
+  const posture = computeSecurityPosture(r, redTeamReport);
+  const postureRows = posture.axes
+    .map(
+      (a) =>
+        `<tr><td>${esc(a.label)}</td><td><strong>${esc(a.score)} / 100</strong></td></tr>`
+    )
+    .join("\n");
 
   const matrix = threatMatrix || buildThreatMatrix(r, redTeamReport);
   const matrixRows = matrix.vectors
@@ -221,6 +230,14 @@ export function generateExecutiveReportHtml(
   }
 
   ${redTeamSection}
+
+  <section>
+    <h2>4-Axis Security Posture (Balanced: ${esc(posture.overallBalancedScore)} / 100)</h2>
+    <table>
+      <thead><tr><th>Security Axis</th><th>Score</th></tr></thead>
+      <tbody>${postureRows}</tbody>
+    </table>
+  </section>
 
   <section>
     <h2>MITRE ATLAS &times; OWASP Threat-Model Coverage Matrix (${esc(matrix.defendedCount)}/${esc(matrix.totalCount)} Defended)</h2>

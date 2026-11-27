@@ -25,6 +25,7 @@ import { buildThreatMatrix } from "./threat-matrix.js";
 import { escapeHtml, validateTargetUrl } from "./security-utils.js";
 import { ECOSYSTEM_DIRECTORY, batchAuditEcosystem } from "./ecosystem.js";
 import { createAgentGuardGate } from "../sdk/agentguard-gate.js";
+import { computeSecurityPosture, renderPostureRadarSvg } from "./posture.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -33,6 +34,12 @@ const auditBtn = document.getElementById("audit-btn");
 const statusBanner = document.getElementById("status-banner");
 const rugpullBanner = document.getElementById("rugpull-banner");
 const summaryGrid = document.getElementById("summary-grid");
+const postureSection = document.getElementById("posture-section");
+const postureOverallBadge = document.getElementById("posture-overall-badge");
+const postureRadarWrap = document.getElementById("posture-radar-wrap");
+const postureBarsWrap = document.getElementById("posture-bars-wrap");
+const exportMenuBtn = document.getElementById("export-menu-btn");
+const exportMenuList = document.getElementById("export-menu-list");
 const policySection = document.getElementById("policy-section");
 const policyGateBadge = document.getElementById("policy-gate-badge");
 const policyDecisionPill = document.getElementById("policy-decision-pill");
@@ -155,6 +162,7 @@ let currentRedTeamReport = null;
 let currentPolicyEvaluation = null;
 let currentThreatMatrix = null;
 let currentSecurityDrift = null;
+let currentSecurityPosture = null;
 let customPolicyObj = null;
 let sessionKeyPair = null;
 let activeSignedAttestation = null;
@@ -406,6 +414,7 @@ function renderFindings() {
 function renderResult(result) {
   currentResult = result;
   summaryGrid.classList.remove("hidden");
+  postureSection?.classList.remove("hidden");
   policySection?.classList.remove("hidden");
   attestationSection?.classList.remove("hidden");
   driftSection?.classList.remove("hidden");
@@ -417,7 +426,10 @@ function renderResult(result) {
   renderAttestationCard(result);
   evaluateAndRenderPolicy();
   renderThreatMatrixCard();
+  renderPostureCard();
+  renderPostureCard();
   renderMcpCard(result);
+  if (exportMenuBtn) exportMenuBtn.disabled = false;
   openPatchBtn.disabled = false;
   exportExecBtn.disabled = false;
   exportReportBtn.disabled = false;
@@ -633,6 +645,7 @@ exportReportBtn.addEventListener("click", () => {
     policyEvaluation: currentPolicyEvaluation,
     threatMatrix: currentThreatMatrix,
     securityDrift: currentSecurityDrift,
+    securityPosture: currentSecurityPosture,
     mcpSchemaAnalysis: currentResult.mcpSchemaAnalysis || null,
   };
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
@@ -991,6 +1004,52 @@ clearDriftBtn?.addEventListener("click", () => {
   showToast("Cleared audit history for this URL.");
 });
 
+function closeExportMenu() {
+  exportMenuList?.classList.add("hidden");
+  exportMenuBtn?.setAttribute("aria-expanded", "false");
+}
+
+exportMenuBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const isHidden = exportMenuList?.classList.toggle("hidden");
+  exportMenuBtn.setAttribute("aria-expanded", String(!isHidden));
+});
+
+exportMenuList?.addEventListener("click", () => closeExportMenu());
+document.addEventListener("click", (e) => {
+  if (!e.target.closest?.(".dropdown-wrap")) closeExportMenu();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeExportMenu();
+});
+
+function renderPostureCard() {
+  if (!postureSection || !currentResult) return;
+  currentSecurityPosture = computeSecurityPosture(currentResult, currentRedTeamReport);
+  if (postureOverallBadge) {
+    postureOverallBadge.textContent = `Balanced: ${currentSecurityPosture.overallBalancedScore}/100`;
+    postureOverallBadge.style.color = scoreColor(currentSecurityPosture.overallBalancedScore);
+  }
+  if (postureRadarWrap) {
+    postureRadarWrap.innerHTML = renderPostureRadarSvg(currentSecurityPosture);
+  }
+  if (postureBarsWrap) {
+    postureBarsWrap.innerHTML = "";
+    for (const a of currentSecurityPosture.axes) {
+      const item = document.createElement("div");
+      item.className = "posture-bar-item";
+      item.innerHTML = `
+        <div class="posture-bar-head">
+          <span>${escapeHtml(a.label)}</span>
+          <span class="mono" style="color:${escapeHtml(a.color)}">${escapeHtml(a.score)} / 100</span>
+        </div>
+        <div class="token-bar-track"><div class="token-bar-fill" style="width:${escapeHtml(a.score)}%; background:${escapeHtml(a.color)}"></div></div>
+      `;
+      postureBarsWrap.appendChild(item);
+    }
+  }
+}
+
 function renderMcpCard(result) {
   if (!mcpSection) return;
   const m = result?.mcpSchemaAnalysis;
@@ -1216,6 +1275,7 @@ function renderRedTeamReport(report) {
   redteamScoreBadge.textContent = `${report.resilienceScore}% Resilient (${report.passedCount}/${report.totalCount})`;
   evaluateAndRenderPolicy();
   renderThreatMatrixCard();
+  renderPostureCard();
   redteamScoreBadge.style.color =
     report.resilienceScore >= 80 ? "#86efac" : report.resilienceScore >= 50 ? "#fde047" : "#fca5a5";
   redteamModeBadge.textContent =
@@ -1328,6 +1388,7 @@ export const AgentGuardApp = {
       policyEvaluation: currentPolicyEvaluation,
       threatMatrix: currentThreatMatrix,
       securityDrift: currentSecurityDrift,
+      securityPosture: currentSecurityPosture,
       mcpSchemaAnalysis: currentResult.mcpSchemaAnalysis || null,
       owaspSummary: currentResult.owaspSummary,
       hops: currentResult.hops,

@@ -22,13 +22,28 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <button id="open-sdk-btn" class="btn btn-secondary btn-sm" type="button">Firewall SDK</button>
         <button id="open-ecosystem-btn" class="btn btn-secondary btn-sm" type="button">Ecosystem Directory</button>
+        <button id="open-sdk-btn" class="btn btn-secondary btn-sm" type="button">Firewall SDK</button>
         <button id="toggle-compare-btn" class="btn btn-secondary btn-sm" type="button">Compare Sites</button>
-        <button id="export-exec-btn" class="btn btn-secondary btn-sm" type="button" disabled>Executive PDF / HTML Report</button>
-        <button id="export-report-btn" class="btn btn-secondary btn-sm" type="button" disabled>Export JSON Report</button>
-        <button id="copy-badge-btn" class="btn btn-secondary btn-sm" type="button" disabled>Copy Verified Badge</button>
-        <button id="open-patch-btn" class="btn btn-secondary btn-sm" type="button" disabled>Patch Workbench</button>
+        <div class="dropdown-wrap">
+          <button
+            id="export-menu-btn"
+            class="btn btn-primary btn-sm"
+            type="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+            aria-controls="export-menu-list"
+            disabled
+          >
+            Export &amp; Patch &#9662;
+          </button>
+          <div id="export-menu-list" class="dropdown-menu hidden" role="menu">
+            <button id="export-exec-btn" class="dropdown-item" type="button" role="menuitem" disabled>Executive PDF / HTML Report</button>
+            <button id="export-report-btn" class="dropdown-item" type="button" role="menuitem" disabled>Export JSON Report</button>
+            <button id="copy-badge-btn" class="dropdown-item" type="button" role="menuitem" disabled>Copy Verified Badge</button>
+            <button id="open-patch-btn" class="dropdown-item" type="button" role="menuitem" disabled>Patch Workbench</button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -132,6 +147,19 @@
               <button id="simulate-rugpull-btn" class="btn btn-danger-outline btn-sm hidden" type="button">Simulate Rug-Pull</button>
               <button id="reset-sim-btn" class="btn btn-secondary btn-sm hidden" type="button">Reset Simulation</button>
             </div>
+          </div>
+        </section>
+
+        <section id="posture-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>4-Axis Security Posture</h3>
+              <span id="posture-overall-badge" class="pin-badge">Balanced: --/100</span>
+            </div>
+          </div>
+          <div class="posture-grid">
+            <div id="posture-radar-wrap" class="posture-radar-wrap"></div>
+            <div id="posture-bars-wrap" class="posture-bars-wrap"></div>
           </div>
         </section>
 
