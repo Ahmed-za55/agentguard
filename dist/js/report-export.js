@@ -34,7 +34,8 @@ export function generateExecutiveReportHtml(
   redTeamReport = null,
   policyEvaluation = null,
   threatMatrix = null,
-  fuzzCampaign = null
+  fuzzCampaign = null,
+  merkleSummary = null
 ) {
   const r = auditResult || {};
   const directScore = r.directScore ?? r.score ?? 0;
@@ -198,6 +199,11 @@ export function generateExecutiveReportHtml(
     </div>
     <p><strong>Canonical SHA-256 Fingerprint:</strong> <code>${esc(r.sha256 || "Unavailable")}</code></p>
     <p><strong>Cryptographic Attestation (ECDSA P-256):</strong> ${esc(attStatus)}</p>
+    ${
+      merkleSummary
+        ? `<p><strong>RFC 6962 Transparency Log:</strong> Tree Size <code>${esc(merkleSummary.treeSize)}</code> | Merkle Root <code>${esc(merkleSummary.merkleRoot)}</code></p>`
+        : ""
+    }
     ${
       r.mcpSchemaAnalysis
         ? `<p><strong>Token Budget (LLM10):</strong> ~${esc(r.mcpSchemaAnalysis.totalEstimatedTokens)} tokens (Est. $${esc(r.mcpSchemaAnalysis.estimatedCostPer1kFlashUsd)} Flash / $${esc(r.mcpSchemaAnalysis.estimatedCostPer1kFrontierUsd)} Frontier per 1K runs)</p>`

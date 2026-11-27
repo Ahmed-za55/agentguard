@@ -27,6 +27,14 @@ import { escapeHtml, validateTargetUrl } from "./security-utils.js";
 import { ECOSYSTEM_DIRECTORY, batchAuditEcosystem } from "./ecosystem.js";
 import { createAgentGuardGate } from "../sdk/agentguard-gate.js";
 import { computeSecurityPosture, renderPostureRadarSvg } from "./posture.js";
+import {
+  buildMerkleTree,
+  generateInclusionProof,
+  verifyInclusionProof,
+  appendLogEntry,
+  getLogEntries,
+  clearLogEntries,
+} from "./merkle-log.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -75,6 +83,14 @@ const attestationPreviewEl = document.getElementById("attestation-preview");
 const signAttestationBtn = document.getElementById("sign-attestation-btn");
 const downloadAttestationBtn = document.getElementById("download-attestation-btn");
 const tamperAttestationBtn = document.getElementById("tamper-attestation-btn");
+const merkleSection = document.getElementById("merkle-section");
+const merkleSizeBadge = document.getElementById("merkle-size-badge");
+const merkleRootHexEl = document.getElementById("merkle-root-hex");
+const merkleAppendBtn = document.getElementById("merkle-append-btn");
+const merkleExportBtn = document.getElementById("merkle-export-btn");
+const merkleClearBtn = document.getElementById("merkle-clear-btn");
+const merkleProofBannerEl = document.getElementById("merkle-proof-banner");
+const merkleEntriesListEl = document.getElementById("merkle-entries-list");
 const graphSection = document.getElementById("graph-section");
 const redteamSection = document.getElementById("redteam-section");
 const findingsSection = document.getElementById("findings-section");
@@ -178,6 +194,7 @@ let currentPolicyEvaluation = null;
 let currentThreatMatrix = null;
 let currentSecurityDrift = null;
 let currentSecurityPosture = null;
+let currentMerkleSummary = null;
 let customPolicyObj = null;
 let sessionKeyPair = null;
 let activeSignedAttestation = null;
@@ -432,6 +449,7 @@ function renderResult(result) {
   postureSection?.classList.remove("hidden");
   policySection?.classList.remove("hidden");
   attestationSection?.classList.remove("hidden");
+  merkleSection?.classList.remove("hidden");
   driftSection?.classList.remove("hidden");
   threatMatrixSection?.classList.remove("hidden");
   mcpSection?.classList.remove("hidden");
@@ -440,6 +458,7 @@ function renderResult(result) {
   fuzzerSection?.classList.remove("hidden");
   findingsSection.classList.remove("hidden");
   renderAttestationCard(result);
+  renderMerkleLogCard();
   evaluateAndRenderPolicy();
   renderThreatMatrixCard();
   renderPostureCard();
@@ -616,7 +635,8 @@ exportExecBtn?.addEventListener("click", () => {
     currentRedTeamReport,
     currentPolicyEvaluation,
     currentThreatMatrix,
-    currentFuzzCampaign
+    currentFuzzCampaign,
+    currentMerkleSummary
   );
   const win = window.open("", "_blank");
   if (win) {
@@ -665,6 +685,7 @@ exportReportBtn.addEventListener("click", () => {
     threatMatrix: currentThreatMatrix,
     securityDrift: currentSecurityDrift,
     securityPosture: currentSecurityPosture,
+    transparencyLog: currentMerkleSummary,
     informationFlow: currentResult.informationFlow || null,
     mcpSchemaAnalysis: currentResult.mcpSchemaAnalysis || null,
   };
@@ -1325,6 +1346,124 @@ tamperAttestationBtn?.addEventListener("click", async () => {
   showToast("Tampered payload rejected by ECDSA P-256 verification!");
 });
 
+async function renderMerkleLogCard() {
+  if (!merkleSection) return;
+  const entries = getLogEntries();
+  const tree = await buildMerkleTree(entries);
+  currentMerkleSummary = {
+    merkleRoot: tree.rootHex,
+    treeSize: tree.size,
+  };
+
+  if (merkleSizeBadge) {
+    merkleSizeBadge.textContent = `${tree.size} ${tree.size === 1 ? "entry" : "entries"}`;
+  }
+  if (merkleRootHexEl) {
+    merkleRootHexEl.textContent = tree.rootHex;
+  }
+  if (!merkleEntriesListEl) return;
+
+  if (entries.length === 0) {
+    merkleEntriesListEl.innerHTML =
+      '<p class="muted small">No entries in the Transparency Log yet. Click <strong>Append Current Audit</strong> to anchor this audit into the RFC 6962 Merkle Tree.</p>';
+    return;
+  }
+
+  merkleEntriesListEl.innerHTML = "";
+  entries.forEach((entry, idx) => {
+    const row = document.createElement("div");
+    row.className = "merkle-entry-row";
+
+    const info = document.createElement("div");
+    info.innerHTML = `
+      <strong>#${escapeHtml(entry.seq)} ${escapeHtml(entry.brand || entry.url)}</strong>
+      <span class="muted small">· Score ${escapeHtml(entry.effectiveScore)} (${escapeHtml(entry.grade)}) · <code>${escapeHtml((entry.manifestSha256 || "").slice(0, 12))}...</code></span>
+    `;
+
+    const actions = document.createElement("div");
+    actions.className = "merkle-entry-actions";
+
+    const verifyBtn = document.createElement("button");
+    verifyBtn.type = "button";
+    verifyBtn.className = "btn btn-secondary btn-sm";
+    verifyBtn.textContent = "Verify Inclusion Proof";
+    verifyBtn.addEventListener("click", async () => {
+      const proofObj = await generateInclusionProof(entries, idx);
+      const res = await verifyInclusionProof(entry, idx, proofObj.proof, proofObj.rootHex);
+      if (merkleProofBannerEl) {
+        merkleProofBannerEl.className = `merkle-proof-banner ${res.valid ? "valid" : "invalid"}`;
+        merkleProofBannerEl.innerHTML = `
+          <strong>${res.valid ? "INCLUSION PROOF VERIFIED" : "PROOF REJECTED"}</strong>
+          — Leaf #${escapeHtml(entry.seq)} (${escapeHtml(res.steps.length)} O(log N) steps) ·
+          Computed Root: <code>${escapeHtml(res.computedRootHex.slice(0, 24))}...</code>
+        `;
+      }
+    });
+
+    const tamperBtn = document.createElement("button");
+    tamperBtn.type = "button";
+    tamperBtn.className = "btn btn-danger-outline btn-sm";
+    tamperBtn.textContent = "Tamper Proof Test";
+    tamperBtn.addEventListener("click", async () => {
+      const proofObj = await generateInclusionProof(entries, idx);
+      const tamperedEntry = {
+        ...entry,
+        effectiveScore: entry.effectiveScore === 100 ? 99 : 100,
+      };
+      const res = await verifyInclusionProof(tamperedEntry, idx, proofObj.proof, proofObj.rootHex);
+      if (merkleProofBannerEl) {
+        merkleProofBannerEl.className = `merkle-proof-banner ${res.valid ? "valid" : "invalid"}`;
+        merkleProofBannerEl.innerHTML = `
+          <strong>${res.valid ? "INCLUSION PROOF VERIFIED" : "PROOF REJECTED — ROOT MISMATCH"}</strong>
+          — Tampered 1 byte of Entry #${escapeHtml(entry.seq)}: Computed <code>${escapeHtml(res.computedRootHex.slice(0, 20))}...</code> != Expected <code>${escapeHtml(res.expectedRootHex.slice(0, 20))}...</code>
+        `;
+      }
+      showToast("Tampered entry rejected by RFC 6962 Merkle proof!");
+    });
+
+    actions.append(verifyBtn, tamperBtn);
+    row.append(info, actions);
+    merkleEntriesListEl.appendChild(row);
+  });
+}
+
+merkleAppendBtn?.addEventListener("click", async () => {
+  if (!currentResult) return;
+  const appended = appendLogEntry(currentResult);
+  if (appended) {
+    if (merkleProofBannerEl) merkleProofBannerEl.className = "merkle-proof-banner hidden";
+    await renderMerkleLogCard();
+    showToast(`Appended Entry #${appended.entry.seq} to RFC 6962 Merkle Log.`);
+  }
+});
+
+merkleExportBtn?.addEventListener("click", async () => {
+  const entries = getLogEntries();
+  const tree = await buildMerkleTree(entries);
+  const payload = {
+    spec: "RFC-6962-Merkle-Transparency-Log",
+    exportedAt: new Date().toISOString(),
+    treeSize: tree.size,
+    merkleRoot: tree.rootHex,
+    leafHashes: tree.leafHashes,
+    entries,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "agentguard-merkle-transparency-log.json";
+  link.click();
+  URL.revokeObjectURL(link.href);
+  showToast("Exported RFC 6962 Transparency Log JSON.");
+});
+
+merkleClearBtn?.addEventListener("click", async () => {
+  clearLogEntries();
+  if (merkleProofBannerEl) merkleProofBannerEl.className = "merkle-proof-banner hidden";
+  await renderMerkleLogCard();
+  showToast("Cleared Merkle Transparency Log.");
+});
+
 function renderRedTeamReport(report) {
   currentRedTeamReport = report;
   if (!report) {
@@ -1592,6 +1731,7 @@ export const AgentGuardApp = {
       threatMatrix: currentThreatMatrix,
       securityDrift: currentSecurityDrift,
       securityPosture: currentSecurityPosture,
+      transparencyLog: currentMerkleSummary,
       informationFlow: currentResult.informationFlow || null,
       mcpSchemaAnalysis: currentResult.mcpSchemaAnalysis || null,
       owaspSummary: currentResult.owaspSummary,

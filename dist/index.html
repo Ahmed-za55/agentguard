@@ -213,6 +213,34 @@
           <code id="attestation-preview" class="hash-box hidden"></code>
         </section>
 
+        <section id="merkle-section" class="card hidden">
+          <div class="card-header redteam-header">
+            <div class="redteam-title-wrap">
+              <h3>Cryptographic Transparency Log (RFC 6962 Merkle Tree)</h3>
+              <span id="merkle-size-badge" class="pin-badge">0 entries</span>
+            </div>
+            <div class="redteam-actions">
+              <button id="merkle-append-btn" class="btn btn-primary btn-sm" type="button">
+                Append Current Audit
+              </button>
+              <button id="merkle-export-btn" class="btn btn-secondary btn-sm" type="button">
+                Export Transparency Log (JSON)
+              </button>
+              <button id="merkle-clear-btn" class="btn btn-ghost btn-sm" type="button">
+                Clear Log
+              </button>
+            </div>
+          </div>
+          <div class="merkle-root-row">
+            <span class="muted small"><strong>Merkle Root (SHA-256):</strong></span>
+            <code id="merkle-root-hex" class="hash-box">--</code>
+          </div>
+          <div id="merkle-proof-banner" class="merkle-proof-banner hidden"></div>
+          <div id="merkle-entries-list" class="merkle-entries-list">
+            <p class="muted small">No entries in the Transparency Log yet. Click <strong>Append Current Audit</strong> to anchor this audit into the RFC 6962 Merkle Tree.</p>
+          </div>
+        </section>
+
         <section id="drift-section" class="card hidden">
           <div class="card-header redteam-header">
             <div class="redteam-title-wrap">

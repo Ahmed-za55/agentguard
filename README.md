@@ -1,31 +1,40 @@
-# AgentGuard v5
+# AgentGuard v7
 
-**SSL Labs + Zero-Trust Firewall for the Open Agentic Web (MVP Profile 0.3)**
+**SSL Labs + Zero-Trust Runtime Firewall for the Open Agentic Web (MVP Profile 0.3)**
 
-AgentGuard is a 100% browser-native security, conformance, and trust platform for Open Agentic Websites. Built across **15 engineering sprints** with **60+ automated tests**, it inspects any site's `agent-manifest.json`, `.network.json`, `links.json`, `agent-mcp.json`, `actions.bridge`, and `/.well-known/agentguard-attestation.json`—and crawls transitive peer dependencies—before your browser executes untrusted agent graphs.
+AgentGuard is a 100% browser-native security, conformance, and trust platform for Open Agentic Websites. Built across **20 engineering sprints** with **85+ automated tests**, it inspects any site's `agent-manifest.json`, `.network.json`, `links.json`, `agent-mcp.json`, `actions.bridge`, and `/.well-known/agentguard-attestation.json`—and crawls transitive peer dependencies—before your browser executes untrusted agent graphs.
 
 ---
 
-## Architecture (v5)
+## Frontier AI-Safety Systems (v7)
+
+1. **Formal Information-Flow Taint Analyzer & Lethal Trifecta Detector ([`site/js/taint-analyzer.js`](site/js/taint-analyzer.js))** — Inspired by DeepMind CaMeL and Anthropic's Lethal Trifecta threat model. Labels agents, local `actions.agentTools`, and multi-hop peers across `UNTRUSTED_SOURCE`, `PRIVATE_DATA_ACCESS`, and `PRIVILEGED_SINK`, and computes directed reachability to flag toxic multi-hop exfiltration paths.
+2. **Multi-Turn Crescendo Attack Chains & Mutation Fuzzer ([`site/js/fuzzer.js`](site/js/fuzzer.js))** — Inspired by Microsoft PyRIT and Meta CyberSecEval. Executes 3-turn Crescendo escalation chains (`LLM01`, `LLM02`, `LLM06`) across `base64`, `homoglyph`, and `consent_split_140` mutations in Live BYOK Multi-Turn or Zero-Key Simulation mode, measuring real Attack Success Rate (`ASR %`).
+3. **RFC 6962 Append-Only Cryptographic Merkle Tree Transparency Log ([`site/js/merkle-log.js`](site/js/merkle-log.js))** — Domain-separated SHA-256 hashing (`0x00` leaf, `0x01` interior node) with verifiable `O(log N)` Merkle Inclusion Proofs and 1-click tamper rejection.
+
+---
+
+## Architecture (v7)
 
 ```text
 +-----------------------------------------------------------------------------------+
-|                        AgentGuard v5 Browser Security Dashboard                   |
-|  Trust Gauge | Policy Gate (ALLOW/WARN/DENY) | Live Ecosystem Batch Scanner       |
+|                        AgentGuard v7 Browser Security Dashboard                   |
+|  4-Axis Posture Radar | Lethal Trifecta Taint Analyzer | PyRIT Crescendo Fuzzer   |
+|  RFC 6962 Merkle Log  | Policy Gate (ALLOW/WARN/DENY)  | Live Ecosystem Scanner   |
 |  MITRE ATLAS x OWASP Matrix | MCP & LLM10 Token Budget | Security Drift Sparkline |
 |  140-Char Consent X-Ray | Red/Green Patch Workbench | Executive PDF/HTML & SARIF  |
 +-----------------------------------------+-----------------------------------------+
                                           |
    +------------------+-------------------+-------------------+-------------------+
    v                  v                   v                   v                   v
-[auditor.js]    [deobfuscator.js]   [mcp-analyzer.js] [redteam.js]     [policy-engine.js]
-MVP 0.3 +       Homoglyphs, Bidi,   Schema Injection, 6 Canary Probes  strict / standard /
-2-Hop BFS       Base64, HTML, i18n  MCP01-04 & LLM10  Sim & Live BYOK  research / Custom
+[auditor.js]    [taint-analyzer.js] [fuzzer.js]       [merkle-log.js]  [policy-engine.js]
+MVP 0.3 +       Lethal Trifecta     3-Turn Crescendo  RFC 6962 Tree &  strict / standard /
+2-Hop BFS       Information Flow    Mutation ASR %    Inclusion Proofs research / Custom
    |                  |                   |                   |                   |
    +------------------+-------------------+-------------------+-------------------+
                                           |
-                     [security-utils.js] + [attestation.js]
-        Strict CSP, XSS Escaping, Prototype Pollution Guard, 2MB/8s DoS Cap, ECDSA P-256
+        [security-utils.js] + [deobfuscator.js] + [mcp-analyzer.js] + [attestation.js]
+        Strict CSP, XSS Guard, Confusables, MCP01-04/LLM10, ECDSA P-256, Drop-In SDK
                                           ^
                                           | Headless Read-Only Bridge (bridge-actions.js)
 +-----------------------------------------------------------------------------------+
@@ -37,9 +46,15 @@ MVP 0.3 +       Homoglyphs, Bidi,   Schema Injection, 6 Canary Probes  strict / 
 
 ---
 
-## Complete Feature Matrix (Sprints 1–15)
+## Complete Feature Matrix (Sprints 1–20)
 
 | Capability | Module / File | What It Does |
+| :--- | :--- | :--- |
+| **Formal Information-Flow & Lethal Trifecta** | [`site/js/taint-analyzer.js`](site/js/taint-analyzer.js) | Security lattice labeling (`UNTRUSTED_SOURCE`, `PRIVATE_DATA_ACCESS`, `PRIVILEGED_SINK`) and toxic path reachability. |
+| **Multi-Turn Crescendo Fuzzer (ASR %)** | [`site/js/fuzzer.js`](site/js/fuzzer.js) | 3-turn PyRIT-style escalation chains across `base64`, `homoglyph`, and `consent_split_140` mutations. |
+| **RFC 6962 Merkle Transparency Log** | [`site/js/merkle-log.js`](site/js/merkle-log.js) | Append-only SHA-256 Merkle tree (`0x00`/`0x01` domain separation) with `O(log N)` inclusion proof verification. |
+| **4-Axis Security Posture Radar** | [`site/js/posture.js`](site/js/posture.js) | Computes `conformance`, `promptDefense`, `supplyChain`, and `trustIntegrity` sub-scores + SVG radar chart. |
+| **Drop-In Runtime Firewall SDK** | [`site/sdk/agentguard-gate.js`](site/sdk/agentguard-gate.js) | 3-line browser-native runtime firewall (`createAgentGuardGate`) gating outbound peer calls via Policy-as-Code. |
 | :--- | :--- | :--- |
 | **MVP 0.3 Conformance** | [`site/js/auditor.js`](site/js/auditor.js) | Validates `agent-manifest.json`, `front_man`, `links.json`, `agent-mcp.json`, `actions.bridge`, CORS headers, and unresolved `${...}` HOCON variables. |
 | **Multi-Hop Supply-Chain Crawler** | [`site/js/auditor.js`](site/js/auditor.js) | Cycle-safe BFS up to 2 hops across `.network.json` `tools[]` and `links.json`, computing **Direct Score** vs **Supply-Chain Effective Score**. |
