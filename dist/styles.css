@@ -629,3 +629,24 @@ body {
   color: #cbd5e1 !important;
   border-color: #2a354d !important;
 }
+
+/* Phase 14 (v5 - Sprint 14): MCP, Tool Schema & Token-Budget Analysis */
+.mcp-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+@media (max-width: 760px) { .mcp-stats-row { grid-template-columns: 1fr; } }
+.mcp-stat-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.65rem 0.85rem;
+}
+.mcp-stat-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+.mcp-stat-val { font-size: 1rem; font-weight: 700; margin-top: 0.2rem; font-family: var(--mono); }
+.mcp-agent-bars { display: flex; flex-direction: column; gap: 0.45rem; }
+.token-bar-row { display: grid; grid-template-columns: 180px 1fr 90px; align-items: center; gap: 0.75rem; font-size: 0.78rem; }
+.token-bar-track { height: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 9999px; overflow: hidden; }
+.token-bar-fill { height: 100%; background: var(--primary); border-radius: 9999px; }

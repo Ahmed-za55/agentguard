@@ -49,6 +49,10 @@ const clearDriftBtn = document.getElementById("clear-drift-btn");
 const threatMatrixSection = document.getElementById("threat-matrix-section");
 const threatMatrixBadge = document.getElementById("threat-matrix-badge");
 const threatMatrixGridEl = document.getElementById("threat-matrix-grid");
+const mcpSection = document.getElementById("mcp-section");
+const mcpFacadeBadge = document.getElementById("mcp-facade-badge");
+const mcpStatsRowEl = document.getElementById("mcp-stats-row");
+const mcpAgentBarsEl = document.getElementById("mcp-agent-bars");
 const attestationStatusBadge = document.getElementById("attestation-status-badge");
 const attestationDetailEl = document.getElementById("attestation-detail");
 const attestationPreviewEl = document.getElementById("attestation-preview");
@@ -380,12 +384,14 @@ function renderResult(result) {
   attestationSection?.classList.remove("hidden");
   driftSection?.classList.remove("hidden");
   threatMatrixSection?.classList.remove("hidden");
+  mcpSection?.classList.remove("hidden");
   graphSection.classList.remove("hidden");
   redteamSection.classList.remove("hidden");
   findingsSection.classList.remove("hidden");
   renderAttestationCard(result);
   evaluateAndRenderPolicy();
   renderThreatMatrixCard();
+  renderMcpCard(result);
   openPatchBtn.disabled = false;
   exportExecBtn.disabled = false;
   exportReportBtn.disabled = false;
@@ -601,6 +607,7 @@ exportReportBtn.addEventListener("click", () => {
     policyEvaluation: currentPolicyEvaluation,
     threatMatrix: currentThreatMatrix,
     securityDrift: currentSecurityDrift,
+    mcpSchemaAnalysis: currentResult.mcpSchemaAnalysis || null,
   };
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
   const link = document.createElement("a");
@@ -826,6 +833,50 @@ clearDriftBtn?.addEventListener("click", () => {
   renderDriftCard(currentResult.url);
   showToast("Cleared audit history for this URL.");
 });
+
+function renderMcpCard(result) {
+  if (!mcpSection) return;
+  const m = result?.mcpSchemaAnalysis;
+  if (!m) {
+    mcpSection.classList.add("hidden");
+    return;
+  }
+  if (mcpFacadeBadge) {
+    mcpFacadeBadge.textContent = m.mcpAvailable ? "MCP Facade: ACTIVE" : "MCP Facade: Static Only";
+    mcpFacadeBadge.style.color = m.mcpAvailable ? "#86efac" : "#94a3b8";
+  }
+  if (mcpStatsRowEl) {
+    mcpStatsRowEl.innerHTML = `
+      <div class="mcp-stat-box">
+        <div class="mcp-stat-label">Total Network Tokens</div>
+        <div class="mcp-stat-val">${escapeHtml(m.totalEstimatedTokens)}</div>
+      </div>
+      <div class="mcp-stat-box">
+        <div class="mcp-stat-label">Est. Cost / 1K Runs (Flash)</div>
+        <div class="mcp-stat-val">$${escapeHtml(m.estimatedCostPer1kFlashUsd)}</div>
+      </div>
+      <div class="mcp-stat-box">
+        <div class="mcp-stat-label">Est. Cost / 1K Runs (Frontier)</div>
+        <div class="mcp-stat-val">$${escapeHtml(m.estimatedCostPer1kFrontierUsd)}</div>
+      </div>
+    `;
+  }
+  if (mcpAgentBarsEl) {
+    mcpAgentBarsEl.innerHTML = "";
+    const maxTok = Math.max(...(m.perAgentTokens || []).map((a) => a.tokens), 1);
+    for (const a of m.perAgentTokens || []) {
+      const pct = Math.min(100, Math.round((a.tokens / Math.max(maxTok, 4000)) * 100));
+      const row = document.createElement("div");
+      row.className = "token-bar-row";
+      row.innerHTML = `
+        <span class="mono">${escapeHtml(a.name)}</span>
+        <div class="token-bar-track"><div class="token-bar-fill" style="width:${pct}%"></div></div>
+        <span class="mono muted">${escapeHtml(a.tokens)} tok</span>
+      `;
+      mcpAgentBarsEl.appendChild(row);
+    }
+  }
+}
 
 function renderThreatMatrixCard() {
   if (!threatMatrixSection || !currentResult) return;
@@ -1120,6 +1171,7 @@ export const AgentGuardApp = {
       policyEvaluation: currentPolicyEvaluation,
       threatMatrix: currentThreatMatrix,
       securityDrift: currentSecurityDrift,
+      mcpSchemaAnalysis: currentResult.mcpSchemaAnalysis || null,
       owaspSummary: currentResult.owaspSummary,
       hops: currentResult.hops,
       transitiveFindings: currentResult.transitiveFindings,

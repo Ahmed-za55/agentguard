@@ -11,6 +11,7 @@ import {
   safeFetchText,
   sanitizeJsonObject,
 } from "./security-utils.js";
+import { analyzeMcpAndSchemas } from "./mcp-analyzer.js";
 
 const MAX_AGENTS_PER_NETWORK = 100;
 
@@ -35,6 +36,7 @@ export const OWASP_LABELS = {
   LLM02: "LLM02: Sensitive Info Disclosure",
   LLM03: "LLM03: Supply Chain",
   LLM06: "LLM06: Excessive Agency",
+  LLM10: "LLM10: Unbounded Consumption",
   "OAW-0.3": "OAW-0.3: MVP Conformance",
 };
 
@@ -152,6 +154,7 @@ export function computeOwaspSummary(findings) {
     LLM02: 0,
     LLM03: 0,
     LLM06: 0,
+    LLM10: 0,
     "OAW-0.3": 0,
   };
   for (const f of findings) {
@@ -778,6 +781,17 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     }
   }
 
+  // 5c. Deep MCP, Tool-Schema Security & LLM10 Token-Budget Analysis
+  const primaryNetForMcp = loadedNetworks[0]?.data || null;
+  const mcpSchemaAnalysis = primaryNetForMcp
+    ? analyzeMcpAndSchemas(primaryNetForMcp, mcpRes.data || null)
+    : null;
+  if (mcpSchemaAnalysis?.findings?.length) {
+    for (const mf of mcpSchemaAnalysis.findings) {
+      findings.push(mf);
+    }
+  }
+
   // 6. Compute Score & Grade
   const totalPenalty = findings.reduce((sum, f) => sum + (SEVERITY_PENALTY[f.severity] || 0), 0);
   const score = Math.max(0, Math.min(100, 100 - totalPenalty));
@@ -813,6 +827,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     pinStatus,
     publishedAttestation,
     attestationVerification,
+    mcpSchemaAnalysis,
     findings,
     owaspSummary: computeOwaspSummary(findings),
     discoveredPeers,

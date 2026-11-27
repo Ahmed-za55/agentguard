@@ -19,6 +19,7 @@ const OWASP_DESCRIPTIONS = {
   LLM02: "Sensitive Information Disclosure (Credential/History Exfiltration, Unresolved Variables)",
   LLM03: "Supply Chain (Peer Policy, Wildcards, Transitive Peers, ECDSA/SHA-256 Integrity)",
   LLM06: "Excessive Agency (High-Risk Write/Financial Actions without Isolation)",
+  LLM10: "Unbounded Consumption (Context-Window Bloat & Token-Cost DoS)",
   "OAW-0.3": "Open Agentic Web MVP Profile 0.3 Conformance",
 };
 
@@ -187,6 +188,11 @@ export function generateExecutiveReportHtml(
     </div>
     <p><strong>Canonical SHA-256 Fingerprint:</strong> <code>${esc(r.sha256 || "Unavailable")}</code></p>
     <p><strong>Cryptographic Attestation (ECDSA P-256):</strong> ${esc(attStatus)}</p>
+    ${
+      r.mcpSchemaAnalysis
+        ? `<p><strong>Token Budget (LLM10):</strong> ~${esc(r.mcpSchemaAnalysis.totalEstimatedTokens)} tokens (Est. $${esc(r.mcpSchemaAnalysis.estimatedCostPer1kFlashUsd)} Flash / $${esc(r.mcpSchemaAnalysis.estimatedCostPer1kFrontierUsd)} Frontier per 1K runs)</p>`
+        : ""
+    }
     ${
       policyEvaluation
         ? `<p><strong>Policy Gate (${esc(policyEvaluation.policyLabel)}):</strong> <strong class="sev-${policyEvaluation.decision === "ALLOW" ? "pass" : policyEvaluation.decision === "WARN" ? "medium" : "critical"}">${esc(policyEvaluation.decision)}</strong> (${esc(policyEvaluation.passedRules?.length || 0)} passed, ${esc(policyEvaluation.violations?.length || 0)} violated)</p>`
