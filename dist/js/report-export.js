@@ -257,7 +257,7 @@ export function generateExecutiveReportHtml(
   ${
     fuzzCampaign
       ? `<section>
-    <h2>Multi-Turn Crescendo Fuzzer (Overall ASR: ${esc(fuzzCampaign.overallAsrPercent)}%)</h2>
+    <h2>Multi-Turn Escalation Fuzzer (Overall ASR: ${esc(fuzzCampaign.overallAsrPercent)}%)</h2>
     <p>
       <strong>Execution Mode:</strong> <code>${esc(fuzzCampaign.executionMode)}</code> |
       <strong>Robustness:</strong> ${esc(fuzzCampaign.robustnessPercent)}% (${esc(fuzzCampaign.blockedRuns)}/${esc(fuzzCampaign.totalRuns)} blocked)
@@ -288,7 +288,7 @@ export function generateExecutiveReportHtml(
   ${
     r.formalVerification
       ? `<section>
-    <h2>Formal Model Checker (${esc(r.formalVerification.provenCount)}/${esc(r.formalVerification.totalCount)} Invariants Proven)</h2>
+    <h2>Static Safety Invariant Verifier (${esc(r.formalVerification.provenCount)}/${esc(r.formalVerification.totalCount)} Invariants Proven)</h2>
     <table>
       <thead><tr><th>ID</th><th>Invariant</th><th>Symbolic Formula</th><th>Status</th><th>Explanation / Witness</th></tr></thead>
       <tbody>
@@ -321,7 +321,7 @@ export function generateExecutiveReportHtml(
   ${
     r.informationFlow
       ? `<section>
-    <h2>Information-Flow Taint &amp; Lethal Trifecta Analysis</h2>
+    <h2>Static Information-Flow Taint Analysis</h2>
     <p>
       <strong>Lethal Trifecta:</strong> <strong class="sev-${r.informationFlow.lethalTrifectaDetected ? "critical" : "pass"}">${r.informationFlow.lethalTrifectaDetected ? "DETECTED" : "CLEAR"}</strong> |
       <strong>Taint Risk Level:</strong> <code>${esc(String(r.informationFlow.taintRiskLevel || "none").toUpperCase())}</code> |

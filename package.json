@@ -1,6 +1,6 @@
 {
   "name": "agentguard-oaw",
-  "version": "2.0.0",
+  "version": "1.0.0",
   "description": "SSL Labs + Firewall for the Open Agentic Web (MVP Profile 0.3)",
   "type": "module",
   "license": "Apache-2.0",

@@ -1,7 +1,7 @@
 /**
- * AgentGuard W3C did:web Decentralized Agent Identity Resolver & Verifiable Credential Issuer (v8 — Sprint 22)
+ * AgentGuard W3C did:web Decentralized Agent Identity Resolver & Verifiable Credential Issuer (v1.0.0)
  *
- * Aligned with W3C DID Core, did:web, W3C Verifiable Credentials v1, and MIT Media Lab Project NANDA.
+ * Implements W3C DID Core, did:web resolution, and W3C Verifiable Credentials v1 (ECDSA P-256).
  * Zero-dependency ES module compatible with modern browsers and Node.js 22+.
  */
 

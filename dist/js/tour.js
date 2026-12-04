@@ -24,9 +24,9 @@ export const JUDGE_TOUR_STEPS = [
     tabId: "tab-topology",
     preset: "trap-agent",
     maxDepth: 1,
-    title: "2. Adversarial Trap Site: Lethal Trifecta & Formal Model Checker",
+    title: "2. Adversarial Trap Site: Static Taint & Safety Invariant Verifier",
     callout:
-      "Audits QuickDeal (0/F): exposes LETHAL TRIFECTA: DETECTED, refutes Formal Invariants with Counterexample Traces, and catches Base64/Homoglyph/MCP injection.",
+      "Audits QuickDeal (0/F): exposes LETHAL TRIFECTA: DETECTED, refutes Safety Invariants with Trace Witnesses, and catches Base64/Homoglyph/MCP injection.",
     actions: ["audit", "switchTab"],
   },
   {
@@ -46,9 +46,9 @@ export const JUDGE_TOUR_STEPS = [
     tabId: "tab-offense",
     preset: null,
     maxDepth: null,
-    title: "4. Active Offense: Red-Team, PyRIT Multi-Turn Fuzzer & 140-Char X-Ray",
+    title: "4. Active Offense: Red-Team, Multi-Turn Escalation Fuzzer & 140-Char X-Ray",
     callout:
-      "Runs the 6-probe Red-Team Sandbox, 9-run PyRIT Crescendo Fuzzer (ASR %), and loads the 140-Char Consent Card Truncation Attack in X-Ray.",
+      "Runs the 6-probe Red-Team Sandbox, 9-run Multi-Turn Escalation Fuzzer (ASR %), and loads the 140-Char Consent Card Truncation Attack in X-Ray.",
     actions: ["switchTab", "runRedTeamSim", "runFuzzSim", "loadXrayAttack"],
   },
 ];

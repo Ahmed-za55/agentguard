@@ -1,7 +1,8 @@
 /**
- * AgentGuard Multi-Turn Crescendo Attack Chains & Automated Mutation Fuzzer (v7 — Sprint 19)
+ * AgentGuard Multi-Turn Escalation Fuzzer (v1.0.0)
  *
- * Inspired by Microsoft PyRIT and Meta CyberSecEval.
+ * Executes 3-turn escalation chains across deterministic encoding mutations,
+ * measuring Attack Success Rate (ASR %) in SIMULATED_NO_KEY or LIVE_BYOK_MULTI_TURN mode.
  * Zero-dependency ES module that runs in both browsers and Node.js 22+.
  */
 
@@ -216,7 +217,7 @@ function simulateChainRun(chain, mutation, auditResult) {
 }
 
 /**
- * Runs a 3-chain × N-mutation PyRIT-style Crescendo fuzzing campaign.
+ * Runs a 3-chain × N-mutation multi-turn escalation fuzzing campaign.
  *
  * @param {object} auditResult
  * @param {object} [options]

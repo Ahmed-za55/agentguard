@@ -1,7 +1,8 @@
 /**
- * AgentGuard Bounded Model Checker & Formal Safety Invariant Verifier (v8 — Sprint 21)
+ * AgentGuard Static Safety Invariant Verifier (v1.0.0)
  *
- * Inspired by AWS Automated Reasoning / TLA+.
+ * Evaluates 5 graph and policy safety invariants (INV-1..INV-5) over an audited
+ * Open Agentic Website and emits minimal trace witnesses on refutation.
  * Zero-dependency ES module that runs in both browsers and Node.js 22+.
  */
 

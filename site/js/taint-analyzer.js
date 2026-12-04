@@ -1,7 +1,8 @@
 /**
- * AgentGuard Formal Information-Flow Taint Analyzer & Lethal Trifecta Detector (v7 — Sprint 18)
+ * AgentGuard Static Information-Flow Taint Analyzer (v1.0.0)
  *
- * Inspired by DeepMind CaMeL, Anthropic's Lethal Trifecta threat model, and Meta LlamaFirewall.
+ * Performs directed graph reachability across untrusted inputs, private data cues,
+ * and privileged sinks to detect multi-node exfiltration paths.
  * Zero-dependency ES module that runs in both browsers and Node.js 22+.
  */
 
