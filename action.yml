@@ -1,5 +1,8 @@
-name: "AgentGuard Security & Conformance Gate"
-description: "Audit an Open Agentic Website (MVP Profile 0.3) for conformance, prompt injection, supply-chain peers, and red-team resilience."
+name: 'AgentGuard Security & Conformance Gate'
+description: 'Audit Open Agentic Websites (MVP 0.3) for conformance, prompt injection, supply-chain peers, and SARIF.'
+branding:
+  icon: 'shield'
+  color: 'blue'
 
 inputs:
   target:
