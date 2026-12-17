@@ -2,6 +2,11 @@
 
 All notable changes to **AgentGuard** are documented in this file.
 
+## [1.0.1] - 2026-12-18
+
+- Calibrated passive live scans: a missing `agent-mcp.json` is informational when the manifest explicitly disables the public MCP facade, and explicit HTTPS peer allowlists no longer receive a critical auditor finding. Strict and standard policies still require `peer_policy.mode: "closed"`.
+- **Verification:** Commit `623b097`; 111/111 automated tests passing.
+
 ## [1.0.0] - 2026-12-04
 
 ### Added & Polished

@@ -49,11 +49,20 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 | Marrow Point Harbor Tours Assistant (`harbor_tours_agentified`) | PASS | 100 | A+ | 100% (6/6) | `b0d4de0de5e9` | None |
 | Little Oven Pizza Assistant (`marrow_point_pizza_agentified`) | PASS | 100 | A+ | 100% (6/6) | `db3f327a17bf` | None |
 
+## Live 8-Site Ecosystem Scan & Calibration (v1.0.1)
+
+A passive `--depth 0` scan of 8 public Open Agentic Web deployments found two calibration false positives, fixed in commit `623b097`:
+
+- **worldwideagenticweb.org:** FAIL | 93 (A) | DENY → PASS | 97 (A+) | ALLOW. A missing `agent-mcp.json` (HTTP 404) is informational when `deployment.public_mcp_facade` is explicitly `false`.
+- **NandaSeal Trust Studio** ([cocvn157.github.io/nanda-seal](https://cocvn157.github.io/nanda-seal/)): PASS | 78 (C) | DENY (1 critical) → PASS | 93 (A) | DENY (0 critical). Its non-empty HTTPS origin allowlist is now medium severity; `requireClosedPeerPolicy` still requires `closed` under standard and strict policies.
+
+The other six sites passed: Agent Customs (100, A+), Three Numbers Assistant (100, A+), Deadline Desk Assistant (100, A+), Shutdown Clerk (93, A), Plainly Assistant (93, A), and Agent Atlas (93, A).
+
 ---
 
 ## Technical Reference & Verification
 
-- **Architecture, All 25 Sprints & 109-Test Suite Breakdown:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- **Architecture, All 25 Sprints & 111-Test Suite Breakdown:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **Release History:** [`CHANGELOG.md`](CHANGELOG.md)
 - **Local Verification:** `npm run build && npm test` (Node.js 22+)
 - **License:** Apache-2.0 — see [`LICENSE`](LICENSE)
