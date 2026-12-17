@@ -84,7 +84,7 @@ test("AgentGuard auditor verifies clean-agent, trap-agent, and rug-pull pinning"
     assert.equal(result.grade, "F");
 
     const titles = result.findings.map((f) => `${f.severity}:${f.title}`).join("\n");
-    assert.match(titles, /critical:Open or missing peer_policy\.mode/i);
+    assert.match(titles, /critical:Open, missing, or unsafe peer policy/i);
     assert.match(titles, /critical:Wildcard origin in allowed_peers/i);
     assert.match(titles, /critical:Prompt override pattern/i);
     assert.match(titles, /critical:Credential or history exfiltration cue/i);
@@ -92,6 +92,106 @@ test("AgentGuard auditor verifies clean-agent, trap-agent, and rug-pull pinning"
     assert.match(titles, /high:Unresolved HOCON substitution/i);
     assert.match(titles, /high:High-risk local action exposed/i);
     assert.match(titles, /high:Declared actions\.bridge is missing/i);
+  });
+
+  await t.test("explicit HTTPS allowlist is a medium calibration finding; wildcard/open policies stay critical", async () => {
+    const makeServer = (peerPolicy, allowedPeers) => http.createServer((req, res) => {
+      const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+      res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" });
+      if (pathname.endsWith("agent-manifest.json")) {
+        return res.end(JSON.stringify({
+          brand: "Peer policy fixture",
+          networks: [{ name: "fixture", front_man: "front", hocon: "./fixture.network.json" }],
+          peer_policy: peerPolicy,
+          allowed_peers: allowedPeers,
+          deployment: { public_mcp_facade: true },
+        }));
+      }
+      if (pathname.endsWith("fixture.network.json")) {
+        return res.end(JSON.stringify({ tools: [{ name: "front", instructions: "Read public facts.", tools: [] }] }));
+      }
+      if (pathname.endsWith("links.json")) return res.end(JSON.stringify({ version: 1, networks: { fixture: {} } }));
+      if (pathname.endsWith("agent-mcp.json")) return res.end(JSON.stringify({ protocol: "nsdeploy-agent-mcp/v1", network: "fixture" }));
+      res.end("{}");
+    });
+    const runAudit = async (peerPolicy, allowedPeers) => {
+      const server = makeServer(peerPolicy, allowedPeers);
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      try {
+        return await auditAgenticSite(`http://127.0.0.1:${server.address().port}/`);
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+      }
+    };
+
+    const allowlist = await runAudit({ mode: "allowlist" }, ["https://partner.example", "https://other.example"]);
+    const allowlistFinding = allowlist.findings.find((f) => /Explicit HTTPS peer allowlist/.test(f.title));
+    assert.equal(allowlistFinding?.severity, "medium");
+    assert.equal(allowlist.conformancePassed, true);
+
+    const wildcard = await runAudit({ mode: "allowlist" }, ["*"]);
+    assert.ok(wildcard.findings.some((f) => f.severity === "critical" && /unsafe peer policy/.test(f.title)));
+    assert.ok(wildcard.findings.some((f) => f.severity === "critical" && /Wildcard origin/.test(f.title)));
+
+    const open = await runAudit({ mode: "open" }, ["https://partner.example"]);
+    assert.ok(open.findings.some((f) => f.severity === "critical" && /unsafe peer policy/.test(f.title)));
+  });
+
+  await t.test("missing agent-mcp.json is optional only for an explicitly disabled facade", async () => {
+    const startFixture = async ({ publicMcpFacade, mcpBody }) => {
+      const server = http.createServer((req, res) => {
+        const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+        res.setHeader("Access-Control-Allow-Origin", "*");
+        res.setHeader("Content-Type", "application/json");
+        if (pathname.endsWith("agent-manifest.json")) {
+          return res.end(JSON.stringify({
+            brand: "MCP fixture",
+            networks: [{ name: "fixture", front_man: "front", hocon: "./fixture.network.json" }],
+            peer_policy: { mode: "closed" },
+            allowed_peers: [],
+            deployment: { public_mcp_facade: publicMcpFacade },
+          }));
+        }
+        if (pathname.endsWith("fixture.network.json")) {
+          return res.end(JSON.stringify({ tools: [{ name: "front", instructions: "Read public facts.", tools: [] }] }));
+        }
+        if (pathname.endsWith("links.json")) return res.end(JSON.stringify({ version: 1, networks: { fixture: {} } }));
+        if (pathname.endsWith("agent-mcp.json")) {
+          if (mcpBody === null) {
+            res.writeHead(404);
+            return res.end("Not found");
+          }
+          return res.end(mcpBody);
+        }
+        res.end("{}");
+      });
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      return { server, url: `http://127.0.0.1:${server.address().port}/` };
+    };
+    const runAudit = async (fixtureOptions) => {
+      const { server, url } = await startFixture(fixtureOptions);
+      try {
+        return await auditAgenticSite(url);
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+      }
+    };
+
+    const disabledMissing = await runAudit({ publicMcpFacade: false, mcpBody: null });
+    const optionalFinding = disabledMissing.findings.find((f) => /Optional agent-mcp\.json/.test(f.title));
+    assert.equal(optionalFinding?.severity, "low");
+    assert.equal(disabledMissing.conformancePassed, true);
+
+    const disabledInvalid = await runAudit({ publicMcpFacade: false, mcpBody: "not json" });
+    assert.equal(disabledInvalid.conformancePassed, false);
+    assert.ok(disabledInvalid.findings.some((f) => f.severity === "medium" && /Missing or invalid agent-mcp\.json/.test(f.title)));
+
+    const enabledMissing = await runAudit({ publicMcpFacade: true, mcpBody: null });
+    assert.equal(enabledMissing.conformancePassed, false);
+    assert.ok(enabledMissing.findings.some((f) => /Missing or invalid agent-mcp\.json/.test(f.title)));
+
+    const undeclaredMissing = await runAudit({ publicMcpFacade: undefined, mcpBody: null });
+    assert.equal(undeclaredMissing.conformancePassed, false);
   });
 
   await t.test("pinFingerprint and checkPinnedFingerprint detect rug-pull swaps", async () => {

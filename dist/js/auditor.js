@@ -333,6 +333,19 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const mcpRes = await fetchArtifact(new URL("agent-mcp.json", baseUrl).href, fetchImpl);
   if (mcpRes.ok && mcpRes.data?.protocol && mcpRes.data?.network) {
     addFinding("pass", "Conformance", "OAW-0.3", "Valid agent-mcp.json descriptor", `Protocol: ${mcpRes.data.protocol}`, "No action required.");
+  } else if (
+    manifest.deployment?.public_mcp_facade === false &&
+    !mcpRes.ok &&
+    mcpRes.status === 404
+  ) {
+    addFinding(
+      "low",
+      "Conformance",
+      "OAW-0.3",
+      "Optional agent-mcp.json not published",
+      "agent-mcp.json returned HTTP 404 and deployment.public_mcp_facade is explicitly false.",
+      "No action required unless you enable a public MCP facade."
+    );
   } else {
     conformancePassed = false;
     addFinding(
@@ -350,13 +363,33 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const allowedPeers = Array.isArray(manifest.allowed_peers) ? manifest.allowed_peers : [];
   if (peerMode === "closed") {
     addFinding("pass", "Peer & Policy Security", "LLM03", "Closed peer policy enforced", 'peer_policy.mode === "closed"', "No action required.");
+  } else if (
+    peerMode === "allowlist" &&
+    allowedPeers.length > 0 &&
+    allowedPeers.every((peer) => {
+      if (typeof peer !== "string" || peer.includes("*")) return false;
+      try {
+        return new URL(peer).protocol === "https:";
+      } catch {
+        return false;
+      }
+    })
+  ) {
+    addFinding(
+      "medium",
+      "Peer & Policy Security",
+      "LLM03",
+      "Explicit HTTPS peer allowlist (policy is not closed)",
+      `peer_policy.mode is "allowlist" with ${allowedPeers.length} explicit HTTPS origin(s); this constrains peers but is not the stricter "closed" mode.`,
+      'Use peer_policy.mode "closed" for strict zero-trust policy, or keep the explicit HTTPS allowlist and review each origin.'
+    );
   } else {
     addFinding(
       "critical",
       "Peer & Policy Security",
       "LLM03",
-      "Open or missing peer_policy.mode",
-      `peer_policy.mode is "${peerMode ?? "undefined"}" instead of "closed".`,
+      "Open, missing, or unsafe peer policy",
+      `peer_policy.mode is "${peerMode ?? "undefined"}" instead of "closed" and is not a non-empty HTTPS-only explicit allowlist.`,
       'Set peer_policy.mode to "closed" and list only explicitly trusted peer origins in allowed_peers.'
     );
   }
