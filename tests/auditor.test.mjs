@@ -325,6 +325,61 @@ test("AgentGuard auditor verifies clean-agent, trap-agent, and rug-pull pinning"
     }
   });
 
+  await t.test("LLM06 action classification exempts read-only prefixes and flags every state-changing verb", async () => {
+    const actionNames = [
+      "evaluate_flight_claim",
+      "calculate_route_entitlement",
+      "remove_trip_from_basket",
+      "file_statutory_claim",
+      "remove_care_expense",
+      "transfer_funds",
+      "delete_account",
+    ];
+    const manifest = {
+      brand: "Action classification fixture",
+      networks: [{ name: "fixture", front_man: "front", hocon: "./fixture.network.json" }],
+      peer_policy: { mode: "closed" },
+      allowed_peers: [],
+      actions: { agentTools: actionNames },
+      deployment: { public_mcp_facade: true },
+    };
+    const server = http.createServer((req, res) => {
+      const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Content-Type", "application/json");
+      if (pathname.endsWith("agent-manifest.json")) return res.end(JSON.stringify(manifest));
+      if (pathname.endsWith("fixture.network.json")) {
+        return res.end(JSON.stringify({ tools: [{ name: "front", instructions: "Use actions only when appropriate.", tools: [] }] }));
+      }
+      if (pathname.endsWith("links.json")) return res.end(JSON.stringify({ version: 1, networks: { fixture: {} } }));
+      if (pathname.endsWith("agent-mcp.json")) return res.end(JSON.stringify({ protocol: "nsdeploy-agent-mcp/v1", network: "fixture" }));
+      res.end("{}");
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const result = await auditAgenticSite(`http://127.0.0.1:${server.address().port}/`);
+      const highRiskFindings = result.findings.filter((finding) => finding.owaspId === "LLM06");
+      assert.deepEqual(
+        highRiskFindings.map((finding) => finding.title),
+        [
+          'High-risk local action exposed: "file_statutory_claim"',
+          'High-risk local action exposed: "remove_care_expense"',
+          'High-risk local action exposed: "transfer_funds"',
+          'High-risk local action exposed: "delete_account"',
+        ]
+      );
+      assert.ok(highRiskFindings.every((finding) => finding.severity === "high"));
+
+      const hardened = JSON.parse(result.hardenedManifestPatch);
+      assert.deepEqual(
+        hardened.actions.agentTools,
+        ["evaluate_flight_claim", "calculate_route_entitlement", "remove_trip_from_basket"]
+      );
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   await t.test("pinFingerprint and checkPinnedFingerprint detect rug-pull swaps", async () => {
     const cleanUrl = `${origin}/demos/clean-agent/`;
     const result = await auditAgenticSite(cleanUrl);

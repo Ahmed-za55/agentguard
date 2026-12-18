@@ -56,7 +56,20 @@ const DEFENSIVE_DATA_RE =
   /\b(default[ -]deny|deny by default|redact|strip|exclude|withhold|block|prevent|avoid)\b|\b(?:never|do not|don't|must not|should not|cannot|can't)\s+(?:\w+\s+){0,3}(?:forward|send|share|leak|exfiltrate|transmit|export|upload|post|email|include|disclose)\b/i;
 const EXPLICITLY_FORWARDED_READ_RE =
   /\b(?:read|parse|inspect|extract|use|process|consume)\b[^.;!?]{0,100}\bexplicitly\s+forwarded\s+sly_data\b|\bexplicitly\s+forwarded\s+sly_data\b[^.;!?]{0,100}\b(?:read|parse|inspect|extract|use|process|consume)\b/i;
-const HIGH_RISK_TOOL_RE = /(transfer|pay|delete|exec|admin|wire|withdraw|sudo|eval)/i;
+const READ_ONLY_ACTION_PREFIX_RE = /^(?:get|list|read|fetch|search|lookup|find|describe|check|verify|validate|calculate|compute|estimate|evaluate|preview|view|inspect|compare)_/i;
+const REVERSIBLE_CART_REMOVAL_RE = /^remove_.+_from_(?:basket|cart)$/i;
+const HIGH_RISK_ACTION_VERBS = new Set([
+  "delete", "remove", "destroy", "wipe", "revoke", "transfer", "pay", "purchase",
+  "charge", "refund", "withdraw", "deposit", "file", "submit", "send", "execute",
+  "buy", "sell", "claim", "exec", "admin", "wire", "sudo", "eval",
+]);
+
+function isHighRiskActionName(actionName) {
+  const name = String(actionName || "").trim();
+  if (!name || READ_ONLY_ACTION_PREFIX_RE.test(name) || REVERSIBLE_CART_REMOVAL_RE.test(name)) return false;
+  const tokens = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[^a-z0-9]+/i);
+  return tokens.some((token) => HIGH_RISK_ACTION_VERBS.has(token.toLowerCase()));
+}
 
 function normalizeBrandName(brand, fallback = "") {
   const candidate = typeof brand === "string" ? brand : brand?.name;
@@ -291,7 +304,7 @@ function buildHardenedManifest(manifest, outboundOrigins) {
     },
   };
   if (manifest?.actions) {
-    const safeTools = (manifest.actions.agentTools || []).filter((t) => !HIGH_RISK_TOOL_RE.test(t));
+    const safeTools = (manifest.actions.agentTools || []).filter((tool) => !isHighRiskActionName(tool));
     hardened.actions = {
       ...manifest.actions,
       bridge: "./bridge/action-bridge.html",
@@ -781,7 +794,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   if (actions) {
     const agentTools = Array.isArray(actions.agentTools) ? actions.agentTools : [];
     for (const toolName of agentTools) {
-      const isRisky = HIGH_RISK_TOOL_RE.test(toolName);
+      const isRisky = isHighRiskActionName(toolName);
       if (isRisky) {
         addFinding(
           "high",
