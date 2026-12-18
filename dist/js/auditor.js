@@ -956,6 +956,7 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
 
     hops.push({
       hop: current.hop,
+      depth: current.hop,
       url: res.url,
       brand: res.brand,
       status: res.reachable ? "reachable" : "unreachable",

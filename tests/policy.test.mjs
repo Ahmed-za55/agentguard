@@ -98,6 +98,41 @@ test("v4 Sprint 8 Zero-Trust Policy-as-Code Engine", async (t) => {
     assert.ok(ev.violations.some((v) => v.rule === "maxPeerHops"));
   });
 
+  await t.test("maxPeerHops counts BFS depth rather than flat peer fan-out", () => {
+    const policy = {
+      name: "depth-two",
+      minEffectiveScore: 0,
+      requireConformance: false,
+      requireClosedPeerPolicy: false,
+      maxPeerHops: 2,
+    };
+    const flatFanOut = evaluatePolicy({
+      score: 100,
+      conformancePassed: true,
+      findings: [],
+      hops: [
+        { depth: 0 },
+        { depth: 1 },
+        { depth: 1 },
+        { depth: 1 },
+        { depth: 1 },
+      ],
+    }, policy);
+    assert.equal(flatFanOut.decision, "ALLOW");
+    assert.ok(flatFanOut.passedRules.some((rule) => rule.rule === "maxPeerHops" && rule.actual === 1));
+
+    const deepChain = evaluatePolicy({
+      score: 100,
+      conformancePassed: true,
+      findings: [],
+      hops: [{ depth: 0 }, { depth: 1 }, { depth: 2 }, { depth: 3 }],
+    }, policy);
+    assert.equal(deepChain.decision, "DENY");
+    const depthViolation = deepChain.violations.find((violation) => violation.rule === "maxPeerHops");
+    assert.equal(depthViolation.actual, 3);
+    assert.match(depthViolation.message, /Maximum crawled peer depth is 3; policy allows at most 2/);
+  });
+
   await t.test("CLI --policy strict exits 0 on clean-agent and exits 1 on trap-agent", async () => {
     const { stdout } = await execFileAsync(process.execPath, [
       CLI_PATH,

@@ -74,7 +74,7 @@ export function evaluatePolicy(auditResult, policyOrName = "standard", redTeamRe
   const criticalCount = findings.filter((f) => f.severity === "critical").length;
   const highCount = findings.filter((f) => f.severity === "high").length;
   const mediumCount = findings.filter((f) => f.severity === "medium").length;
-  const peerHops = Math.max(0, (auditResult?.hops?.length || 1) - 1);
+  const peerHopDepth = Math.max(0, ...(auditResult?.hops || []).map((hop) => hop.depth ?? 0));
 
   const passedRules = [];
   const violations = [];
@@ -167,11 +167,11 @@ export function evaluatePolicy(auditResult, policyOrName = "standard", redTeamRe
   if (Number.isInteger(policy.maxPeerHops)) {
     check(
       "maxPeerHops",
-      peerHops <= policy.maxPeerHops,
+      peerHopDepth <= policy.maxPeerHops,
       `<= ${policy.maxPeerHops}`,
-      peerHops,
+      peerHopDepth,
       "medium",
-      `Crawled ${peerHops} peer hop(s); policy allows at most ${policy.maxPeerHops}.`
+      `Maximum crawled peer depth is ${peerHopDepth}; policy allows at most ${policy.maxPeerHops}.`
     );
   }
 

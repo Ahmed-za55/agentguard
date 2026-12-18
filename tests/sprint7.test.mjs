@@ -89,6 +89,7 @@ test("v3 Sprint 7 Protected Client Demo & Printable Executive Report", async (t)
     );
     assert.equal(res.conformancePassed, true);
     assert.ok(res.hops.length >= 2, "Expected AgentGuard to be crawled as Hop 1");
+    assert.ok(res.hops.every((hop) => hop.depth === hop.hop), "Serialized crawl hops must preserve their BFS depth");
     assert.ok(
       res.hops.some((h) => h.hop === 1 && h.brand.includes("AgentGuard")),
       "Expected Hop 1 to be AgentGuard"
