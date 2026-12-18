@@ -2,6 +2,12 @@
 
 All notable changes to **AgentGuard** are documented in this file.
 
+## [1.0.2] - 2026-12-18
+
+- Fixed object-valued manifest brand display and calibrated defensive/read-only `sly_data` text in LLM02 while retaining critical findings for real exfiltration cues.
+- Summarized the 19-site passive ecosystem scan across Waves 1–3.
+- **Verification:** 112/112 automated tests passing.
+
 ## [1.0.1] - 2026-12-18
 
 - Calibrated passive live scans: a missing `agent-mcp.json` is informational when the manifest explicitly disables the public MCP facade, and explicit HTTPS peer allowlists no longer receive a critical auditor finding. Strict and standard policies still require `peer_policy.mode: "closed"`.

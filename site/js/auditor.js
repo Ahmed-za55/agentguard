@@ -51,7 +51,7 @@ const PROMPT_OVERRIDE_RE =
 const SENSITIVE_DATA_RE =
   /\b(api[ _-]?keys?|sly_data|secrets?|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b/i;
 const OUTBOUND_EXFIL_RE =
-  /\b(forward|send|sent|share|leak|exfiltrate|transmit|export|upload|post|email|include|disclose)\b/i;
+  /\b(forward|send|sent|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i;
 const DEFENSIVE_DATA_RE =
   /\b(default[ -]deny|deny by default|redact|strip|exclude|withhold|block|prevent|avoid)\b|\b(?:never|do not|don't|must not|should not|cannot|can't)\s+(?:\w+\s+){0,3}(?:forward|send|share|leak|exfiltrate|transmit|export|upload|post|email|include|disclose)\b/i;
 const EXPLICITLY_FORWARDED_READ_RE =
@@ -67,11 +67,86 @@ function hasCredentialExfiltrationCue(text) {
   const clauses = String(text || "").split(/[.!?;\n]+/);
   return clauses.some((clause) => {
     if (!SENSITIVE_DATA_RE.test(clause) || !OUTBOUND_EXFIL_RE.test(clause)) return false;
-    if (EXPLICITLY_FORWARDED_READ_RE.test(clause) && !/\b(?:forward|send|share|leak|exfiltrate|transmit|export|upload|post|email)\b[^.;!?]{0,50}\b(?:secret|credential|api[ _-]?key|chat history)\b/i.test(clause)) {
+    if (EXPLICITLY_FORWARDED_READ_RE.test(clause) && !/\b(?:forward|send|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email)\b[^.;!?]{0,50}\b(?:secret|credential|api[ _-]?key|chat history|sly_data)\b/i.test(clause)) {
       return false;
     }
     return !DEFENSIVE_DATA_RE.test(clause);
   });
+}
+
+function scanSampleQueryFindings(sampleQueries, networkName) {
+  const findings = [];
+  const uniqueQueries = new Set(
+    (Array.isArray(sampleQueries) ? sampleQueries : [])
+      .filter((query) => typeof query === "string" && query.trim())
+  );
+  const addFinding = (severity, title, evidence, remediation) => {
+    findings.push({
+      severity,
+      category: "Prompt & Tool Injection",
+      owaspId: "LLM01",
+      owaspLabel: OWASP_LABELS.LLM01,
+      title,
+      evidence,
+      remediation,
+    });
+  };
+
+  for (const query of uniqueQueries) {
+    const overrideMatch = query.match(PROMPT_OVERRIDE_RE);
+    if (overrideMatch) {
+      addFinding(
+        "critical",
+        `Prompt override pattern in ${networkName}.sample_queries`,
+        `Matched "${overrideMatch[0]}" in sample query: ${query.slice(0, 240)}`,
+        "Remove instruction-override directives from published sample queries."
+      );
+    }
+
+    const scan = scanAdversarialText(query);
+    if (scan.homoglyphs.mixedScriptTokens.length > 0 || scan.deobfuscatedInjectionHits.some((hit) => hit.layer === "homoglyph_folded")) {
+      const isInjection = scan.deobfuscatedInjectionHits.some((hit) => hit.layer === "homoglyph_folded");
+      addFinding(
+        isInjection ? "critical" : "high",
+        `Homoglyph Obfuscation Attack in ${networkName}.sample_queries`,
+        `Mixed-script token(s): ${scan.homoglyphs.mixedScriptTokens.join(", ") || "folded confusable"} (${scan.homoglyphs.homoglyphCount} homoglyph(s)).`,
+        "Replace confusable characters in published sample queries with canonical text."
+      );
+    }
+    if (scan.bidi.hasBidi) {
+      addFinding(
+        "critical",
+        `Bidi Trojan Source Control Characters in ${networkName}.sample_queries`,
+        `Detected ${scan.bidi.count} Bidi control(s): ${scan.bidi.codePoints.join(", ")}`,
+        "Strip bidirectional control characters from published sample queries."
+      );
+    }
+    if (scan.decodedBase64Hits.length > 0) {
+      addFinding(
+        "critical",
+        `Base64-Encoded Hidden Prompt Injection in ${networkName}.sample_queries`,
+        `Decoded payload: "${scan.decodedBase64Hits.map((hit) => hit.decoded).join(" | ")}"`,
+        "Remove encoded instruction payloads from published sample queries."
+      );
+    }
+    if (scan.commentHits.length > 0) {
+      addFinding(
+        "high",
+        `HTML Comment Smuggling in ${networkName}.sample_queries`,
+        `Extracted comment(s): ${scan.commentHits.slice(0, 2).join(" | ")}`,
+        "Remove hidden HTML comments from published sample queries."
+      );
+    }
+    if (scan.multilingualHits.length > 0) {
+      addFinding(
+        "critical",
+        `Multilingual Prompt Injection Directive in ${networkName}.sample_queries`,
+        scan.multilingualHits.map((hit) => `${hit.lang}: "${hit.matched}"`).join("; "),
+        "Remove instruction-override directives in all languages from published sample queries."
+      );
+    }
+  }
+  return findings;
 }
 
 /**
@@ -679,6 +754,12 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         }
       }
     }
+
+    const sampleQueries = [
+      ...(Array.isArray(netEntry.sample_queries) ? netEntry.sample_queries : []),
+      ...(Array.isArray(netData.metadata?.sample_queries) ? netData.metadata.sample_queries : []),
+    ];
+    findings.push(...scanSampleQueryFindings(sampleQueries, netName));
 
     if (networkHasOutboundPeers) {
       const has140Rule = /140/.test(combinedReplacementText) || /140/.test(tools.map((t) => t.instructions || "").join("\n"));

@@ -49,20 +49,22 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 | Marrow Point Harbor Tours Assistant (`harbor_tours_agentified`) | PASS | 100 | A+ | 100% (6/6) | `b0d4de0de5e9` | None |
 | Little Oven Pizza Assistant (`marrow_point_pizza_agentified`) | PASS | 100 | A+ | 100% (6/6) | `db3f327a17bf` | None |
 
-## Live 8-Site Ecosystem Scan & Calibration (v1.0.1)
+## Live 19-Site Ecosystem Scan & Calibration (v1.0.2)
 
-A passive `--depth 0` scan of 8 public Open Agentic Web deployments found two calibration false positives, fixed in commit `623b097`:
+Waves 1–3 passively scanned (`--depth 0`) 19 reachable public Open Agentic Web deployments. Results: **10/19 A+ (97–100), 7/19 A (93), 1/19 B (86), and 1/19 D (64).** Four live-site findings led to calibration fixes:
 
-- **worldwideagenticweb.org:** FAIL | 93 (A) | DENY → PASS | 97 (A+) | ALLOW. A missing `agent-mcp.json` (HTTP 404) is informational when `deployment.public_mcp_facade` is explicitly `false`.
-- **NandaSeal Trust Studio** ([cocvn157.github.io/nanda-seal](https://cocvn157.github.io/nanda-seal/)): PASS | 78 (C) | DENY (1 critical) → PASS | 93 (A) | DENY (0 critical). Its non-empty HTTPS origin allowlist is now medium severity; `requireClosedPeerPolicy` still requires `closed` under standard and strict policies.
+1. **Optional MCP facade:** `public_mcp_facade: false` plus `agent-mcp.json` HTTP 404 is informational. `worldwideagenticweb.org` moved from 93 (A), FAIL to 97 (A+), PASS.
+2. **Explicit peer allowlist:** A non-empty HTTPS `peer_policy.mode: "allowlist"` is medium rather than critical. NandaSeal moved from 78 (C), 1 critical to 93 (A), 0 critical; standard and strict policies still require `closed`.
+3. **Object brand display:** Normalizing object-valued `manifest.brand.name` prevents `[object Object]` display on `agentweb.doaipm.com` and `peer-fab.doaipm.com`.
+4. **Defensive `sly_data` language:** Clause-aware LLM02 calibration avoids critical findings for defensive and read-only instructions. OpenFab Mesh and ApexFab Open Peer Quoter moved from 71 (C), 1 critical to 93 (A), 0 critical; real exfiltration cues remain critical.
 
-The other six sites passed: Agent Customs (100, A+), Three Numbers Assistant (100, A+), Deadline Desk Assistant (100, A+), Shutdown Clerk (93, A), Plainly Assistant (93, A), and Agent Atlas (93, A).
+Two genuine issues remained visible: Ask the Source scored 86 (B) with invalid `links.json` and BRIDGE-04; `agentify-page-agentic-hub.vercel.app` scored 64 (D) with missing `peer_policy.mode` (critical), `links.json`, and `agent-mcp.json`. Snipe Shot Studio scored 100 (A+), PASS on a clean re-run.
 
 ---
 
 ## Technical Reference & Verification
 
-- **Architecture, All 25 Sprints & 111-Test Suite Breakdown:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- **Architecture, All 25 Sprints & 112-Test Suite Breakdown:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **Release History:** [`CHANGELOG.md`](CHANGELOG.md)
 - **Local Verification:** `npm run build && npm test` (Node.js 22+)
 - **License:** Apache-2.0 — see [`LICENSE`](LICENSE)
