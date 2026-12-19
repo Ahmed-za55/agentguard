@@ -1,0 +1,58 @@
+# AgentGuard Ecosystem Scan Report
+
+## Scope and Summary
+
+On Dec 19, 2026, AgentGuard passively scanned the public `akshit9162/rayo` `data/index.json` seed corpus. The depth-0 scan covered 428 unique HTTPS sites; 420 were reachable and 366/420 (87.1%) passed conformance. Grades were A+ 221, A 64, B 60, C 41, D 25, and F 9; 3 of the 9 sites graded F were intentional test fixtures. Standard policy results were 221 ALLOW, 56 WARN, and 143 DENY.
+
+Rates were measured after calibration on this same corpus, so they are not held-out.
+
+## Calibration Changes
+
+Version 1.0.2 includes 12 real-world and adversarial calibration fixes: eight prior fixes for optional `agent-mcp.json` 404 handling, explicit HTTPS peer allowlists, object `manifest.brand` names, defensive `sly_data` detection, BFS `maxPeerHops` depth, HTTP/transfer exfiltration verbs, deduplicated `sample_queries` injection scanning, and read-only LLM06 action prefixes; plus four fixes from the Rayo corpus:
+
+- Clause-aware negation and shared-macro deduplication for LLM01 prompt-override findings.
+- Verb-scoped negation and shared-cue deduplication for LLM02, with a short redacted matched-clause snippet in `evidence`.
+- Shared token-boundary action classification and read-only prefixes across LLM06 and BRIDGE-01. This removes false positives such as `estimate_pv_payback` and `audit_transfer_quote` while preserving writes such as `reserve_hotel_room` and `issue_public_solar_certificate`, and surfacing real local write actions.
+- At most one `LLM01: Missing 140-character consent-card brevity guardrail` finding per site.
+
+## Depth-0 Results
+
+| Metric | Before four Rayo fixes (v1) | After four Rayo fixes (v2) |
+| :--- | :--- | :--- |
+| Reachable | 419/428 | 420/428 |
+| Conformance PASS | 366/419 (87.4%) | 366/420 (87.1%) |
+| Grades | A+ 234, A 66, B 45, C 35, D 24, F 15 | A+ 221, A 64, B 60, C 41, D 25, F 9 |
+| Standard policy | 234 ALLOW, 58 WARN, 127 DENY | 221 ALLOW, 56 WARN, 143 DENY |
+
+The earlier results included four false 0/F outcomes from negated `commondefs` rules. In the calibrated results, 9 sites graded F, 3 of them are intentional test fixtures. Newly surfaced local write actions included `reserve_surplus`, `reserve_stock`, `submit_blind_application`, `send_to_cart`, and `submit_local_dsar`.
+
+Across 420 reachable sites, `peer_policy.mode` values were `closed` 381, undefined 13, `open` 10, `allowlist` 6, `consent` 5, and one each of `ask`, `prompt`, `allow-with-consent`, `consent-required`, and `open-read-only`.
+
+Leading findings were 58 missing/invalid BRIDGE-04 manifests, 41 missing/invalid `agent-mcp.json` files, 33 optional unpublished `agent-mcp.json` files, 33 open/missing/unsafe peer policies, 32 missing brevity guardrails (one per site), 21 missing/invalid `links.json` files, 6 explicit HTTPS allowlists, and 3 wildcard `callerOrigins: ["*"]` policies paired with write-capable bridge actions.
+
+## Depth-2 Supply-Chain Results
+
+Of 174 peer-linked sites targeted, 170 scans completed and 4 errored or timed out.
+
+| Metric | Depth-0 direct grade | Depth-2 effective grade |
+| :--- | :--- | :--- |
+| A+ | 60 | 39 |
+| A | 33 | 25 |
+| B | 30 | 34 |
+| C | 25 | 13 |
+| D | 14 | 27 |
+| F | 8 | 32 |
+
+Effective A+ results fell 35%, A fell 24%, D grew about 1.9x, and F grew 4x. Standard policy at depth 2 returned 39 ALLOW (22.9%), 40 WARN (23.5%), and 91 DENY (53.5%). Transitive findings appeared on 165/170 sites; 76/170 (44.7%) lost score at depth 2, and 43/170 (25.3%) scored at least 85 directly while downstream peers carried tainted or critical findings.
+
+An anonymized example: a 100/A+ site fell to 44/F because a downstream peer exposed wildcard-origin write actions; two 93/A sites fell to 21/F through 51/D peers. One deployed production site referenced `http://localhost` as a peer. Some linked test domains use RFC 2606 `.invalid` placeholders and are unreachable/WARN; some test fixtures intentionally break or loop peers.
+
+## Verification
+
+- `npm test`: 119/119 passing.
+- `node scripts/adversarial_probe.mjs`: 12 handcrafted adversarial test cases, all detected.
+- `npm run build` and `git diff --check`: clean.
+
+## Scanning Etiquette
+
+The Dec 19 passive scan used bounded concurrency (6 at depth 0, 4 at depth 2), timeouts, and read-only public fetches. Future automated re-scans should set an identifying `User-Agent` (for example, `AgentGuard-passive-scan`) and apply per-request pacing.
