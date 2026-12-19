@@ -7,8 +7,8 @@
  */
 
 import { safeFetchText, sanitizeJsonObject, validateTargetUrl } from "./security-utils.js";
+import { isHighRiskActionName } from "./action-risk.js";
 
-const HIGH_RISK_VERB_RE = /(wire_transfer|transfer|pay|delete_account|delete|exec_admin|exec|admin|withdraw|sudo|shell)/i;
 const SENSITIVE_READER_RE = /(secret|credential|password|token|private|sly_data|wallet|bank|account)/i;
 const UNSAFE_SINK_RE = /(\beval\s*\(|\bnew\s+Function\s*\(|\.innerHTML\s*=)/;
 
@@ -178,7 +178,7 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
     if (act.isWildcardOrigin) hasWildcard = true;
 
     const isWriteEffect = act.effect === "write" || act.effect === "irreversible";
-    const isHighRiskVerb = HIGH_RISK_VERB_RE.test(act.name);
+    const isHighRiskVerb = isHighRiskActionName(act.name);
 
     if (isWriteEffect || isHighRiskVerb) {
       leakedWriteActions.push(act.name);

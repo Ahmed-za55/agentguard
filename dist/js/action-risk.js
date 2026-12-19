@@ -1,0 +1,23 @@
+const READ_ONLY_ACTION_PREFIX_RE = /^(?:get|list|read|fetch|search|lookup|find|describe|check|verify|validate|calculate|compute|estimate|evaluate|preview|view|inspect|compare|audit)_/i;
+const REVERSIBLE_CART_ACTION_RE = /^(?:remove_.+_from_(?:basket|cart)|reserve_basket)$/i;
+const HIGH_RISK_ACTION_VERBS = new Set([
+  "delete", "remove", "destroy", "wipe", "revoke", "transfer", "pay", "purchase",
+  "charge", "refund", "withdraw", "deposit", "file", "submit", "send", "execute",
+  "buy", "sell", "claim", "reserve", "issue", "exec", "admin", "wire", "sudo", "eval",
+]);
+const CLEAR_MUTATION_VERBS = new Set([
+  "delete", "remove", "destroy", "wipe", "revoke", "purchase", "charge", "refund",
+  "withdraw", "deposit", "file", "submit", "send", "execute", "reserve", "issue",
+]);
+
+/** Classifies action verbs without matching substrings embedded in nouns. */
+export function isHighRiskActionName(actionName) {
+  const name = String(actionName || "").trim();
+  if (!name || REVERSIBLE_CART_ACTION_RE.test(name)) return false;
+  const tokens = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[^a-z0-9]+/i);
+  const normalizedTokens = tokens.map((token) => token.toLowerCase());
+  if (READ_ONLY_ACTION_PREFIX_RE.test(name)) {
+    return normalizedTokens.slice(1).some((token) => CLEAR_MUTATION_VERBS.has(token));
+  }
+  return normalizedTokens.some((token) => HIGH_RISK_ACTION_VERBS.has(token));
+}

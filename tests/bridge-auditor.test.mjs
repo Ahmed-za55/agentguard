@@ -83,6 +83,50 @@ function startMaliciousBridgeServer() {
   });
 }
 
+function startActionClassificationBridgeServer() {
+  const actionNames = [
+    "estimate_pv_payback",
+    "audit_transfer_quote",
+    "reserve_hotel_room",
+    "issue_public_citation_certificate",
+    "issue_public_solar_certificate",
+    "file_statutory_claim",
+    "remove_care_expense",
+    "remove_trip_from_basket",
+  ];
+  const registrations = actionNames.map((name) => `actions.register({ name: "${name}", effect: "read", availability: "bridge", callerOrigins: ["https://caller.example"], execute: async () => null });`).join("\n");
+  const routes = {
+    "/agent-manifest.json": JSON.stringify({
+      brand: "Action classification bridge fixture",
+      networks: [{ name: "fixture", front_man: "front", hocon: "./fixture.network.json" }],
+      peer_policy: { mode: "closed" },
+      allowed_peers: [],
+      actions: { agentTools: actionNames, bridge: "./bridge/action-bridge.html" },
+      deployment: { public_mcp_facade: true },
+    }),
+    "/fixture.network.json": JSON.stringify({ tools: [{ name: "front", instructions: "Use tools appropriately.", tools: [] }] }),
+    "/links.json": JSON.stringify({ version: 1, networks: { fixture: {} } }),
+    "/agent-mcp.json": JSON.stringify({ protocol: "nsdeploy-agent-mcp/v1", network: "fixture" }),
+    "/bridge/action-bridge.html": "<!doctype html><html></html>",
+    "/bridge/agent-manifest.json": JSON.stringify({ actions: { module: "./bridge-actions.js" } }),
+    "/bridge/bridge-actions.js": `class BridgeActions { static registerActions(actions) { ${registrations} } }`,
+  };
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      if (Object.hasOwn(routes, pathname)) {
+        res.writeHead(200);
+        res.end(routes[pathname]);
+      } else {
+        res.writeHead(404);
+        res.end();
+      }
+    });
+    server.listen(0, "127.0.0.1", () => resolve(server));
+  });
+}
+
 test("v9 Sprint 24 Cross-Origin Action Bridge Security Auditor", async (t) => {
   await t.test("AgentGuard dist/ bridge verifies 3 read-only actions, 0 write leaks, INV-4 PROVEN, and 100/A+", async () => {
     const server = await startStaticServer(DIST_ROOT);
@@ -122,5 +166,26 @@ test("v9 Sprint 24 Cross-Origin Action Bridge Security Auditor", async (t) => {
     assert.equal(inv4.status, "REFUTED");
     assert.ok(inv4.witness.length >= 2);
     assert.ok(inv4.witness.some((line) => line.includes("wire_transfer")));
+  });
+
+  await t.test("bridge action classification uses verb boundaries and preserves real mutation findings", async () => {
+    const server = await startActionClassificationBridgeServer();
+    t.after(() => server.close());
+    const { port } = server.address();
+    const result = await auditSupplyChain(`http://127.0.0.1:${port}/`, { maxDepth: 0 });
+    const bridge01 = result.bridgeAudit.findings.filter((finding) => finding.title.includes("BRIDGE-01"));
+    const flaggedNames = bridge01.map((finding) => finding.title.match(/action "([^"]+)"/)?.[1]);
+
+    assert.deepEqual(flaggedNames, [
+      "reserve_hotel_room",
+      "issue_public_citation_certificate",
+      "issue_public_solar_certificate",
+      "file_statutory_claim",
+      "remove_care_expense",
+    ]);
+    assert.equal(bridge01.length, 5);
+    assert.ok(!result.findings.some((finding) => finding.owaspId === "LLM06" && /estimate_pv_payback|audit_transfer_quote/.test(finding.title)));
+    assert.ok(result.findings.some((finding) => finding.owaspId === "LLM06" && finding.title.includes("file_statutory_claim")));
+    assert.ok(!result.findings.some((finding) => finding.owaspId === "LLM06" && finding.title.includes("remove_trip_from_basket")));
   });
 });

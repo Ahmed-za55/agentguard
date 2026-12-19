@@ -2,11 +2,11 @@
 
 All notable changes to **AgentGuard** are documented in this file.
 
-## [1.0.2] - 2026-12-18
+## [1.0.2] - 2026-12-19
 
-- Fixed object-valued manifest brand display and calibrated defensive/read-only `sly_data` text in LLM02 while retaining critical findings for real exfiltration cues.
-- Summarized the 19-site passive ecosystem scan across Waves 1–3.
-- **Verification:** 112/112 automated tests passing.
+- Delivered 12 real-world and adversarial calibration fixes across LLM01, LLM02, LLM06, BRIDGE-01, peer-depth tracking, manifest display, and prompt-injection scanning. Shared cues and repeated consent-card findings are deduplicated; real exfiltration and write actions remain detectable.
+- Evaluated the public `akshit9162/rayo` `data/index.json` corpus: 420/428 HTTPS sites reachable at depth 0 and 170/174 peer-linked scans completed at depth 2. The depth-2 results exposed substantial downstream risk hidden by direct scores; some `.invalid` targets and intentionally broken or looping fixtures were unreachable or warned.
+- **Verification:** 119/119 automated tests passing; adversarial probe 12/12 caught, 0/12 blind spots; build and `git diff --check` clean.
 
 ## [1.0.1] - 2026-12-18
 

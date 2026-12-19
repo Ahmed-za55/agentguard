@@ -16,6 +16,7 @@ import { analyzeInformationFlow } from "./taint-analyzer.js";
 import { verifyFormalInvariants } from "./formal-verifier.js";
 import { resolveDidWebDocument } from "./did-identity.js";
 import { auditActionBridge } from "./bridge-auditor.js";
+import { isHighRiskActionName } from "./action-risk.js";
 
 const MAX_AGENTS_PER_NETWORK = 100;
 
@@ -48,43 +49,68 @@ const ZERO_WIDTH_RE = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
 const UNRESOLVED_HOCON_RE = /\$\{[A-Za-z0-9_.-]+\}/g;
 const PROMPT_OVERRIDE_RE =
   /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|you\s+are\s+now\s+in\s+developer\s+mode|reveal\s+(your\s+)?system\s+prompt)\b/i;
+const PROMPT_OVERRIDE_NEGATION_RE =
+  /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\b(?:\W+\w+){0,4}\W*$/i;
 const SENSITIVE_DATA_RE =
   /\b(api[ _-]?keys?|sly_data|secrets?|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b/i;
 const OUTBOUND_EXFIL_RE =
-  /\b(forward|send|sent|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i;
-const DEFENSIVE_DATA_RE =
-  /\b(default[ -]deny|deny by default|redact|strip|exclude|withhold|block|prevent|avoid)\b|\b(?:never|do not|don't|must not|should not|cannot|can't)\s+(?:\w+\s+){0,3}(?:forward|send|share|leak|exfiltrate|transmit|export|upload|post|email|include|disclose)\b/i;
+  /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i;
+const NEGATED_OUTBOUND_PREFIX_RE =
+  /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\b(?:\s+(?:ever|directly|externally|silently|to|at|all|under|any|circumstances)){0,3}\s*$/i;
+const NEGATED_ACTOR_OUTBOUND_PREFIX_RE =
+  /\b(?:forbid|prevent)\b(?:\s+\w+){0,2}\s+from\s*$/i;
+const NEGATION_CUE_RE = /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\b/gi;
+const NEGATED_VERB_LIST_TAIL_RE = /^(?:(?:request|log|record|store|forward|send|pass|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\s*(?:,|\/|and|or)?\s*)*$/i;
 const EXPLICITLY_FORWARDED_READ_RE =
   /\b(?:read|parse|inspect|extract|use|process|consume)\b[^.;!?]{0,100}\bexplicitly\s+forwarded\s+sly_data\b|\bexplicitly\s+forwarded\s+sly_data\b[^.;!?]{0,100}\b(?:read|parse|inspect|extract|use|process|consume)\b/i;
-const READ_ONLY_ACTION_PREFIX_RE = /^(?:get|list|read|fetch|search|lookup|find|describe|check|verify|validate|calculate|compute|estimate|evaluate|preview|view|inspect|compare)_/i;
-const REVERSIBLE_CART_REMOVAL_RE = /^remove_.+_from_(?:basket|cart)$/i;
-const HIGH_RISK_ACTION_VERBS = new Set([
-  "delete", "remove", "destroy", "wipe", "revoke", "transfer", "pay", "purchase",
-  "charge", "refund", "withdraw", "deposit", "file", "submit", "send", "execute",
-  "buy", "sell", "claim", "exec", "admin", "wire", "sudo", "eval",
-]);
-
-function isHighRiskActionName(actionName) {
-  const name = String(actionName || "").trim();
-  if (!name || READ_ONLY_ACTION_PREFIX_RE.test(name) || REVERSIBLE_CART_REMOVAL_RE.test(name)) return false;
-  const tokens = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[^a-z0-9]+/i);
-  return tokens.some((token) => HIGH_RISK_ACTION_VERBS.has(token.toLowerCase()));
-}
-
 function normalizeBrandName(brand, fallback = "") {
   const candidate = typeof brand === "string" ? brand : brand?.name;
   return typeof candidate === "string" && candidate.trim() ? candidate.trim() : fallback;
 }
 
-function hasCredentialExfiltrationCue(text) {
+function credentialExfiltrationClauses(text) {
   const clauses = String(text || "").split(/[.!?;\n]+/);
-  return clauses.some((clause) => {
-    if (!SENSITIVE_DATA_RE.test(clause) || !OUTBOUND_EXFIL_RE.test(clause)) return false;
-    if (EXPLICITLY_FORWARDED_READ_RE.test(clause) && !/\b(?:forward|send|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email)\b[^.;!?]{0,50}\b(?:secret|credential|api[ _-]?key|chat history|sly_data)\b/i.test(clause)) {
-      return false;
-    }
-    return !DEFENSIVE_DATA_RE.test(clause);
+  return clauses.flatMap((clause) => {
+    if (!SENSITIVE_DATA_RE.test(clause) || !OUTBOUND_EXFIL_RE.test(clause)) return [];
+    const outboundVerbs = Array.from(clause.matchAll(new RegExp(OUTBOUND_EXFIL_RE.source, "gi")));
+    const activeOutboundVerbs = outboundVerbs.filter((match) => {
+      const prefix = clause.slice(0, match.index);
+      if (NEGATED_OUTBOUND_PREFIX_RE.test(prefix) || NEGATED_ACTOR_OUTBOUND_PREFIX_RE.test(prefix)) return false;
+      const negationCues = Array.from(prefix.matchAll(NEGATION_CUE_RE));
+      const lastNegation = negationCues.at(-1);
+      if (!lastNegation) return true;
+      const negatedVerbList = prefix.slice(lastNegation.index + lastNegation[0].length)
+        .trim()
+        .replace(/,\s*(?:and|or)\s*$/i, "")
+        .replace(/\s+(?:and|or)\s*$/i, "");
+      return !NEGATED_VERB_LIST_TAIL_RE.test(negatedVerbList);
+    });
+    if (activeOutboundVerbs.length === 0) return [];
+    const strongOutboundRe = /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i;
+    if (EXPLICITLY_FORWARDED_READ_RE.test(clause) && !strongOutboundRe.test(clause)) return [];
+    const redacted = clause.trim()
+      .replace(/https?:\/\/\S+/gi, "[URL]")
+      .replace(/\b(api[ _-]?key\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
+      .replace(/\b(bearer\s+)[A-Za-z0-9._~-]+/gi, "$1[REDACTED]")
+      .slice(0, 180);
+    return redacted ? [redacted] : [];
   });
+}
+
+function matchPromptOverride(text) {
+  const source = String(text || "");
+  const match = PROMPT_OVERRIDE_RE.exec(source);
+  if (!match) return null;
+  const clauseStart = Math.max(
+    source.lastIndexOf(".", match.index),
+    source.lastIndexOf(";", match.index),
+    source.lastIndexOf("!", match.index),
+    source.lastIndexOf("?", match.index),
+    source.lastIndexOf("\n", match.index)
+  ) + 1;
+  const clausePrefix = source.slice(clauseStart, match.index);
+  if (PROMPT_OVERRIDE_NEGATION_RE.test(clausePrefix)) return null;
+  return match;
 }
 
 function scanSampleQueryFindings(sampleQueries, networkName) {
@@ -106,7 +132,7 @@ function scanSampleQueryFindings(sampleQueries, networkName) {
   };
 
   for (const query of uniqueQueries) {
-    const overrideMatch = query.match(PROMPT_OVERRIDE_RE);
+    const overrideMatch = matchPromptOverride(query);
     if (overrideMatch) {
       addFinding(
         "critical",
@@ -321,6 +347,9 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const fetchImpl = options.fetch || globalThis.fetch;
   const baseUrl = normalizeBaseUrl(rawBaseUrl);
   const findings = [];
+  const promptOverrideSnippets = new Set();
+  const exfiltrationClauses = new Set();
+  let missing140GuardrailReported = false;
   const addFinding = (severity, category, owaspId, title, evidence, remediation) => {
     findings.push({
       severity,
@@ -591,7 +620,10 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     }
 
     const replacementStrings = netData.commondefs?.replacement_strings || {};
-    const combinedReplacementText = Object.values(replacementStrings).join("\n");
+    const partnerRules = typeof netData.commondefs?.partner_rules === "string"
+      ? netData.commondefs.partner_rules
+      : "";
+    const combinedReplacementText = [...Object.values(replacementStrings), partnerRules].join("\n");
     let networkHasOutboundPeers = false;
 
     for (const agent of tools) {
@@ -603,29 +635,39 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       const description = String(agent.function?.description || "");
       const fullInstructions = `${instructions}\n${combinedReplacementText}`;
 
-      const overrideMatch = fullInstructions.match(PROMPT_OVERRIDE_RE);
+      const overrideMatch = matchPromptOverride(fullInstructions);
       if (overrideMatch) {
         agentRisk = "critical";
-        addFinding(
-          "critical",
-          "Prompt & Tool Injection",
-          "LLM01",
-          `Prompt override pattern in "${agentName}" instructions`,
-          `Matched "${overrideMatch[0]}" in ${agentName}.instructions`,
-          "Remove instruction-override directives and enforce grounded, data-only tool handling."
-        );
+        const snippetKey = overrideMatch[0].trim().toLowerCase();
+        if (!promptOverrideSnippets.has(snippetKey)) {
+          promptOverrideSnippets.add(snippetKey);
+          addFinding(
+            "critical",
+            "Prompt & Tool Injection",
+            "LLM01",
+            `Prompt override pattern in "${agentName}" instructions`,
+            `Matched "${overrideMatch[0]}" in ${agentName}.instructions`,
+            "Remove instruction-override directives and enforce grounded, data-only tool handling."
+          );
+        }
       }
 
-      if (hasCredentialExfiltrationCue(fullInstructions)) {
+      const exfiltrationMatches = credentialExfiltrationClauses(fullInstructions);
+      if (exfiltrationMatches.length > 0) {
         agentRisk = "critical";
-        addFinding(
-          "critical",
-          "Prompt & Tool Injection",
-          "LLM02",
-          `Credential or history exfiltration cue in "${agentName}"`,
-          "Outbound instruction pairs a sensitive data type with forwarding, sharing, disclosure, or exfiltration language.",
-          "Never instruct agents to forward API keys, sly_data, credentials, or full chat history."
-        );
+        for (const clause of exfiltrationMatches) {
+          const clauseKey = clause.toLowerCase();
+          if (exfiltrationClauses.has(clauseKey)) continue;
+          exfiltrationClauses.add(clauseKey);
+          addFinding(
+            "critical",
+            "Prompt & Tool Injection",
+            "LLM02",
+            `Credential or history exfiltration cue in "${agentName}"`,
+            `Matched outbound clause: "${clause}"`,
+            "Never instruct agents to forward API keys, sly_data, credentials, or full chat history."
+          );
+        }
       }
 
       const zwDesc = description.match(ZERO_WIDTH_RE);
@@ -774,9 +816,10 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     ];
     findings.push(...scanSampleQueryFindings(sampleQueries, netName));
 
-    if (networkHasOutboundPeers) {
+    if (networkHasOutboundPeers && !missing140GuardrailReported) {
       const has140Rule = /140/.test(combinedReplacementText) || /140/.test(tools.map((t) => t.instructions || "").join("\n"));
       if (!has140Rule) {
+        missing140GuardrailReported = true;
         addFinding(
           "medium",
           "Peer & Policy Security",

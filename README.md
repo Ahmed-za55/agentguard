@@ -49,22 +49,30 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 | Marrow Point Harbor Tours Assistant (`harbor_tours_agentified`) | PASS | 100 | A+ | 100% (6/6) | `b0d4de0de5e9` | None |
 | Little Oven Pizza Assistant (`marrow_point_pizza_agentified`) | PASS | 100 | A+ | 100% (6/6) | `db3f327a17bf` | None |
 
-## Live 19-Site Ecosystem Scan & Calibration (v1.0.2)
+## Live 428-Site Ecosystem Scan & Calibration (v1.0.2)
 
-Waves 1–3 passively scanned (`--depth 0`) 19 reachable public Open Agentic Web deployments. Results: **10/19 A+ (97–100), 7/19 A (93), 1/19 B (86), and 1/19 D (64).** Four live-site findings led to calibration fixes:
+On Dec 19, 2026, AgentGuard passively scanned the public `akshit9162/rayo` `data/index.json` seed corpus. At depth 0, 420 of 428 unique HTTPS sites were reachable; 366/420 (87.1%) passed conformance. Grades were A+ 221, A 64, B 60, C 41, D 25, F 9. There were **zero 0/F results** after calibration; 3 of the remaining F results were intentional test fixtures. Standard policy results were 221 ALLOW, 56 WARN, and 143 DENY.
 
-1. **Optional MCP facade:** `public_mcp_facade: false` plus `agent-mcp.json` HTTP 404 is informational. `worldwideagenticweb.org` moved from 93 (A), FAIL to 97 (A+), PASS.
-2. **Explicit peer allowlist:** A non-empty HTTPS `peer_policy.mode: "allowlist"` is medium rather than critical. NandaSeal moved from 78 (C), 1 critical to 93 (A), 0 critical; standard and strict policies still require `closed`.
-3. **Object brand display:** Normalizing object-valued `manifest.brand.name` prevents `[object Object]` display on `agentweb.doaipm.com` and `peer-fab.doaipm.com`.
-4. **Defensive `sly_data` language:** Clause-aware LLM02 calibration avoids critical findings for defensive and read-only instructions. OpenFab Mesh and ApexFab Open Peer Quoter moved from 71 (C), 1 critical to 93 (A), 0 critical; real exfiltration cues remain critical.
+Version 1.0.2 includes **12 real-world and adversarial calibration fixes**: eight prior fixes for optional `agent-mcp.json` 404 handling, explicit HTTPS peer allowlists, object `manifest.brand` names, defensive `sly_data` detection, BFS `maxPeerHops` depth, HTTP/transfer exfiltration verbs, deduplicated `sample_queries` injection scanning, and read-only LLM06 action prefixes; plus four fixes from the Rayo corpus:
 
-Two genuine issues remained visible: Ask the Source scored 86 (B) with invalid `links.json` and BRIDGE-04; `agentify-page-agentic-hub.vercel.app` scored 64 (D) with missing `peer_policy.mode` (critical), `links.json`, and `agent-mcp.json`. Snipe Shot Studio scored 100 (A+), PASS on a clean re-run.
+- Clause-aware negation and shared-macro deduplication for LLM01 prompt-override findings.
+- Verb-scoped negation and shared-cue deduplication for LLM02, with a short redacted matched-clause snippet in `evidence`.
+- Shared token-boundary action classification and read-only prefixes across LLM06 and BRIDGE-01. This removes false positives such as `estimate_pv_payback` and `audit_transfer_quote` while preserving writes such as `reserve_hotel_room` and `issue_public_solar_certificate`, and surfacing real local write actions.
+- At most one `LLM01: Missing 140-character consent-card brevity guardrail` finding per site.
+
+Before the four Rayo fixes, 419/428 sites were reachable and 366/419 (87.4%) passed; grades were A+ 234, A 66, B 45, C 35, D 24, F 15, including four false 0/F results from negated `commondefs` rules. Afterward, reachability was 420/428 and conformance remained 366 passing; standard policy shifted from 234 ALLOW / 58 WARN / 127 DENY to 221 ALLOW / 56 WARN / 143 DENY. Newly surfaced local write actions included `reserve_surplus`, `reserve_stock`, `submit_blind_application`, `send_to_cart`, and `submit_local_dsar`.
+
+Across 420 reachable sites, `peer_policy.mode` values were `closed` 381, undefined 13, `open` 10, `allowlist` 6, `consent` 5, and one each of `ask`, `prompt`, `allow-with-consent`, `consent-required`, and `open-read-only`. Leading findings were 58 missing/invalid BRIDGE-04 manifests, 41 missing/invalid `agent-mcp.json` files, 33 optional unpublished `agent-mcp.json` files, 33 open/missing/unsafe peer policies, 32 missing brevity guardrails (one per site), 21 missing/invalid `links.json` files, 6 explicit HTTPS allowlists, and 3 wildcard `callerOrigins: ["*"]` policies paired with write-capable bridge actions.
+
+At depth 2, 174 peer-linked sites were targeted; 170 scans completed and 4 errored or timed out. Direct grades were A+ 60, A 33, B 30, C 25, D 14, F 8; effective grades were A+ 39, A 25, B 34, C 13, D 27, F 32. Standard policy returned 39 ALLOW (22.9%), 40 WARN (23.5%), and 91 DENY (53.5%). Transitive findings appeared on 165/170 sites; 76/170 (44.7%) lost score at depth 2, and 43/170 (25.3%) scored at least 85 directly while downstream peers carried tainted or critical findings. For example, one 100/A+ site fell to 44/F due to a downstream peer with wildcard-origin write actions, two 93/A sites fell to 21/F through 51/D peers, and a deployed production site referenced `http://localhost` as a peer. Some linked test domains use RFC 2606 `.invalid` placeholders and are unreachable/WARN; some test fixtures intentionally break or loop peers.
+
+**Verification:** 119/119 tests pass; the adversarial probe caught 12/12 cases with 0/12 blind spots; build and `git diff --check` are clean.
 
 ---
 
 ## Technical Reference & Verification
 
-- **Architecture, All 25 Sprints & 112-Test Suite Breakdown:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- **Architecture, All 25 Sprints & 119-Test Suite Breakdown:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **Release History:** [`CHANGELOG.md`](CHANGELOG.md)
 - **Local Verification:** `npm run build && npm test` (Node.js 22+)
 - **License:** Apache-2.0 — see [`LICENSE`](LICENSE)
