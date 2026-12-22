@@ -56,3 +56,13 @@ An anonymized example: a 100/A+ site fell to 44/F because a downstream peer expo
 ## Scanning Etiquette
 
 The Dec 19 passive scan used bounded concurrency (6 at depth 0, 4 at depth 2), timeouts, and read-only public fetches. Future automated re-scans should set an identifying `User-Agent` (for example, `AgentGuard-passive-scan`) and apply per-request pacing.
+
+## Temporal Held-Out Evaluation (Dec 19 → Dec 22, 2026)
+
+The source was 49 brand-new, unseen HTTPS sites added to `akshit9162/rayo` `data/index.json` between Dec 19 and Dec 22, 2026. We evaluated frozen AgentGuard `v1.0.2` at depth 0, concurrency 3, with a 150ms delay between requests.
+
+Run 1 reached 32 / 49 sites (17 unreachable/timeout); 29 / 32 passed conformance (90.6%). Grades were A+ 21, A 4, B 2, C 4, D 1, F 0. The `standard` policy gate returned 21 ALLOW, 2 WARN, and 9 DENY (28.1%). Peer policy modes were `closed` 30, `open` 1, and the newly observed non-canonical string `consent-gated` 1.
+
+Notable real `LLM06` actions surfaced were `issue_deletion_receipt`, `submit_local_dsar`, `submit_company_dsar`, `submit_local_claim`, `claim_lost_item`, and `remove_from_list`.
+
+For repeatability, 6 sites were reachable across both immediate back-to-back runs; the rest timed out or were rate-limited on Run 2. All 6 had 0 score drift, 0 grade drift, and 0 SHA-256 drift. This is a small repeatability sample (`n=6`).
