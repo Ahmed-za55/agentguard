@@ -57,17 +57,25 @@ runs:
     - name: Run AgentGuard CLI Audit
       id: audit
       shell: bash
+      env:
+        AG_TARGET: ${{ inputs.target }}
+        AG_DEPTH: ${{ inputs.depth }}
+        AG_MIN_SCORE: ${{ inputs.min-score }}
+        AG_POLICY: ${{ inputs.policy }}
+        AG_REDTEAM: ${{ inputs.redteam }}
+        AG_SARIF: ${{ inputs.sarif-output }}
+        AG_ACTION_PATH: ${{ github.action_path }}
       run: |
-        ARGS=("${{ inputs.target }}" --depth "${{ inputs.depth }}" --min-score "${{ inputs.min-score }}" --policy "${{ inputs.policy }}" --json)
-        if [ "${{ inputs.redteam }}" = "true" ]; then
+        ARGS=("$AG_TARGET" --depth "$AG_DEPTH" --min-score "$AG_MIN_SCORE" --policy "$AG_POLICY" --json)
+        if [ "$AG_REDTEAM" = "true" ]; then
           ARGS+=(--redteam)
         fi
-        if [ -n "${{ inputs.sarif-output }}" ]; then
-          ARGS+=(--sarif "${{ inputs.sarif-output }}")
+        if [ -n "$AG_SARIF" ]; then
+          ARGS+=(--sarif "$AG_SARIF")
         fi
 
         set +e
-        OUT=$(node "${{ github.action_path }}/cli/agentguard-cli.mjs" "${ARGS[@]}")
+        OUT=$(node "$AG_ACTION_PATH/cli/agentguard-cli.mjs" "${ARGS[@]}")
         EXIT_CODE=$?
         set -e
 
