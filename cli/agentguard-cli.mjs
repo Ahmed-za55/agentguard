@@ -186,7 +186,7 @@ async function main() {
       policyEvaluation.decision !== "DENY";
 
     const output = {
-      schema_version: "1.1.0",
+      schema_version: "1.1.1",
       ...result,
       summary: result.summary || { unknown_mode: 0 },
       redTeamReport,
