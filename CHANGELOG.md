@@ -2,6 +2,10 @@
 
 All notable changes to **AgentGuard** are documented in this file.
 
+## [Unreleased]
+
+- Fixed canonical recursive SHA-256 key-order sorting (preserving array order) and missing `peer_policy.mode` mapping to `LLM03-unknown` / `summary.unknown_mode` (commit `05a2fff`).
+
 ## [1.0.2] - 2026-12-19
 
 - Delivered 12 real-world and adversarial calibration fixes across LLM01, LLM02, LLM06, BRIDGE-01, peer-depth tracking, manifest display, and prompt-injection scanning. Shared cues and repeated consent-card findings are deduplicated; real exfiltration and write actions remain detectable.

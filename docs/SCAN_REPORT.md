@@ -66,3 +66,36 @@ Run 1 reached 32 / 49 sites (17 unreachable/timeout); 29 / 32 passed conformance
 Notable real `LLM06` actions surfaced were `issue_deletion_receipt`, `submit_local_dsar`, `submit_company_dsar`, `submit_local_claim`, `claim_lost_item`, and `remove_from_list`.
 
 For repeatability, 6 sites were reachable across both immediate back-to-back runs; the rest timed out or were rate-limited on Run 2. All 6 had 0 score drift, 0 grade drift, and 0 SHA-256 drift. This is a small repeatability sample (`n=6`).
+
+## Dec 24, 2026 Full Rayo Scan (v1.1.1, commit 05a2fff)
+
+- **Index Metadata:** `schema_version: "1.1.1"`, `indexGeneratedAt: 2026-12-24T10:29:44.128Z`, `indexSha256: F147C4B663036AE3EFE7E356B740DE4812F0EDC0CBF49500EFA59F131B627080`, `562` unique HTTPS `n.site` URLs (`607` networks / `884` edges in Rayo index).
+
+### Depth-0 Summary
+- **Reachability & Conformance:** `553 / 562 (98.4%)` reachable, `9` timeouts reported as `unknown` (excluded from conformance rate, not counted as `fail`), `481 / 553 (87.0%)` conformance PASS.
+- **Grades:** `A+ 296 (53.5%)` · `A 76 (13.7%)` · `B 73 (13.2%)` · `C 56 (10.1%)` · `D 36 (6.5%)` · `F 16 (2.9%)`.
+- **Peer Policy Modes:** `closed: 503`, `undefined: 15`, `open: 13`, `allowlist: 7`, `consent: 5`, `open_listed: 4`, and `1` each of `ask`, `open-read-only`, `consent-gated`, `consent-required`, `allow-with-consent`, `prompt` (`25` `unknownModeSites`).
+- **Direct Hidden-Unicode Traps:** `3 / 3` caught with `0` false positives across `550` normal sites.
+
+### Dec 19 vs Dec 24 Overlap Comparison
+
+| Metric | Dec 19 (`v1.0.2`) | Dec 24 (`v1.1.1`) | Notes |
+| :--- | :--- | :--- | :--- |
+| Index size | `428` sites | `562` sites | `+142` new sites |
+| Overlapping subset | `420` reachable | `412` reachable (`8` `unknown`/unreachable) | `420` overlapping sites |
+| Conformance PASS (same subset) | `366 / 420 (87.1%)` | `359 / 412 (87.1%)` | Tied on the same subset |
+
+### Depth-2 Summary (`241` peer-linked targeted, `235` completed, `6` errors)
+- **Direct Grades:** `A+ 100 · A 45 · B 30 · C 33 · D 19 · F 8`
+- **Effective Grades:** `A+ 68 (-32%) · A 32 (-29%) · B 44 · C 19 · D 36 (~1.9×) · F 36 (4.5×)`
+- **Transitive Impact:** `97 / 235 (41.3%)` dropped score; `206` with transitive findings; `11` sites transitively exposed to hidden-Unicode traps.
+
+**Sites scoring `>= 85` directly while hiding downstream risk (`48 / 235`, `20.4%`):**
+
+| Downstream signal | Sites | Share of 48 |
+| :--- | :--- | :--- |
+| Hidden-Unicode trap | 7 | 14.6% |
+| Non-Unicode critical | 11 | 22.9% |
+| High-only | 30 | 62.5% |
+
+- **Offline Test Corpus:** See [`docs/TEST_CORPUS.md`](TEST_CORPUS.md) — `1,019 / 1,031 (98.8%)` passing (`12 known gaps, 0 silent`), kept explicitly separate from live website scans.
