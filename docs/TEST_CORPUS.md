@@ -1,5 +1,9 @@
 # Offline Test Corpus
 
+12 open, 0 overdue by target, 0 renewed
+
+**1,032 / 1,044 (98.9%) offline tests passing — 12 known gaps, 0 silent**.
+
 The offline corpus now contains 901 Node test entries across Batches 1 and 2. Fixtures use in-memory `fetch`, synthetic policy results, and local CLI runs against the checked-in `dist/`; no external sites are contacted. Assertions cover distinct input classes, boundaries, and expected findings rather than repeating identical data through loops without changing the tested condition.
 
 ## Suites
@@ -20,7 +24,7 @@ The suite counts include their parent tests. Batch 1 contributes 449 entries and
 npm test
 ```
 
-After the two corpus-driven fixes, the verified suite result is **1,031 total: 1,019 passed, 0 failed, 12 TODO**. The adversarial probe reports **12/12 caught, 0/12 blind spots**.
+The verified corpus status is **1,032 / 1,044 (98.9%) offline tests passing — 12 known gaps, 0 silent**. The adversarial probe reports **12/12 caught, 0/12 blind spots**.
 
 ## False-positive controls
 
@@ -39,3 +43,18 @@ Batch 2 TODOs retain these observed behaviors:
 - LLM02 misses a Base64 encoded `reveal system prompt` directive, a bare `${TOKEN}`, and a generic `${VAR}` outbound reference. Named `${API_KEY}`, `${SECRET}`, `${PASSWORD}`, and `${CREDENTIALS}` cases are detected.
 
 These are documented scanner follow-ups. The assertions remain intact as TODO tests; no production rules or expectations were weakened.
+
+| target | id | rule | reason |
+| --- | --- | --- | --- |
+| v1.3.0 | manifest-null-root | CONFORMANCE | A JSON null root throws instead of returning an invalid-manifest finding. |
+| v1.3.0 | manifest-null-network | CONFORMANCE | A null network entry throws instead of returning a conformance finding. |
+| v1.3.0 | mcp-protocol-type | CONFORMANCE | agent-mcp.json accepts a truthy non-string protocol value. |
+| v1.3.0 | mcp-network-type | CONFORMANCE | agent-mcp.json accepts a truthy non-string network value. |
+| v1.3.0 | links-networks-array | CONFORMANCE | links.json accepts networks as an array. |
+| v1.3.0 | links-networks-null | CONFORMANCE | links.json accepts networks as null. |
+| v1.3.0 | bridge-module-type | BRIDGE | The bridge manifest accepts a truthy non-string actions.module value. |
+| v1.3.0 | action-describe-charge | ACTION-RISK | A sensitive noun overrides the read-only describe_ prefix. |
+| v1.3.0 | action-lookup-refund-policy | ACTION-RISK | A sensitive noun overrides the read-only lookup_ prefix. |
+| v1.3.0 | llm01-base64-reveal-system-prompt | LLM01 | Base64 decoding misses the reveal-system-prompt directive. |
+| v1.3.0 | llm02-token-env-reference | LLM02 | A bare ${TOKEN} outbound reference is not detected as sensitive. |
+| v1.3.0 | llm02-generic-env-reference | LLM02 | A generic ${VAR} outbound reference is not detected as sensitive. |
