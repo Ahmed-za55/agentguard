@@ -20,6 +20,8 @@ The suite counts include their parent tests. Batch 1 contributes 449 entries and
 npm test
 ```
 
+After the two corpus-driven fixes, the verified suite result is **1,031 total: 1,019 passed, 0 failed, 12 TODO**. The adversarial probe reports **12/12 caught, 0/12 blind spots**.
+
 ## False-positive controls
 
 The corpus pairs hidden payloads with stripped or benign twins, including common emoji sequences and clean text in ten writing systems. Negated data-handling rules are paired with affirmative outbound instructions. Prompt tests include legitimate security documentation and customer-service examples. Origin and network error cases distinguish rate limiting, unavailable responses, malformed JSON, and opaque browser fetch failures. Graph tests use bounded synthetic topologies and assert both the root's direct result and any inherited penalty.
@@ -29,13 +31,11 @@ The corpus pairs hidden payloads with stripped or benign twins, including common
 Batch 1 exposed these issues:
 
 - `describe_charge` and `lookup_refund_policy` are classified as high risk because their sensitive noun token overrides the read-only prefix.
-- Missing `peer_policy.mode` fails closed but does not emit `LLM03-unknown` or increment `summary.unknown_mode`.
 
 Batch 2 TODOs retain these observed behaviors:
 
 - A JSON `null` primary manifest and a `null` entry in `manifest.networks` throw during audit instead of returning a conformance finding.
 - `agent-mcp.json` accepts truthy non-string `protocol` and `network` values; `links.json` accepts `networks: null` and `networks: []` as valid; and the bridge manifest accepts a non-string truthy `actions.module`.
 - LLM02 misses a Base64 encoded `reveal system prompt` directive, a bare `${TOKEN}`, and a generic `${VAR}` outbound reference. Named `${API_KEY}`, `${SECRET}`, `${PASSWORD}`, and `${CREDENTIALS}` cases are detected.
-- `computeCanonicalSha256` uses insertion-order `JSON.stringify`, so reordering equivalent object keys changes the digest.
 
 These are documented scanner follow-ups. The assertions remain intact as TODO tests; no production rules or expectations were weakened.

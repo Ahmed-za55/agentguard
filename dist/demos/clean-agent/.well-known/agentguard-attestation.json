@@ -2,8 +2,8 @@
   "payload": {
     "schema": "agentguard-attestation/v1",
     "issuer": "AgentGuard Reference Signer",
-    "issuedAt": "2026-11-26T21:25:43.481Z",
-    "expiresAt": "2027-11-26T21:25:43.481Z",
+    "issuedAt": "2026-12-24T17:46:49.035Z",
+    "expiresAt": "2027-12-24T17:46:49.035Z",
     "subject": {
       "url": "https://novabio.example/agent-site/",
       "brand": "NovaBio Research Assistant",
@@ -11,26 +11,27 @@
       "directScore": 100,
       "effectiveScore": 100,
       "grade": "A+",
-      "manifestSha256": "33cabe851c2a29d97572beada104e9834e3c07d04232244f39c5cbdc6915b28a",
+      "manifestSha256": "b56fd47368e607a90039559148e8a365fdf5be1b1d282fc6c385106acd9db146",
       "owaspSummary": {
         "LLM01": 0,
         "LLM02": 0,
         "LLM03": 0,
         "LLM06": 0,
+        "LLM10": 0,
         "OAW-0.3": 0
       }
     }
   },
-  "signature": "d5EbBwC-iwIIB7jf9gG2mUo3dHjy9V8kryM9HaKn_BdVHM5I1JMYJPc9nkBKkx1lzjJt6FMILL1S5kZx1JTvwQ",
+  "signature": "ZnCLSwp61G2VLyMK2W9YO8YWAVbKzEiUWZcMiu5pghS3CWHv65g1YdONrVONPFeHWOijDyizh23R3Eh7fLMolQ",
   "publicKeyJwk": {
     "key_ops": [
       "verify"
     ],
     "ext": true,
     "kty": "EC",
-    "x": "MmgrncRdZ10EJ_7CVAqcj2XrTofaZ37BF8Sfehk9i9I",
-    "y": "ArWUBh1hLAIoXuGaZDFJ37_OH0jYMnH6zfewwbjh0I4",
+    "x": "N9lC9Ev4wnhk-brTb0ffQgk0BJhop3KzXnRIeczVx_Q",
+    "y": "-kaVzmL7Vch_tNHafw5TBpe2cVvITV6KnN55eNQmqCE",
     "crv": "P-256"
   },
-  "keyId": "b3cfe1ced99ff74d"
+  "keyId": "5414955bf434845a"
 }

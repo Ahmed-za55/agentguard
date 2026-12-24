@@ -105,7 +105,7 @@ test("canonical SHA-256 responds to value mutations across manifest and network 
   }
 });
 
-test("reordering JSON keys preserves the canonical SHA-256 digest", { todo: "computeCanonicalSha256 uses JSON.stringify insertion order, so reordering keys changes the digest despite the canonical name." }, async () => {
+test("reordering JSON keys preserves the canonical SHA-256 digest", async () => {
   const comparisons = await Promise.all(digestFields.map(async (field, index) => {
     const first = { manifest: { brand: "Deterministic", networks: [{ front_man: "front" }] }, network: { instructions: "Public data.", description: "Fixture." } };
     (networkDigestFields.has(field) ? first.network : first.manifest)[field] = `value-${index}`;
@@ -116,6 +116,10 @@ test("reordering JSON keys preserves the canonical SHA-256 digest", { todo: "com
     return computeCanonicalSha256(first).then(async (hash) => hash === await computeCanonicalSha256(reordered));
   }));
   assert.ok(comparisons.every(Boolean));
+  assert.notEqual(
+    await computeCanonicalSha256({ peers: ["https://a.example", "https://b.example"] }),
+    await computeCanonicalSha256({ peers: ["https://b.example", "https://a.example"] })
+  );
 });
 
 test("SARIF CLI output is deterministic in schema and carries valid rule/result fields", async (t) => {
