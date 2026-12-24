@@ -24,10 +24,13 @@ test("canonical peer modes stay canonical and noncanonical strings are explicitl
       assert.equal(result.summary.schema_version, "1.1.1");
     });
   }
-  await t.test("missing peer_policy.mode is counted as an unknown mode", { todo: "Known gap: missing mode is fail-closed as LLM03 but is not emitted as LLM03-unknown or counted." }, async () => {
+  await t.test("missing peer_policy.mode is counted as an unknown mode", async () => {
     const manifest = makeManifest();
     delete manifest.peer_policy.mode;
     const result = await auditFixture({ manifest });
+    const finding = result.findings.find((item) => item.owaspId === "LLM03-unknown");
+    assert.equal(finding?.severity, "critical");
+    assert.match(finding?.evidence || "", /undefined/);
     assert.equal(result.summary.unknown_mode, 1);
   });
 });

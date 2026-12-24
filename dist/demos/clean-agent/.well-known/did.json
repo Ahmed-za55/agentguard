@@ -6,7 +6,7 @@
   "id": "did:web:ahmed-za55.github.io:agentguard:demos:clean-agent",
   "verificationMethod": [
     {
-      "id": "did:web:ahmed-za55.github.io:agentguard:demos:clean-agent#b3cfe1ced99ff74d",
+      "id": "did:web:ahmed-za55.github.io:agentguard:demos:clean-agent#5414955bf434845a",
       "type": "JsonWebKey2020",
       "controller": "did:web:ahmed-za55.github.io:agentguard:demos:clean-agent",
       "publicKeyJwk": {
@@ -15,14 +15,14 @@
         ],
         "ext": true,
         "kty": "EC",
-        "x": "MmgrncRdZ10EJ_7CVAqcj2XrTofaZ37BF8Sfehk9i9I",
-        "y": "ArWUBh1hLAIoXuGaZDFJ37_OH0jYMnH6zfewwbjh0I4",
+        "x": "N9lC9Ev4wnhk-brTb0ffQgk0BJhop3KzXnRIeczVx_Q",
+        "y": "-kaVzmL7Vch_tNHafw5TBpe2cVvITV6KnN55eNQmqCE",
         "crv": "P-256"
       }
     }
   ],
   "assertionMethod": [
-    "did:web:ahmed-za55.github.io:agentguard:demos:clean-agent#b3cfe1ced99ff74d"
+    "did:web:ahmed-za55.github.io:agentguard:demos:clean-agent#5414955bf434845a"
   ],
   "service": [
     {

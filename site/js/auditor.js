@@ -256,7 +256,7 @@ function rateLimitAdvice(name) {
 }
 
 function unknownPeerMode(mode) {
-  return typeof mode === "string" && !new Set(["closed", "open", "allowlist", "consent"]).has(mode);
+  return !new Set(["closed", "open", "allowlist", "consent"]).has(mode);
 }
 
 function textVariants(text) {
@@ -295,7 +295,17 @@ function addHiddenUnicodeFinding(addFinding, label, hidden) {
  * Compute canonical SHA-256 hex digest using Web Crypto API.
  */
 export async function computeCanonicalSha256(payloadObj) {
-  const canonical = JSON.stringify(payloadObj);
+  const sortObjectKeys = (value) => {
+    if (Array.isArray(value)) return value.map(sortObjectKeys);
+    if (value && typeof value === "object") {
+      return Object.keys(value).sort().reduce((sorted, key) => {
+        sorted[key] = sortObjectKeys(value[key]);
+        return sorted;
+      }, {});
+    }
+    return value;
+  };
+  const canonical = JSON.stringify(sortObjectKeys(payloadObj));
   const bytes = new TextEncoder().encode(canonical);
   const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest))
