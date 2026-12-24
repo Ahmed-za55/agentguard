@@ -89,6 +89,7 @@ export function analyzeConsentCardPayload(
   }
 
   return {
+    schema_version: "1.1.1",
     partnerLabel,
     partnerHost,
     totalChars,

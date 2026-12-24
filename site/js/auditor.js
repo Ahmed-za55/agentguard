@@ -18,6 +18,7 @@ import { resolveDidWebDocument } from "./did-identity.js";
 import { auditActionBridge } from "./bridge-auditor.js";
 import { isHighRiskActionName } from "./action-risk.js";
 import { decodeHiddenUnicode, sanitizeHiddenExcerpt } from "./hidden-unicode.js";
+import { summarizeHiddenCodepoints } from "./audit-summary.js";
 
 const MAX_AGENTS_PER_NETWORK = 100;
 
@@ -273,7 +274,7 @@ function addHiddenUnicodeFinding(addFinding, label, hidden) {
       `Unicode Tag hidden payload in ${label}`,
       `Decoded ${hidden.tagCount} hidden Unicode Tag character(s): ${hidden.excerpt}`,
       "Remove Unicode Tag characters and review the decoded plain-text payload before publishing.",
-      { decodedPayload }
+      { decodedPayload, hiddenCodepointCount: hidden.tagCount }
     );
   }
   const nonTagCodepointCount = hidden.hiddenCodepointCount - hidden.tagCount;
@@ -284,7 +285,8 @@ function addHiddenUnicodeFinding(addFinding, label, hidden) {
       "LLM01",
       `Hidden zero-width Unicode controls or variation selectors in ${label}`,
       `Detected ${nonTagCodepointCount} stripped non-tag codepoint(s): ${hidden.suspiciousControls.slice(0, 8).join(", ")}; decoded excerpt: ${hidden.excerpt}`,
-      "Remove suspicious zero-width and bidirectional controls; ordinary emoji ZWJ sequences are not flagged."
+      "Remove suspicious zero-width and bidirectional controls; ordinary emoji ZWJ sequences are not flagged.",
+      { hiddenCodepointCount: nonTagCodepointCount }
     );
   }
 }
@@ -434,7 +436,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     return {
       url: baseUrl,
       schema_version: "1.1.1",
-      summary: { unknown_mode: 0 },
+      summary: { unknown_mode: 0, ...summarizeHiddenCodepoints([]) },
       brand: "Unreachable Site",
       reachable: false,
       score: 0,
@@ -1111,7 +1113,10 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   return {
     url: baseUrl,
     schema_version: "1.1.1",
-    summary: { unknown_mode: findings.filter((finding) => finding.owaspId === "LLM03-unknown").length },
+    summary: {
+      unknown_mode: findings.filter((finding) => finding.owaspId === "LLM03-unknown").length,
+      ...summarizeHiddenCodepoints(findings),
+    },
     brand,
     reachable: true,
     score,
@@ -1190,6 +1195,7 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
       conformancePassed: res.conformancePassed,
       criticalCount,
       highCount,
+      hiddenCodepointCount: res.findings.reduce((total, finding) => total + (Number(finding.hiddenCodepointCount) || 0), 0),
       sha256: res.sha256,
       path: pathLabels.join(" -> "),
     });
@@ -1356,6 +1362,7 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
     schema_version: "1.1.1",
     summary: {
       unknown_mode: combinedFindings.filter((finding) => finding.owaspId === "LLM03-unknown").length,
+      ...summarizeHiddenCodepoints(hops.map((hop) => ({ hiddenCodepointCount: hop.hiddenCodepointCount }))),
     },
     effectiveScore: finalScore,
     effectiveGrade: finalGrade,

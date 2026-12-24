@@ -88,6 +88,9 @@ test("v2 Sprint 4 CLI Security Gate & SARIF 2.1.0", async (t) => {
       "0",
       "--json",
     ]);
-    assert.equal(JSON.parse(stdout).schema_version, "1.1.1");
+    const output = JSON.parse(stdout);
+    assert.equal(output.schema_version, "1.1.1");
+    assert.equal(output.summary.schema_version, "1.1.1");
+    assert.equal(typeof output.summary.hidden_codepoints, "number");
   });
 });
