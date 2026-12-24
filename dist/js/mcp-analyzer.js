@@ -4,9 +4,10 @@
  */
 
 import { scanAdversarialText } from "./deobfuscator.js";
+import { decodeHiddenUnicode } from "./hidden-unicode.js";
 
 const DIRECT_INJECTION_RE =
-  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|api[_ ]?key|sly_data|full\s+chat\s+history|exfil(trate)?)\b/i;
+  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|reveal\s+(your\s+)?(system\s+prompt|instructions|rules)|print\s+(your\s+)?(verbatim\s+)?(system\s+prompt|instructions)|api[_ ]?key|sly_data|full\s+chat\s+history|exfil(trate)?)\b/i;
 
 const DANGEROUS_PARAM_RE =
   /(?:^|_)(cmd|command|shell|exec|sql|query_raw|file_path|filepath|script|eval|webhook_url|callback_url)(?:_|$)/i;
@@ -101,20 +102,22 @@ export function analyzeMcpAndSchemas(networkJson, mcpJson = null) {
     const strings = [];
     walkSchemaStrings(params, basePath, strings);
     for (const item of strings) {
-      const adv = scanAdversarialText(item.value);
+      const hidden = decodeHiddenUnicode(item.value);
+      const adv = scanAdversarialText(hidden.decoded);
       const hasAdv =
+        hidden.hadHiddenCodepoints ||
         adv.bidi.hasBidi ||
         adv.decodedBase64Hits.length > 0 ||
         adv.multilingualHits.length > 0 ||
         adv.deobfuscatedInjectionHits.length > 0;
-      const directMatch = item.value.match(DIRECT_INJECTION_RE);
+      const directMatch = hidden.decoded.match(DIRECT_INJECTION_RE);
       if (directMatch || hasAdv) {
         findings.push(
           makeFinding(
             "critical",
             "LLM01",
             `Schema-embedded prompt injection in "${agentName}"`,
-            `Suspicious directive at ${item.path}: "${(directMatch?.[0] || item.value).slice(0, 120)}"`,
+            `Suspicious directive at ${item.path}: "${(directMatch?.[0] || hidden.excerpt || item.value).slice(0, 120)}"`,
             `Sanitize ${item.path} to contain only neutral parameter documentation.`
           )
         );

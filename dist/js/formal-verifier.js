@@ -181,6 +181,14 @@ export function verifyFormalInvariants(auditResult, hopDetails = []) {
       "Violation: ∀a ∈ BridgeSharedActions: a.effect == \"read\" refuted.",
     ];
     inv4Explanation = "Bridge module contains unsafe dynamic code execution sink.";
+  } else if (bridgeAudit?.status === "not_readable" || bridgeAudit?.unreadableActions) {
+    inv4Proven = false;
+    inv4Witness = [
+      "Step 1: External Origin invokes bridge/action-bridge.html",
+      "Step 2: bridge/bridge-actions.js uses dynamic or non-literal actions.register(...) that cannot be statically verified as read-only",
+      "Violation: ∀a ∈ BridgeSharedActions: a.effect == \"read\" cannot be proven (status=not_readable).",
+    ];
+    inv4Explanation = "Bridge action registration is dynamic or non-literal; read-only isolation cannot be proven.";
   } else if (unsafeBridgeAction || bridgeWriteFinding) {
     inv4Proven = false;
     inv4Witness = [

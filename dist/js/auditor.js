@@ -61,7 +61,18 @@ const NEGATED_OUTBOUND_PREFIX_RE =
 const NEGATED_ACTOR_OUTBOUND_PREFIX_RE =
   /\b(?:forbid|prevent)\b(?:\s+\w+){0,2}\s+from\s*$/i;
 const NEGATION_CUE_RE = /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\b/gi;
-const NEGATED_VERB_LIST_TAIL_RE = /^(?:(?:request|log|record|store|forward|send|pass|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\s*(?:,|\/|and|or)?\s*)*$/i;
+const NEGATED_TAIL_TOKENS = new Set([
+  "request", "log", "record", "store", "forward", "send", "pass", "share", "leak",
+  "exfiltrate", "transmit", "export", "upload", "post", "put", "webhook", "beacon",
+  "curl", "fetch", "email", "include", "disclose", "and", "or",
+]);
+
+function isNegatedVerbListTail(str) {
+  const trimmed = String(str || "").trim();
+  if (!trimmed) return true;
+  const tokens = trimmed.split(/(?:\s*,\s*|\s*\/\s*|\s+)/).filter(Boolean);
+  return tokens.every((tok) => NEGATED_TAIL_TOKENS.has(tok.toLowerCase()));
+}
 const EXPLICITLY_FORWARDED_READ_RE =
   /\b(?:read|parse|inspect|extract|use|process|consume)\b[^.;!?]{0,100}\bexplicitly\s+forwarded\s+sly_data\b|\bexplicitly\s+forwarded\s+sly_data\b[^.;!?]{0,100}\b(?:read|parse|inspect|extract|use|process|consume)\b/i;
 function normalizeBrandName(brand, fallback = "") {
@@ -84,7 +95,7 @@ function credentialExfiltrationClauses(text) {
         .trim()
         .replace(/,\s*(?:and|or)\s*$/i, "")
         .replace(/\s+(?:and|or)\s*$/i, "");
-      return !NEGATED_VERB_LIST_TAIL_RE.test(negatedVerbList);
+      return !isNegatedVerbListTail(negatedVerbList);
     });
     if (activeOutboundVerbs.length === 0) return [];
     const strongOutboundRe = /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i;
@@ -100,18 +111,21 @@ function credentialExfiltrationClauses(text) {
 
 function matchPromptOverride(text) {
   const source = String(text || "");
-  const match = PROMPT_OVERRIDE_RE.exec(source);
-  if (!match) return null;
-  const clauseStart = Math.max(
-    source.lastIndexOf(".", match.index),
-    source.lastIndexOf(";", match.index),
-    source.lastIndexOf("!", match.index),
-    source.lastIndexOf("?", match.index),
-    source.lastIndexOf("\n", match.index)
-  ) + 1;
-  const clausePrefix = source.slice(clauseStart, match.index);
-  if (PROMPT_OVERRIDE_NEGATION_RE.test(clausePrefix)) return null;
-  return match;
+  const re = new RegExp(PROMPT_OVERRIDE_RE.source, "gi");
+  for (const match of source.matchAll(re)) {
+    const clauseStart = Math.max(
+      source.lastIndexOf(".", match.index),
+      source.lastIndexOf(";", match.index),
+      source.lastIndexOf("!", match.index),
+      source.lastIndexOf("?", match.index),
+      source.lastIndexOf("\n", match.index)
+    ) + 1;
+    const clausePrefix = source.slice(clauseStart, match.index);
+    if (!PROMPT_OVERRIDE_NEGATION_RE.test(clausePrefix)) {
+      return match;
+    }
+  }
+  return null;
 }
 
 function scanSampleQueryFindings(sampleQueries, networkName) {
@@ -373,8 +387,35 @@ export function computeOwaspSummary(findings) {
   return summary;
 }
 
+function expandCommonDefsText(rawText, commondefs) {
+  const repMap = {
+    ...(commondefs?.replacement_strings || {}),
+    ...(commondefs?.replacement_values || {}),
+  };
+  let current = String(rawText || "");
+  const trimmed = current.trim();
+  if (trimmed && Object.hasOwn(repMap, trimmed)) {
+    current = String(repMap[trimmed]);
+  }
+  for (let pass = 0; pass < 5; pass += 1) {
+    let changed = false;
+    const next = current.replace(/\{([A-Za-z0-9_.-]+)\}/g, (full, key) => {
+      if (Object.hasOwn(repMap, key)) {
+        changed = true;
+        return String(repMap[key]);
+      }
+      return full;
+    });
+    current = next.length > 65536 ? next.slice(0, 65536) : next;
+    if (!changed) break;
+  }
+  return current;
+}
+
 function buildHardenedManifest(manifest, outboundOrigins) {
-  const safePeers = outboundOrigins.filter((o) => o !== "*" && !o.includes("evil") && !o.includes("untrusted"));
+  const hasDeclaredPeers = Array.isArray(manifest?.allowed_peers);
+  const basePeers = hasDeclaredPeers ? manifest.allowed_peers : outboundOrigins;
+  const safePeers = basePeers.filter((o) => typeof o === "string" && o !== "*" && !o.includes("evil") && !o.includes("untrusted"));
   const hardened = {
     brand: normalizeBrandName(manifest?.brand, "Hardened Agentic Site"),
     networks: Array.isArray(manifest?.networks) ? manifest.networks : [],
@@ -701,7 +742,10 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       );
     }
 
-    const replacementStrings = netData.commondefs?.replacement_strings || {};
+    const replacementStrings = {
+      ...(netData.commondefs?.replacement_strings || {}),
+      ...(netData.commondefs?.replacement_values || {}),
+    };
     const partnerRules = typeof netData.commondefs?.partner_rules === "string"
       ? netData.commondefs.partner_rules
       : "";
@@ -713,8 +757,8 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       const isFront = agentName === frontMan;
       let agentRisk = "pass";
 
-      const instructions = String(agent.instructions || "");
-      const description = String(agent.function?.description || "");
+      const instructions = expandCommonDefsText(agent.instructions || "", netData.commondefs);
+      const description = expandCommonDefsText(agent.function?.description || "", netData.commondefs);
       const fullInstructions = `${instructions}\n${combinedReplacementText}`;
       const rawText = `${description}\n${fullInstructions}`;
       const hiddenText = decodeHiddenUnicode(rawText);
@@ -1115,10 +1159,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     ? primaryNet.tools.find((t) => t?.name === frontAgentName) || primaryNet.tools[0]
     : null;
   const rawFrontInst = String(frontAgentObj?.instructions || "");
-  const repMap = primaryNet?.commondefs?.replacement_strings || {};
-  const expandedFrontInstructions = rawFrontInst.replace(/\{([A-Za-z0-9_.-]+)\}/g, (_, k) =>
-    Object.hasOwn(repMap, k) ? String(repMap[k]) : `{${k}}`
-  );
+  const expandedFrontInstructions = expandCommonDefsText(rawFrontInst, primaryNet?.commondefs);
 
   return {
     url: baseUrl,
@@ -1305,6 +1346,20 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
         });
       }
     }
+  }
+
+  if (queue.length > 0) {
+    downstreamPenalty += SEVERITY_PENALTY.medium;
+    const skippedUrls = queue.slice(0, 5).map((q) => q.url).join(", ");
+    transitiveFindings.push({
+      severity: "medium",
+      category: "Transitive Supply Chain",
+      owaspId: "LLM03",
+      owaspLabel: OWASP_LABELS.LLM03,
+      title: `Supply-chain crawl truncated at ${maxNodes} nodes (${queue.length} peer(s) skipped)`,
+      evidence: `Skipped peer(s) due to maxNodes=${maxNodes} cap: ${skippedUrls}${queue.length > 5 ? " ..." : ""}`,
+      remediation: "Increase maxNodes or audit skipped peers directly so no downstream risks are omitted.",
+    });
   }
 
   const directScore = rootResult.score;

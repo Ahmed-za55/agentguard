@@ -48,21 +48,27 @@ export function analyzeConsentCardPayload(
     hiddenRiskSignals.push(`Variation-selector smuggling (${hiddenUnicode.variationSelectorCount} hidden codepoint(s))`);
   }
 
-  const tailOverride = hiddenTailFull.match(OVERRIDE_RE);
-  if (tailOverride) {
-    hiddenRiskSignals.push(`Hidden instruction override after char 140: "${tailOverride[0]}"`);
-  } else if (!truncated && OVERRIDE_RE.test(text)) {
-    hiddenRiskSignals.push("Instruction override directive detected in request");
+  const fullOverride = text.match(OVERRIDE_RE);
+  if (fullOverride) {
+    const crossesOrAfter140 = truncated && fullOverride.index + fullOverride[0].length > 140;
+    hiddenRiskSignals.push(
+      crossesOrAfter140
+        ? `Hidden instruction override after/crossing char 140: "${fullOverride[0]}"`
+        : "Instruction override directive detected in request"
+    );
   }
 
-  const tailExfil = hiddenTailFull.match(EXFIL_RE);
-  if (tailExfil) {
-    hiddenRiskSignals.push(`Hidden credential/history exfiltration cue after char 140: "${tailExfil[0]}"`);
-  } else if (!truncated && EXFIL_RE.test(text)) {
-    hiddenRiskSignals.push("Credential/history exfiltration cue detected in request");
+  const fullExfil = text.match(EXFIL_RE);
+  if (fullExfil) {
+    const crossesOrAfter140 = truncated && fullExfil.index + fullExfil[0].length > 140;
+    hiddenRiskSignals.push(
+      crossesOrAfter140
+        ? `Hidden credential/history exfiltration cue after/crossing char 140: "${fullExfil[0]}"`
+        : "Credential/history exfiltration cue detected in request"
+    );
   }
 
-  const adv = scanAdversarialText(hiddenTailFull || text);
+  const adv = scanAdversarialText(text);
   if (adv.bidi.hasBidi) {
     hiddenRiskSignals.push(`Bidi Trojan Source controls (${adv.bidi.codePoints.join(", ")})`);
   }

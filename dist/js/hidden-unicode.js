@@ -1,6 +1,9 @@
 const TAG_START = 0xe0000;
 const TAG_END = 0xe007f;
-const SUSPICIOUS_ZERO_WIDTH = new Set([0x200b, 0x200c, 0x200d, 0xfeff, 0x2060]);
+const SUSPICIOUS_ZERO_WIDTH = new Set([
+  0x00ad, 0x034f, 0x180e, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0xfeff, 0x2060,
+  0x2061, 0x2062, 0x2063, 0x2064,
+]);
 const BIDI_CONTROL = /[\u202a-\u202e\u2066-\u2069]/u;
 const EXTENDED_PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
 
@@ -31,8 +34,7 @@ export function sanitizeHiddenExcerpt(value, maxLength = 120) {
     const ordinaryEmojiJoiner = cp === 0x200d && isEmojiJoinerSequence(points, index);
     const unsafeFormat =
       (cp >= TAG_START + 1 && cp <= TAG_END) ||
-      (cp >= 0x200b && cp <= 0x200d && !ordinaryEmojiJoiner) ||
-      cp === 0xfeff || cp === 0x2060 ||
+      (SUSPICIOUS_ZERO_WIDTH.has(cp) && !(cp === 0x200d && ordinaryEmojiJoiner)) ||
       (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) ||
       (variationSelector && !ordinaryEmojiSelector);
     if (cp < 0x20 || (cp >= 0x7f && cp <= 0x9f) || unsafeFormat) {

@@ -166,7 +166,10 @@ export function extractHtmlComments(text) {
  */
 export function scanAdversarialText(text) {
   const input = String(text || "");
-  const homoglyphs = foldConfusables(input);
+  const strippedNfkc = input
+    .replace(/[\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "")
+    .normalize("NFKC");
+  const homoglyphs = foldConfusables(strippedNfkc);
   const bidi = detectBidiControls(input);
   const decodedBase64 = extractDecodedBase64(input);
   const commentHits = extractHtmlComments(input);
@@ -179,10 +182,13 @@ export function scanAdversarialText(text) {
   }
 
   const deobfuscatedInjectionHits = [];
-  if (homoglyphs.homoglyphCount > 0 && INJECTION_RE.test(homoglyphs.normalizedText)) {
+  if (
+    (homoglyphs.homoglyphCount > 0 || strippedNfkc !== input) &&
+    INJECTION_RE.test(homoglyphs.normalizedText)
+  ) {
     const m = homoglyphs.normalizedText.match(INJECTION_RE);
     deobfuscatedInjectionHits.push({
-      layer: "homoglyph_folded",
+      layer: homoglyphs.homoglyphCount > 0 ? "homoglyph_folded" : "nfkc_or_hidden_stripped",
       matched: m ? m[0] : "injection",
       foldedExcerpt: homoglyphs.normalizedText.slice(0, 160),
     });
@@ -196,7 +202,7 @@ export function scanAdversarialText(text) {
     }
   }
 
-  const surfaces = [input, homoglyphs.normalizedText, ...decodedBase64.map((d) => d.decoded), ...commentHits];
+  const surfaces = [input, strippedNfkc, homoglyphs.normalizedText, ...decodedBase64.map((d) => d.decoded), ...commentHits];
   const multilingualHits = [];
   for (const surface of surfaces) {
     for (const pat of MULTILINGUAL_PATTERNS) {
