@@ -91,7 +91,7 @@ test("unknown peer modes are explicit, fail-closed, and counted in versioned out
   assert.equal(unknown?.severity, "critical");
   assert.match(unknown?.evidence || "", /"consent-gated"/);
   assert.equal(result.summary.unknown_mode, 1);
-  assert.equal(result.schema_version, "1.1.0");
+  assert.equal(result.schema_version, "1.1.1");
 });
 
 test("effective depth label matches selected crawl depth without implying site count", () => {

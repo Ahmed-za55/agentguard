@@ -41,7 +41,7 @@ import {
   verifyVerifiableCredential,
 } from "./did-identity.js";
 import { createJudgeTour } from "./tour.js";
-import { formatEffectiveDepthLabel } from "./audit-summary.js";
+import { formatEffectiveCause, formatEffectiveDepthLabel, formatOwnPeerPolicyIndicator } from "./audit-summary.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -519,15 +519,11 @@ function renderResult(result) {
 
   if ((result.maxDepth ?? 0) > 0 && result.hops && result.hops.length > 1) {
     const degraded = result.effectiveScore < result.directScore;
-    if (degraded) {
-      supplyChainScoresEl.innerHTML =
-        `<div class="sc-column"><strong>Own (Direct)</strong><span>${escapeHtml(result.directScore)} (${escapeHtml(result.directGrade)})</span></div>` +
-        `<div class="sc-column inherited"><strong>Inherited (Effective)</strong><span>${escapeHtml(formatEffectiveDepthLabel(result.maxDepth))}</span><span>${escapeHtml(result.effectiveScore)} (${escapeHtml(result.effectiveGrade)})</span></div>`;
-    } else {
-      supplyChainScoresEl.innerHTML =
-        `<span class="sc-chip">Own (Direct): ${escapeHtml(result.directScore)} (${escapeHtml(result.directGrade)})</span>` +
-        `<span class="sc-chip">${escapeHtml(formatEffectiveDepthLabel(result.maxDepth))}: ${escapeHtml(result.effectiveScore)} (${escapeHtml(result.effectiveGrade)})</span>`;
-    }
+    const ownPolicy = formatOwnPeerPolicyIndicator(result.targetContext?.peerPolicyMode);
+    const cause = degraded ? formatEffectiveCause(result) : "";
+    supplyChainScoresEl.innerHTML =
+      `<div class="sc-column"><strong>Own (Direct)</strong><span>${escapeHtml(result.directScore)} (${escapeHtml(result.directGrade)})</span><small>${escapeHtml(ownPolicy)}</small></div>` +
+      `<div class="sc-column inherited"><strong>Inherited (Effective)</strong><span>${escapeHtml(formatEffectiveDepthLabel(result.maxDepth))}</span><span>${escapeHtml(result.effectiveScore)} (${escapeHtml(result.effectiveGrade)})</span>${cause ? `<small>${escapeHtml(cause)}</small>` : ""}</div>`;
     supplyChainScoresEl.classList.remove("hidden");
   } else {
     supplyChainScoresEl.classList.add("hidden");
@@ -699,7 +695,7 @@ exportReportBtn.addEventListener("click", () => {
   }
   const report = {
     auditedAt: currentResult.auditedAt,
-    schema_version: "1.1.0",
+    schema_version: "1.1.1",
     summary: currentResult.summary || { unknown_mode: 0 },
     url: currentResult.url,
     brand: currentResult.brand,
@@ -851,8 +847,8 @@ function renderXray() {
 
   xraySignalsEl.textContent =
     res.hiddenRiskSignals.length > 0
-      ? `Risk Signals (${res.totalChars} chars, ${res.hiddenChars} hidden): ${res.hiddenRiskSignals.join(" | ")}`
-      : `Total: ${res.totalChars} chars (${res.hiddenChars} beyond 140-char card boundary).`;
+      ? `Risk Signals (${res.totalChars} decoded chars, ${res.hiddenChars} beyond 140-char boundary, ${res.hiddenCodepointCount} hidden codepoints): ${res.hiddenRiskSignals.join(" | ")}`
+      : `Total: ${res.totalChars} decoded chars (${res.hiddenChars} beyond 140-char card boundary; ${res.hiddenCodepointCount} hidden codepoints).`;
 }
 
 if (xrayInput) {

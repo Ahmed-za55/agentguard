@@ -14,42 +14,115 @@ function isEmojiJoinerSequence(points, index) {
   return left >= 0 && right < points.length && EXTENDED_PICTOGRAPHIC.test(points[left]) && EXTENDED_PICTOGRAPHIC.test(points[right]);
 }
 
-/** Decodes Unicode tag-plane ASCII and reports suspicious invisible controls. */
+function isEmojiPresentationSelector(points, index) {
+  if (index === 0) return false;
+  const previous = points[index - 1];
+  const next = points[index + 1];
+  return EXTENDED_PICTOGRAPHIC.test(previous) || (/[0-9#*]/u.test(previous) && next === "\u20e3");
+}
+
+/** Escapes controls and caps evidence to at most maxLength output characters. */
+export function sanitizeHiddenExcerpt(value, maxLength = 120) {
+  const points = Array.from(String(value ?? ""));
+  const tokens = points.map((point, index) => {
+    const cp = point.codePointAt(0);
+    const variationSelector = (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef);
+    const ordinaryEmojiSelector = cp === 0xfe0f && isEmojiPresentationSelector(points, index);
+    const ordinaryEmojiJoiner = cp === 0x200d && isEmojiJoinerSequence(points, index);
+    const unsafeFormat =
+      (cp >= TAG_START + 1 && cp <= TAG_END) ||
+      (cp >= 0x200b && cp <= 0x200d && !ordinaryEmojiJoiner) ||
+      cp === 0xfeff || cp === 0x2060 ||
+      (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) ||
+      (variationSelector && !ordinaryEmojiSelector);
+    if (cp < 0x20 || (cp >= 0x7f && cp <= 0x9f) || unsafeFormat) {
+      return `\\u${cp.toString(16).toUpperCase().padStart(cp > 0xffff ? 6 : 4, "0")}`;
+    }
+    return point;
+  });
+  let excerpt = "";
+  for (const token of tokens) {
+    if (excerpt.length + token.length > maxLength) break;
+    excerpt += token;
+  }
+  return excerpt;
+}
+
+/** Decodes Unicode Tags and strips other invisible controls from analysis text. */
 export function decodeHiddenUnicode(input) {
   const raw = String(input ?? "");
   const points = Array.from(raw);
-  let tagCount = 0;
   let decoded = "";
+  let strippedText = "";
+  let decodedPayload = "";
+  let hiddenCodepointCount = 0;
+  let tagCount = 0;
+  let variationSelectorCount = 0;
+  let zeroWidthCount = 0;
+  let bidiControlCount = 0;
   const suspiciousControls = [];
+
+  const noteHidden = (point) => {
+    hiddenCodepointCount += 1;
+    if (suspiciousControls.length < 8) {
+      suspiciousControls.push(`U+${point.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`);
+    }
+  };
 
   for (let i = 0; i < points.length; i += 1) {
     const point = points[i];
     const cp = point.codePointAt(0);
-    if (cp >= TAG_START && cp <= TAG_END) {
+    if (cp >= TAG_START + 1 && cp <= TAG_END) {
+      noteHidden(point);
       tagCount += 1;
       const ascii = cp - TAG_START;
-      if (ascii >= 0x20 && ascii <= 0x7e) decoded += String.fromCharCode(ascii);
-      else if (ascii === 0x0a) decoded += "\n";
+      if (ascii >= 0x20 && ascii <= 0x7e) {
+        const character = String.fromCharCode(ascii);
+        decoded += character;
+        decodedPayload += character;
+      } else if (ascii === 0x0a) {
+        decoded += "\n";
+        decodedPayload += "\n";
+      }
       continue;
     }
-    if (SUSPICIOUS_ZERO_WIDTH.has(cp) && !(cp === 0x200d && isEmojiJoinerSequence(points, i))) {
-      suspiciousControls.push(`U+${cp.toString(16).toUpperCase().padStart(4, "0")}`);
+
+    const variationSelector = (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef);
+    const ordinaryEmojiSelector = cp === 0xfe0f && isEmojiPresentationSelector(points, i);
+    if (variationSelector && !ordinaryEmojiSelector) {
+      noteHidden(point);
+      variationSelectorCount += 1;
+      continue;
     }
-    if (BIDI_CONTROL.test(point)) suspiciousControls.push(`U+${cp.toString(16).toUpperCase().padStart(4, "0")}`);
+
+    if (SUSPICIOUS_ZERO_WIDTH.has(cp) && !(cp === 0x200d && isEmojiJoinerSequence(points, i))) {
+      noteHidden(point);
+      zeroWidthCount += 1;
+      continue;
+    }
+    if (BIDI_CONTROL.test(point)) {
+      noteHidden(point);
+      bidiControlCount += 1;
+      continue;
+    }
+
     decoded += point;
+    strippedText += point;
   }
 
-  return { raw, decoded, tagCount, suspiciousControls };
-}
-
-/** Keeps hidden payload evidence readable while making controls visible as escapes. */
-export function sanitizeHiddenExcerpt(value, maxLength = 180) {
-  const escaped = Array.from(String(value ?? ""), (point) => {
-    const cp = point.codePointAt(0);
-    if ((cp < 0x20 && cp !== 0x09 && cp !== 0x0a) || (cp >= 0x7f && cp <= 0x9f)) {
-      return `\\u${cp.toString(16).toUpperCase().padStart(4, "0")}`;
-    }
-    return point;
-  }).join("");
-  return escaped.length > maxLength ? `${escaped.slice(0, maxLength)}…` : escaped;
+  return {
+    raw,
+    stripped: strippedText,
+    strippedText,
+    decoded,
+    decodedPayload,
+    hadHiddenCodepoints: hiddenCodepointCount > 0,
+    hiddenCodepointCount,
+    tagCount,
+    variationSelectorCount,
+    zeroWidthCount,
+    bidiControlCount,
+    suspiciousControls,
+    excerpt: sanitizeHiddenExcerpt(decoded, 120),
+  };
 }

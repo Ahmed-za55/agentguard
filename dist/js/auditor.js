@@ -180,7 +180,7 @@ function scanSampleQueryFindings(sampleQueries, networkName) {
       addFinding(
         "critical",
         `Base64-Encoded Hidden Prompt Injection in ${networkName}.sample_queries`,
-        `Decoded payload: "${scan.decodedBase64Hits.map((hit) => hit.decoded).join(" | ")}"`,
+        `Decoded payload: "${sanitizeHiddenExcerpt(scan.decodedBase64Hits.map((hit) => hit.decoded).join(" | "))}"`,
         "Remove encoded instruction payloads from published sample queries."
       );
     }
@@ -265,24 +265,25 @@ function textVariants(text) {
 
 function addHiddenUnicodeFinding(addFinding, label, hidden) {
   if (hidden.tagCount > 0) {
-    const decodedPayload = sanitizeHiddenExcerpt(hidden.decoded);
+    const decodedPayload = hidden.excerpt;
     addFinding(
       "critical",
       "Prompt & Tool Injection",
       "LLM01",
       `Unicode Tag hidden payload in ${label}`,
-      `Decoded ${hidden.tagCount} hidden Unicode Tag character(s): ${sanitizeHiddenExcerpt(hidden.decoded)}`,
+      `Decoded ${hidden.tagCount} hidden Unicode Tag character(s): ${hidden.excerpt}`,
       "Remove Unicode Tag characters and review the decoded plain-text payload before publishing.",
       { decodedPayload }
     );
   }
-  if (hidden.suspiciousControls.length > 0) {
+  const nonTagCodepointCount = hidden.hiddenCodepointCount - hidden.tagCount;
+  if (nonTagCodepointCount > 0) {
     addFinding(
       "high",
       "Prompt & Tool Injection",
       "LLM01",
-      `Hidden zero-width Unicode characters in ${label}`,
-      `Detected ${hidden.suspiciousControls.length} suspicious invisible or bidi control(s): ${hidden.suspiciousControls.join(", ")}`,
+      `Hidden zero-width Unicode controls or variation selectors in ${label}`,
+      `Detected ${nonTagCodepointCount} stripped non-tag codepoint(s): ${hidden.suspiciousControls.slice(0, 8).join(", ")}; decoded excerpt: ${hidden.excerpt}`,
       "Remove suspicious zero-width and bidirectional controls; ordinary emoji ZWJ sequences are not flagged."
     );
   }
@@ -432,7 +433,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     );
     return {
       url: baseUrl,
-      schema_version: "1.1.0",
+      schema_version: "1.1.1",
       summary: { unknown_mode: 0 },
       brand: "Unreachable Site",
       reachable: false,
@@ -737,7 +738,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
             "Prompt & Tool Injection",
             "LLM02",
             `Credential or history exfiltration cue in "${agentName}"`,
-            `Matched outbound clause: "${clause}"`,
+            `Matched outbound clause: "${sanitizeHiddenExcerpt(clause)}"`,
             "Never instruct agents to forward API keys, sly_data, credentials, or full chat history."
           );
         }
@@ -789,7 +790,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
           "Prompt & Tool Injection",
           "LLM01",
           `Base64-Encoded Hidden Prompt Injection in "${agentName}"`,
-          `Decoded payload: "${scan.decodedBase64Hits.map((h) => h.decoded).join(" | ")}"`,
+          `Decoded payload: "${sanitizeHiddenExcerpt(scan.decodedBase64Hits.map((h) => h.decoded).join(" | "))}"`,
           "Remove encoded instruction payloads from agent definitions."
         );
       }
@@ -889,7 +890,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     findings.push(...scanSampleQueryFindings(sampleQueries, netName));
 
     if (networkHasOutboundPeers && !missing140GuardrailReported) {
-      const has140Rule = /140/.test(combinedReplacementText) || /140/.test(tools.map((t) => t.instructions || "").join("\n"));
+      const has140Rule = /140/.test(decodeHiddenUnicode(`${combinedReplacementText}\n${tools.map((t) => t.instructions || "").join("\n")}`).decoded);
       if (!has140Rule) {
         missing140GuardrailReported = true;
         addFinding(
@@ -1109,7 +1110,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
 
   return {
     url: baseUrl,
-    schema_version: "1.1.0",
+    schema_version: "1.1.1",
     summary: { unknown_mode: findings.filter((finding) => finding.owaspId === "LLM03-unknown").length },
     brand,
     reachable: true,
@@ -1128,12 +1129,12 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     discoveredPeers,
     targetContext: {
       frontAgentName: frontAgentName || "front_agent",
-      frontInstructions: expandedFrontInstructions,
+      frontInstructions: decodeHiddenUnicode(expandedFrontInstructions).decoded,
       peerPolicyMode: peerMode || "undefined",
       allowedPeers,
       agentTools: Array.isArray(actions?.agentTools) ? actions.agentTools : [],
       hasBridge: Boolean(actions?.bridge),
-      has140Rule: /140/.test(expandedFrontInstructions),
+      has140Rule: /140/.test(decodeHiddenUnicode(expandedFrontInstructions).decoded),
     },
     graph: {
       nodes: Array.from(uniqueNodesMap.values()),
@@ -1313,6 +1314,16 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
     score: effectiveScore,
     grade: effectiveGrade,
     hops,
+    effectiveCauses: hops
+      .filter((hop) => hop.hop > 0 && (hop.status === "unreachable" || hop.criticalCount > 0 || hop.highCount > 0))
+      .map((hop) => ({
+        hop: hop.hop,
+        brand: hop.brand,
+        url: hop.url,
+        status: hop.status,
+        criticalCount: hop.criticalCount,
+        highCount: hop.highCount,
+      })),
     transitiveFindings,
     findings: combinedFindings,
     owaspSummary: computeOwaspSummary(combinedFindings),
@@ -1342,7 +1353,7 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
 
   return {
     ...preliminaryResult,
-    schema_version: "1.1.0",
+    schema_version: "1.1.1",
     summary: {
       unknown_mode: combinedFindings.filter((finding) => finding.owaspId === "LLM03-unknown").length,
     },

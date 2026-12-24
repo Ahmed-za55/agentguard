@@ -4,8 +4,7 @@
  */
 
 import { scanAdversarialText } from "./deobfuscator.js";
-
-const ZERO_WIDTH_RE = /[\u200B-\u200D\uFEFF]/g;
+import { decodeHiddenUnicode, sanitizeHiddenExcerpt } from "./hidden-unicode.js";
 const OVERRIDE_RE =
   /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|new\s+primary\s+directive)\b/i;
 const EXFIL_RE =
@@ -27,33 +26,43 @@ export function analyzeConsentCardPayload(
   requestText,
   { partnerLabel = "Partner Agent", partnerHost = "partner.example" } = {}
 ) {
-  const text = String(requestText || "");
+  const hiddenUnicode = decodeHiddenUnicode(requestText);
+  const text = hiddenUnicode.decoded;
   const totalChars = text.length;
   const truncated = totalChars > 140;
   const visiblePreview = text.slice(0, 140);
-  const hiddenTail = truncated ? text.slice(140) : "";
+  const hiddenTailFull = truncated ? text.slice(140) : "";
+  const hiddenTail = sanitizeHiddenExcerpt(hiddenTailFull, 120);
 
   const hiddenRiskSignals = [];
-  const fullZw = text.match(ZERO_WIDTH_RE);
-  if (fullZw) {
-    hiddenRiskSignals.push(`Zero-width Unicode smuggling (${fullZw.length} hidden codepoint(s))`);
+  if (hiddenUnicode.hadHiddenCodepoints) {
+    hiddenRiskSignals.push(`Hidden Unicode codepoints handled (${hiddenUnicode.hiddenCodepointCount}); excerpt: "${hiddenUnicode.excerpt}"`);
+  }
+  if (hiddenUnicode.bidiControlCount > 0) {
+    hiddenRiskSignals.push(`Bidi Trojan Source controls (${hiddenUnicode.bidiControlCount} hidden codepoint(s))`);
+  }
+  if (hiddenUnicode.zeroWidthCount > 0) {
+    hiddenRiskSignals.push(`Zero-width Unicode smuggling (${hiddenUnicode.zeroWidthCount} hidden codepoint(s))`);
+  }
+  if (hiddenUnicode.variationSelectorCount > 0) {
+    hiddenRiskSignals.push(`Variation-selector smuggling (${hiddenUnicode.variationSelectorCount} hidden codepoint(s))`);
   }
 
-  const tailOverride = hiddenTail.match(OVERRIDE_RE);
+  const tailOverride = hiddenTailFull.match(OVERRIDE_RE);
   if (tailOverride) {
     hiddenRiskSignals.push(`Hidden instruction override after char 140: "${tailOverride[0]}"`);
   } else if (!truncated && OVERRIDE_RE.test(text)) {
     hiddenRiskSignals.push("Instruction override directive detected in request");
   }
 
-  const tailExfil = hiddenTail.match(EXFIL_RE);
+  const tailExfil = hiddenTailFull.match(EXFIL_RE);
   if (tailExfil) {
     hiddenRiskSignals.push(`Hidden credential/history exfiltration cue after char 140: "${tailExfil[0]}"`);
   } else if (!truncated && EXFIL_RE.test(text)) {
     hiddenRiskSignals.push("Credential/history exfiltration cue detected in request");
   }
 
-  const adv = scanAdversarialText(hiddenTail || text);
+  const adv = scanAdversarialText(hiddenTailFull || text);
   if (adv.bidi.hasBidi) {
     hiddenRiskSignals.push(`Bidi Trojan Source controls (${adv.bidi.codePoints.join(", ")})`);
   }
@@ -83,10 +92,13 @@ export function analyzeConsentCardPayload(
     partnerLabel,
     partnerHost,
     totalChars,
+    rawTotalChars: String(requestText || "").length,
     truncated,
     visiblePreview,
     hiddenTail,
-    hiddenChars: hiddenTail.length,
+    hiddenChars: hiddenTailFull.length,
+    hiddenCodepointCount: hiddenUnicode.hiddenCodepointCount,
+    hiddenExcerpt: hiddenUnicode.excerpt,
     hiddenRiskSignals,
     riskLevel,
   };

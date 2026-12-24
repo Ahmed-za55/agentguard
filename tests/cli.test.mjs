@@ -75,4 +75,19 @@ test("v2 Sprint 4 CLI Security Gate & SARIF 2.1.0", async (t) => {
       }
     );
   });
+
+  await t.test("JSON summary uses schema version 1.1.1", async () => {
+    const { stdout } = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      path.join(PROJECT_ROOT, "dist"),
+      "--depth",
+      "0",
+      "--policy",
+      "research",
+      "--min-score",
+      "0",
+      "--json",
+    ]);
+    assert.equal(JSON.parse(stdout).schema_version, "1.1.1");
+  });
 });
