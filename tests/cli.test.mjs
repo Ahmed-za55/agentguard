@@ -31,6 +31,8 @@ test("v2 Sprint 4 CLI Security Gate & SARIF 2.1.0", async (t) => {
     ]);
 
     assert.match(stdout, /Conformance:\s*PASS/);
+    assert.match(stdout, /Effective \(depth 0\):/);
+    assert.doesNotMatch(stdout, /hop\(s\)/i);
     assert.match(stdout, /Security Gate \(min-score=95\):\s*PASSED/);
 
     const sarif = JSON.parse(await fs.readFile(sarifPath, "utf8"));

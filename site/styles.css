@@ -418,6 +418,17 @@ body {
   border-color: rgba(239, 68, 68, 0.45);
   color: #fca5a5;
 }
+.sc-column {
+  display: flex;
+  flex: 1 1 9rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.sc-column.inherited { border-color: rgba(239, 68, 68, 0.45); }
 
 .owasp-bar {
   display: flex;

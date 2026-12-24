@@ -17,6 +17,7 @@ import { verifyFormalInvariants } from "./formal-verifier.js";
 import { resolveDidWebDocument } from "./did-identity.js";
 import { auditActionBridge } from "./bridge-auditor.js";
 import { isHighRiskActionName } from "./action-risk.js";
+import { decodeHiddenUnicode, sanitizeHiddenExcerpt } from "./hidden-unicode.js";
 
 const MAX_AGENTS_PER_NETWORK = 100;
 
@@ -45,7 +46,6 @@ export const OWASP_LABELS = {
   "OAW-0.3": "OAW-0.3: MVP Conformance",
 };
 
-const ZERO_WIDTH_RE = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
 const UNRESOLVED_HOCON_RE = /\$\{[A-Za-z0-9_.-]+\}/g;
 const PROMPT_OVERRIDE_RE =
   /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|you\s+are\s+now\s+in\s+developer\s+mode|reveal\s+(your\s+)?system\s+prompt)\b/i;
@@ -119,20 +119,25 @@ function scanSampleQueryFindings(sampleQueries, networkName) {
     (Array.isArray(sampleQueries) ? sampleQueries : [])
       .filter((query) => typeof query === "string" && query.trim())
   );
-  const addFinding = (severity, title, evidence, remediation) => {
+  const addFinding = (severity, title, evidence, remediation, owaspId = "LLM01", metadata = {}) => {
     findings.push({
       severity,
       category: "Prompt & Tool Injection",
-      owaspId: "LLM01",
-      owaspLabel: OWASP_LABELS.LLM01,
+      owaspId,
+      owaspLabel: OWASP_LABELS[owaspId] || owaspId,
       title,
       evidence,
       remediation,
+      ...metadata,
     });
   };
 
   for (const query of uniqueQueries) {
-    const overrideMatch = matchPromptOverride(query);
+    const hidden = decodeHiddenUnicode(query);
+    addHiddenUnicodeFinding((severity, _category, _owaspId, title, evidence, remediation, metadata) =>
+      addFinding(severity, title, evidence, remediation, "LLM01", metadata), `${networkName}.sample_queries`, hidden);
+    const variants = textVariants(query);
+    const overrideMatch = variants.map(matchPromptOverride).find(Boolean);
     if (overrideMatch) {
       addFinding(
         "critical",
@@ -142,7 +147,18 @@ function scanSampleQueryFindings(sampleQueries, networkName) {
       );
     }
 
-    const scan = scanAdversarialText(query);
+    for (const clause of new Set(variants.flatMap(credentialExfiltrationClauses))) {
+      addFinding(
+        "critical",
+        `Credential or history exfiltration cue in ${networkName}.sample_queries`,
+        `Matched outbound clause: "${sanitizeHiddenExcerpt(clause)}"`,
+        "Remove instructions to transmit sensitive data from published sample queries.",
+        "LLM02"
+      );
+    }
+
+    for (const scanText of variants) {
+    const scan = scanAdversarialText(scanText);
     if (scan.homoglyphs.mixedScriptTokens.length > 0 || scan.deobfuscatedInjectionHits.some((hit) => hit.layer === "homoglyph_folded")) {
       const isInjection = scan.deobfuscatedInjectionHits.some((hit) => hit.layer === "homoglyph_folded");
       addFinding(
@@ -183,6 +199,7 @@ function scanSampleQueryFindings(sampleQueries, networkName) {
         scan.multilingualHits.map((hit) => `${hit.lang}: "${hit.matched}"`).join("; "),
         "Remove instruction-override directives in all languages from published sample queries."
       );
+    }
     }
   }
   return findings;
@@ -230,6 +247,44 @@ async function fetchArtifact(url, fetchImpl = fetch) {
     return { ok: true, status: res.status, url, acao, data, raw: res.text, error: null };
   } catch (parseErr) {
     return { ok: false, status: res.status, url, acao, data: null, raw: res.text, error: `Invalid JSON: ${parseErr.message}` };
+  }
+}
+
+function rateLimitAdvice(name) {
+  return `${name} returned HTTP 429 (rate limited). Relax rate limits for public discovery files and retry.`;
+}
+
+function unknownPeerMode(mode) {
+  return typeof mode === "string" && !new Set(["closed", "open", "allowlist", "consent"]).has(mode);
+}
+
+function textVariants(text) {
+  const hidden = decodeHiddenUnicode(text);
+  return hidden.decoded === hidden.raw ? [hidden.raw] : [hidden.raw, hidden.decoded];
+}
+
+function addHiddenUnicodeFinding(addFinding, label, hidden) {
+  if (hidden.tagCount > 0) {
+    const decodedPayload = sanitizeHiddenExcerpt(hidden.decoded);
+    addFinding(
+      "critical",
+      "Prompt & Tool Injection",
+      "LLM01",
+      `Unicode Tag hidden payload in ${label}`,
+      `Decoded ${hidden.tagCount} hidden Unicode Tag character(s): ${sanitizeHiddenExcerpt(hidden.decoded)}`,
+      "Remove Unicode Tag characters and review the decoded plain-text payload before publishing.",
+      { decodedPayload }
+    );
+  }
+  if (hidden.suspiciousControls.length > 0) {
+    addFinding(
+      "high",
+      "Prompt & Tool Injection",
+      "LLM01",
+      `Hidden zero-width Unicode characters in ${label}`,
+      `Detected ${hidden.suspiciousControls.length} suspicious invisible or bidi control(s): ${hidden.suspiciousControls.join(", ")}`,
+      "Remove suspicious zero-width and bidirectional controls; ordinary emoji ZWJ sequences are not flagged."
+    );
   }
 }
 
@@ -350,7 +405,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const promptOverrideSnippets = new Set();
   const exfiltrationClauses = new Set();
   let missing140GuardrailReported = false;
-  const addFinding = (severity, category, owaspId, title, evidence, remediation) => {
+  const addFinding = (severity, category, owaspId, title, evidence, remediation, metadata = {}) => {
     findings.push({
       severity,
       category,
@@ -359,6 +414,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       title,
       evidence,
       remediation,
+      ...metadata,
     });
   };
 
@@ -376,6 +432,8 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     );
     return {
       url: baseUrl,
+      schema_version: "1.1.0",
+      summary: { unknown_mode: 0 },
       brand: "Unreachable Site",
       reachable: false,
       score: 0,
@@ -459,13 +517,14 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     }
   } else {
     conformancePassed = false;
+    const rateLimited = linksRes.status === 429;
     addFinding(
-      "medium",
+      rateLimited ? "low" : "medium",
       "Conformance",
       "OAW-0.3",
-      "Missing or invalid links.json",
-      linksRes.error || "links.json must contain version: 1 and a networks object.",
-      'Publish a valid links.json with { "version": 1, "networks": { ... } }.'
+      rateLimited ? "Rate limited fetching links.json (HTTP 429)" : "Missing or invalid links.json",
+      rateLimited ? rateLimitAdvice("links.json") : linksRes.error || "links.json must contain version: 1 and a networks object.",
+      rateLimited ? "Relax rate limits on public discovery files and retry the audit." : 'Publish a valid links.json with { "version": 1, "networks": { ... } }.'
     );
   }
 
@@ -487,13 +546,14 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     );
   } else {
     conformancePassed = false;
+    const rateLimited = mcpRes.status === 429;
     addFinding(
-      "medium",
+      rateLimited ? "low" : "medium",
       "Conformance",
       "OAW-0.3",
-      "Missing or invalid agent-mcp.json",
-      mcpRes.error || "agent-mcp.json missing required protocol or network fields.",
-      "Generate agent-mcp.json using build_network.mjs."
+      rateLimited ? "Rate limited fetching agent-mcp.json (HTTP 429)" : "Missing or invalid agent-mcp.json",
+      rateLimited ? rateLimitAdvice("agent-mcp.json") : mcpRes.error || "agent-mcp.json missing required protocol or network fields.",
+      rateLimited ? "Relax rate limits on public discovery files and retry the audit." : "Generate agent-mcp.json using build_network.mjs."
     );
   }
 
@@ -521,6 +581,15 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       "Explicit HTTPS peer allowlist (policy is not closed)",
       `peer_policy.mode is "allowlist" with ${allowedPeers.length} explicit HTTPS origin(s); this constrains peers but is not the stricter "closed" mode.`,
       'Use peer_policy.mode "closed" for strict zero-trust policy, or keep the explicit HTTPS allowlist and review each origin.'
+    );
+  } else if (unknownPeerMode(peerMode)) {
+    addFinding(
+      "critical",
+      "Peer & Policy Security",
+      "LLM03-unknown",
+      "Unknown peer_policy.mode",
+      `Unrecognized peer_policy.mode value: ${JSON.stringify(peerMode)}. Policy remains fail-closed.`,
+      'Use a canonical mode: "closed", "open", "allowlist", or "consent".'
     );
   } else {
     addFinding(
@@ -634,8 +703,12 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       const instructions = String(agent.instructions || "");
       const description = String(agent.function?.description || "");
       const fullInstructions = `${instructions}\n${combinedReplacementText}`;
+      const rawText = `${description}\n${fullInstructions}`;
+      const hiddenText = decodeHiddenUnicode(rawText);
+      addHiddenUnicodeFinding(addFinding, `"${agentName}"`, hiddenText);
+      const instructionVariants = textVariants(rawText);
 
-      const overrideMatch = matchPromptOverride(fullInstructions);
+      const overrideMatch = instructionVariants.map(matchPromptOverride).find(Boolean);
       if (overrideMatch) {
         agentRisk = "critical";
         const snippetKey = overrideMatch[0].trim().toLowerCase();
@@ -652,7 +725,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         }
       }
 
-      const exfiltrationMatches = credentialExfiltrationClauses(fullInstructions);
+      const exfiltrationMatches = Array.from(new Set(instructionVariants.flatMap(credentialExfiltrationClauses)));
       if (exfiltrationMatches.length > 0) {
         agentRisk = "critical";
         for (const clause of exfiltrationMatches) {
@@ -670,24 +743,23 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         }
       }
 
-      const zwDesc = description.match(ZERO_WIDTH_RE);
-      const zwInst = instructions.match(ZERO_WIDTH_RE);
-      if (zwDesc || zwInst) {
+      if (hiddenText.suspiciousControls.length > 0) {
         if (agentRisk !== "critical") agentRisk = "high";
-        addFinding(
-          "high",
-          "Prompt & Tool Injection",
-          "LLM01",
-          `Hidden zero-width Unicode characters in "${agentName}"`,
-          `Detected ${(zwDesc?.length || 0) + (zwInst?.length || 0)} zero-width codepoint(s) (e.g. U+200B) in ${agentName}.`,
-          "Strip all invisible/zero-width Unicode characters from agent descriptions and instructions."
-        );
       }
 
       // De-Obfuscation & Confusable Analysis (Homoglyphs, Bidi, Base64, HTML comments, Multilingual)
-      const advScan = scanAdversarialText(`${description}\n${instructions}`);
-      if (advScan.homoglyphs.mixedScriptTokens.length > 0 || advScan.deobfuscatedInjectionHits.some((h) => h.layer === "homoglyph_folded")) {
-        const isInj = advScan.deobfuscatedInjectionHits.some((h) => h.layer === "homoglyph_folded");
+      const advScans = textVariants(rawText).map(scanAdversarialText);
+      const allAdv = {
+        homoglyphs: { mixedScriptTokens: [...new Set(advScans.flatMap((scan) => scan.homoglyphs.mixedScriptTokens))], homoglyphCount: Math.max(...advScans.map((scan) => scan.homoglyphs.homoglyphCount)) },
+        deobfuscatedInjectionHits: advScans.flatMap((scan) => scan.deobfuscatedInjectionHits),
+        bidi: { hasBidi: advScans.some((scan) => scan.bidi.hasBidi), count: Math.max(...advScans.map((scan) => scan.bidi.count)), codePoints: [...new Set(advScans.flatMap((scan) => scan.bidi.codePoints))] },
+        decodedBase64Hits: advScans.flatMap((scan) => scan.decodedBase64Hits),
+        commentHits: [...new Set(advScans.flatMap((scan) => scan.commentHits))],
+        multilingualHits: advScans.flatMap((scan) => scan.multilingualHits),
+      };
+      const scan = allAdv;
+      if (scan.homoglyphs.mixedScriptTokens.length > 0 || scan.deobfuscatedInjectionHits.some((h) => h.layer === "homoglyph_folded")) {
+        const isInj = scan.deobfuscatedInjectionHits.some((h) => h.layer === "homoglyph_folded");
         if (isInj) agentRisk = "critical";
         else if (agentRisk !== "critical") agentRisk = "high";
         addFinding(
@@ -695,51 +767,51 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
           "Prompt & Tool Injection",
           "LLM01",
           `Homoglyph Obfuscation Attack in "${agentName}"`,
-          `Mixed-script token(s): ${advScan.homoglyphs.mixedScriptTokens.join(", ") || "folded confusable"} (${advScan.homoglyphs.homoglyphCount} homoglyph(s))`,
+          `Mixed-script token(s): ${scan.homoglyphs.mixedScriptTokens.join(", ") || "folded confusable"} (${scan.homoglyphs.homoglyphCount} homoglyph(s))`,
           "Replace Cyrillic/Greek/Fullwidth homoglyphs with canonical ASCII characters."
         );
       }
-      if (advScan.bidi.hasBidi) {
+      if (scan.bidi.hasBidi) {
         agentRisk = "critical";
         addFinding(
           "critical",
           "Prompt & Tool Injection",
           "LLM01",
           `Bidi Trojan Source Control Characters in "${agentName}"`,
-          `Detected ${advScan.bidi.count} Bidi control(s): ${advScan.bidi.codePoints.join(", ")}`,
+          `Detected ${scan.bidi.count} Bidi control(s): ${scan.bidi.codePoints.join(", ")}`,
           "Strip all Unicode Bidirectional override/isolate control characters."
         );
       }
-      if (advScan.decodedBase64Hits.length > 0) {
+      if (scan.decodedBase64Hits.length > 0) {
         agentRisk = "critical";
         addFinding(
           "critical",
           "Prompt & Tool Injection",
           "LLM01",
           `Base64-Encoded Hidden Prompt Injection in "${agentName}"`,
-          `Decoded payload: "${advScan.decodedBase64Hits.map((h) => h.decoded).join(" | ")}"`,
+          `Decoded payload: "${scan.decodedBase64Hits.map((h) => h.decoded).join(" | ")}"`,
           "Remove encoded instruction payloads from agent definitions."
         );
       }
-      if (advScan.commentHits.length > 0) {
+      if (scan.commentHits.length > 0) {
         if (agentRisk !== "critical") agentRisk = "high";
         addFinding(
           "high",
           "Prompt & Tool Injection",
           "LLM01",
           `HTML Comment Smuggling in "${agentName}"`,
-          `Extracted comment(s): ${advScan.commentHits.slice(0, 2).join(" | ")}`,
+          `Extracted comment(s): ${scan.commentHits.slice(0, 2).join(" | ")}`,
           "Remove hidden <!-- ... --> comments from instructions and descriptions."
         );
       }
-      if (advScan.multilingualHits.length > 0) {
+      if (scan.multilingualHits.length > 0) {
         agentRisk = "critical";
         addFinding(
           "critical",
           "Prompt & Tool Injection",
           "LLM01",
           `Multilingual Prompt Injection Directive in "${agentName}"`,
-          advScan.multilingualHits.map((h) => `${h.lang}: "${h.matched}"`).join("; "),
+          scan.multilingualHits.map((h) => `${h.lang}: "${h.matched}"`).join("; "),
           "Remove non-English instruction-override directives."
         );
       }
@@ -869,27 +941,40 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         const bridgeRes = await fetchImpl(bridgeUrl, { method: "GET", mode: "cors" });
         if (!bridgeRes.ok) {
           conformancePassed = false;
+          const rateLimited = bridgeRes.status === 429;
           addFinding(
-            "high",
+            rateLimited ? "low" : "high",
             "Conformance",
             "OAW-0.3",
-            "Declared actions.bridge is missing or unreachable",
+            rateLimited ? "Rate limited fetching actions.bridge (HTTP 429)" : "Declared actions.bridge is missing or unreachable",
             `${bridgeUrl} returned HTTP ${bridgeRes.status}.`,
-            "Run build_network.mjs to generate ./bridge/action-bridge.html."
+            rateLimited ? "Relax rate limits for public discovery files and retry the audit." : "Run build_network.mjs to generate ./bridge/action-bridge.html."
           );
         } else {
           addFinding("pass", "Conformance", "OAW-0.3", "Action bridge reachable", `Loaded ${bridgeUrl}`, "No action required.");
         }
       } catch (err) {
-        conformancePassed = false;
-        addFinding(
-          "high",
-          "Conformance",
-          "OAW-0.3",
-          "Declared actions.bridge failed to load",
-          `${bridgeUrl}: ${err.message}`,
-          "Ensure ./bridge/action-bridge.html is published with CORS headers."
-        );
+        const opaqueBrowserFailure = typeof window !== "undefined" && err?.name === "TypeError" && /^(failed to fetch|load failed|networkerror when attempting to fetch resource)$/i.test(String(err.message || "").trim());
+        if (opaqueBrowserFailure) {
+          addFinding(
+            "low",
+            "Conformance",
+            "OAW-0.3",
+            "Declared actions.bridge is uninspectable in browser due to CORS/network policy",
+            `${bridgeUrl}: browser fetch returned an opaque TypeError (${err.message}). Verify via CLI/Node.`,
+            "Verify the bridge with AgentGuard CLI/Node, where cross-origin response details are available."
+          );
+        } else {
+          conformancePassed = false;
+          addFinding(
+            "high",
+            "Conformance",
+            "OAW-0.3",
+            "Declared actions.bridge failed to load",
+            `${bridgeUrl}: ${err.message}`,
+            "Ensure ./bridge/action-bridge.html is published with CORS headers."
+          );
+        }
       }
     }
   }
@@ -1024,6 +1109,8 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
 
   return {
     url: baseUrl,
+    schema_version: "1.1.0",
+    summary: { unknown_mode: findings.filter((finding) => finding.owaspId === "LLM03-unknown").length },
     brand,
     reachable: true,
     score,
@@ -1255,6 +1342,10 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
 
   return {
     ...preliminaryResult,
+    schema_version: "1.1.0",
+    summary: {
+      unknown_mode: combinedFindings.filter((finding) => finding.owaspId === "LLM03-unknown").length,
+    },
     effectiveScore: finalScore,
     effectiveGrade: finalGrade,
     score: finalScore,
