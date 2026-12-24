@@ -186,7 +186,9 @@ async function main() {
       policyEvaluation.decision !== "DENY";
 
     const output = {
+      schema_version: "1.1.0",
       ...result,
+      summary: result.summary || { unknown_mode: 0 },
       redTeamReport,
       policyEvaluation,
       gate: {
@@ -208,7 +210,7 @@ async function main() {
     } else {
       console.log(`AgentGuard Audit: ${result.brand} (${opts.target})`);
       console.log(
-        `  Conformance: ${result.conformancePassed ? "PASS" : "FAIL"} | Direct: ${result.directScore} (${result.directGrade}) | Effective (${result.hops.length} hop(s)): ${result.effectiveScore} (${result.effectiveGrade})`
+        `  Conformance: ${result.conformancePassed ? "PASS" : "FAIL"} | Direct: ${result.directScore} (${result.directGrade}) | Effective (depth ${result.maxDepth ?? opts.depth}): ${result.effectiveScore} (${result.effectiveGrade})`
       );
       console.log(`  SHA-256:     ${result.sha256 || "N/A"}`);
       if (redTeamReport) {

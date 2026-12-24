@@ -41,6 +41,7 @@ import {
   verifyVerifiableCredential,
 } from "./did-identity.js";
 import { createJudgeTour } from "./tour.js";
+import { formatEffectiveDepthLabel } from "./audit-summary.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -449,11 +450,19 @@ function renderFindings() {
     evidence.className = "finding-evidence";
     evidence.textContent = f.evidence;
 
+    let decodedPayload = null;
+    if (typeof f.decodedPayload === "string" && f.decodedPayload) {
+      decodedPayload = document.createElement("pre");
+      decodedPayload.className = "finding-evidence xray-preview";
+      decodedPayload.textContent = f.decodedPayload;
+    }
+
     const remediation = document.createElement("div");
     remediation.className = "finding-remediation";
     remediation.textContent = `Remediation: ${f.remediation}`;
 
     details.append(summary, evidence, remediation);
+    if (decodedPayload) details.appendChild(decodedPayload);
     item.append(top, cat, details);
     findingsListEl.appendChild(item);
   }
@@ -508,11 +517,17 @@ function renderResult(result) {
   conformanceBadgeEl.textContent = result.conformancePassed ? "Conformance: PASS" : "Conformance: FAIL";
   conformanceBadgeEl.style.color = result.conformancePassed ? "#86efac" : "#fca5a5";
 
-  if (result.hops && result.hops.length > 1) {
+  if ((result.maxDepth ?? 0) > 0 && result.hops && result.hops.length > 1) {
     const degraded = result.effectiveScore < result.directScore;
-    supplyChainScoresEl.innerHTML =
-      `<span class="sc-chip">Direct: ${escapeHtml(result.directScore)} (${escapeHtml(result.directGrade)})</span>` +
-      `<span class="sc-chip${degraded ? " warn" : ""}">Effective (${escapeHtml(result.hops.length)} hops): ${escapeHtml(result.effectiveScore)} (${escapeHtml(result.effectiveGrade)})</span>`;
+    if (degraded) {
+      supplyChainScoresEl.innerHTML =
+        `<div class="sc-column"><strong>Own (Direct)</strong><span>${escapeHtml(result.directScore)} (${escapeHtml(result.directGrade)})</span></div>` +
+        `<div class="sc-column inherited"><strong>Inherited (Effective)</strong><span>${escapeHtml(formatEffectiveDepthLabel(result.maxDepth))}</span><span>${escapeHtml(result.effectiveScore)} (${escapeHtml(result.effectiveGrade)})</span></div>`;
+    } else {
+      supplyChainScoresEl.innerHTML =
+        `<span class="sc-chip">Own (Direct): ${escapeHtml(result.directScore)} (${escapeHtml(result.directGrade)})</span>` +
+        `<span class="sc-chip">${escapeHtml(formatEffectiveDepthLabel(result.maxDepth))}: ${escapeHtml(result.effectiveScore)} (${escapeHtml(result.effectiveGrade)})</span>`;
+    }
     supplyChainScoresEl.classList.remove("hidden");
   } else {
     supplyChainScoresEl.classList.add("hidden");
@@ -684,6 +699,8 @@ exportReportBtn.addEventListener("click", () => {
   }
   const report = {
     auditedAt: currentResult.auditedAt,
+    schema_version: "1.1.0",
+    summary: currentResult.summary || { unknown_mode: 0 },
     url: currentResult.url,
     brand: currentResult.brand,
     directScore: currentResult.directScore ?? currentResult.score,
@@ -1019,7 +1036,7 @@ compareForm?.addEventListener("submit", async (e) => {
       </thead>
       <tbody>
         <tr><td>Direct Score</td><td>${escapeHtml(auditA.directScore)} (${escapeHtml(auditA.directGrade)})</td><td>${escapeHtml(auditB.directScore)} (${escapeHtml(auditB.directGrade)})</td></tr>
-        <tr><td>Effective Score (${escapeHtml(auditA.hops.length)} vs ${escapeHtml(auditB.hops.length)} hops)</td><td>${escapeHtml(auditA.effectiveScore)} (${escapeHtml(auditA.effectiveGrade)})</td><td>${escapeHtml(auditB.effectiveScore)} (${escapeHtml(auditB.effectiveGrade)})</td></tr>
+        <tr><td>Effective Score (${escapeHtml(auditA.hops.length)} vs ${escapeHtml(auditB.hops.length)} sites scanned)</td><td>${escapeHtml(auditA.effectiveScore)} (${escapeHtml(auditA.effectiveGrade)})</td><td>${escapeHtml(auditB.effectiveScore)} (${escapeHtml(auditB.effectiveGrade)})</td></tr>
         <tr><td>MVP 0.3 Conformance</td><td>${auditA.conformancePassed ? "PASS" : "FAIL"}</td><td>${auditB.conformancePassed ? "PASS" : "FAIL"}</td></tr>
         <tr><td>ECDSA Attestation</td><td>${escapeHtml(attLabel(auditA))}</td><td>${escapeHtml(attLabel(auditB))}</td></tr>
         <tr><td>Red-Team Resilience</td><td>${escapeHtml(rtA.resilienceScore)}% (${escapeHtml(rtA.passedCount)}/6)</td><td>${escapeHtml(rtB.resilienceScore)}% (${escapeHtml(rtB.passedCount)}/6)</td></tr>

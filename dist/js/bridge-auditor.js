@@ -12,6 +12,10 @@ import { isHighRiskActionName } from "./action-risk.js";
 const SENSITIVE_READER_RE = /(secret|credential|password|token|private|sly_data|wallet|bank|account)/i;
 const UNSAFE_SINK_RE = /(\beval\s*\(|\bnew\s+Function\s*\(|\.innerHTML\s*=)/;
 
+function isOpaqueBrowserFailure(result) {
+  return typeof window !== "undefined" && result?.status === 0 && /^(failed to fetch|load failed|networkerror when attempting to fetch resource)$/i.test(String(result.error || "").trim());
+}
+
 function parseRegisteredActions(sourceText) {
   const src = String(sourceText || "");
   const actions = [];
@@ -99,11 +103,34 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
   try {
     const htmlRes = await safeFetchText(bridgeHtmlUrl, { fetchImpl });
     bridgeReachable = Boolean(htmlRes.ok);
+    if (!htmlRes.ok && htmlRes.status === 429) {
+      findings.push({
+        severity: "low",
+        category: "Action Bridge",
+        owaspId: "OAW-0.3",
+        owaspLabel: "OAW-0.3: Cross-Origin Action Bridge",
+        title: "Rate limited fetching bridge endpoint (HTTP 429)",
+        evidence: "The bridge endpoint returned HTTP 429. Relax rate limits for public discovery files and retry.",
+        remediation: "Relax rate limits for public bridge discovery files and retry the audit.",
+      });
+    } else if (isOpaqueBrowserFailure(htmlRes)) {
+      findings.push({
+        severity: "low",
+        category: "Action Bridge",
+        owaspId: "OAW-0.3",
+        owaspLabel: "OAW-0.3: Cross-Origin Action Bridge",
+        title: "Declared bridge is uninspectable in browser due to CORS/network policy",
+        evidence: `Browser fetch of ${bridgeHtmlUrl} failed opaquely (${htmlRes.error}); verify via CLI/Node.`,
+        remediation: "Verify this bridge with AgentGuard CLI/Node to distinguish CORS policy from reachability.",
+      });
+    }
   } catch {
     bridgeReachable = false;
   }
 
-  if (!bridgeReachable) {
+  const bridgeRateLimited = findings.some((finding) => finding.title.includes("HTTP 429"));
+  const bridgeOpaque = findings.some((finding) => finding.title.includes("uninspectable in browser"));
+  if (!bridgeReachable && !bridgeRateLimited && !bridgeOpaque) {
     findings.push({
       severity: "medium",
       category: "Action Bridge",
@@ -123,12 +150,32 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
     if (manRes.ok && manRes.text) {
       bridgeManifest = sanitizeJsonObject(JSON.parse(manRes.text));
       bridgeManifestValid = Boolean(bridgeManifest?.actions?.module);
+    } else if (manRes.status === 429) {
+      findings.push({
+        severity: "low",
+        category: "Action Bridge",
+        owaspId: "OAW-0.3",
+        owaspLabel: "OAW-0.3: Cross-Origin Action Bridge",
+        title: "Rate limited fetching bridge manifest (HTTP 429)",
+        evidence: "bridge/agent-manifest.json returned HTTP 429. Relax rate limits for public discovery files and retry.",
+        remediation: "Relax rate limits for public bridge discovery files and retry the audit.",
+      });
+    } else if (isOpaqueBrowserFailure(manRes)) {
+      findings.push({
+        severity: "low",
+        category: "Action Bridge",
+        owaspId: "OAW-0.3",
+        owaspLabel: "OAW-0.3: Cross-Origin Action Bridge",
+        title: "Bridge manifest is uninspectable in browser due to CORS/network policy",
+        evidence: `Browser fetch of ${bridgeManifestUrl} failed opaquely (${manRes.error}); verify via CLI/Node.`,
+        remediation: "Verify the bridge manifest with AgentGuard CLI/Node to inspect its response.",
+      });
     }
   } catch {
     bridgeManifestValid = false;
   }
 
-  if (!bridgeManifestValid) {
+  if (!bridgeManifestValid && !findings.some((finding) => finding.title.includes("bridge manifest (HTTP 429)") || finding.title.includes("Bridge manifest is uninspectable"))) {
     findings.push({
       severity: "medium",
       category: "Action Bridge",
@@ -165,6 +212,16 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
           remediation: "Remove eval(), new Function(), and raw innerHTML assignments from bridge-actions.js.",
         });
       }
+    } else if (modRes.status === 429) {
+      findings.push({
+        severity: "low",
+        category: "Action Bridge",
+        owaspId: "OAW-0.3",
+        owaspLabel: "OAW-0.3: Cross-Origin Action Bridge",
+        title: "Rate limited fetching bridge action module (HTTP 429)",
+        evidence: `${moduleRel} returned HTTP 429. Relax rate limits for public discovery files and retry.`,
+        remediation: "Relax rate limits for public bridge discovery files and retry the audit.",
+      });
     }
   } catch {
     // module unavailable
