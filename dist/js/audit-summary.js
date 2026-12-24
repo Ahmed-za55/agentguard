@@ -3,6 +3,17 @@ export function formatEffectiveDepthLabel(depth) {
   return `Effective (depth ${safeDepth})`;
 }
 
+export function summarizeHiddenCodepoints(findings = []) {
+  return {
+    schema_version: "1.1.1",
+    hidden_codepoints: findings.reduce((total, finding) => total + (Number(finding.hiddenCodepointCount) || 0), 0),
+  };
+}
+
+export function formatHiddenCodepointSummary(summary = {}) {
+  return `schema ${summary.schema_version || "1.1.1"} · ${Number(summary.hiddenCodepointCount ?? summary.hidden_codepoints) || 0} hidden codepoints`;
+}
+
 const CANONICAL_PEER_MODES = new Set(["closed", "open", "allowlist", "consent"]);
 
 export function formatOwnPeerPolicyIndicator(mode) {

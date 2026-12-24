@@ -41,7 +41,7 @@ import {
   verifyVerifiableCredential,
 } from "./did-identity.js";
 import { createJudgeTour } from "./tour.js";
-import { formatEffectiveCause, formatEffectiveDepthLabel, formatOwnPeerPolicyIndicator } from "./audit-summary.js";
+import { formatEffectiveCause, formatEffectiveDepthLabel, formatHiddenCodepointSummary, formatOwnPeerPolicyIndicator } from "./audit-summary.js";
 
 const form = document.getElementById("audit-form");
 const urlInput = document.getElementById("target-url");
@@ -847,8 +847,8 @@ function renderXray() {
 
   xraySignalsEl.textContent =
     res.hiddenRiskSignals.length > 0
-      ? `Risk Signals (${res.totalChars} decoded chars, ${res.hiddenChars} beyond 140-char boundary, ${res.hiddenCodepointCount} hidden codepoints): ${res.hiddenRiskSignals.join(" | ")}`
-      : `Total: ${res.totalChars} decoded chars (${res.hiddenChars} beyond 140-char card boundary; ${res.hiddenCodepointCount} hidden codepoints).`;
+      ? `Risk Signals (${res.totalChars} decoded chars, ${res.hiddenChars} beyond 140-char boundary; ${formatHiddenCodepointSummary(res)}): ${res.hiddenRiskSignals.join(" | ")}`
+      : `Total: ${res.totalChars} decoded chars (${res.hiddenChars} beyond 140-char card boundary; ${formatHiddenCodepointSummary(res)}).`;
 }
 
 if (xrayInput) {

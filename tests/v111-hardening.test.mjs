@@ -2,9 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { decodeHiddenUnicode, sanitizeHiddenExcerpt } from "../site/js/hidden-unicode.js";
 import { analyzeConsentCardPayload } from "../site/js/xray.js";
-import { formatEffectiveCause, formatOwnPeerPolicyIndicator } from "../site/js/audit-summary.js";
+import { formatEffectiveCause, formatHiddenCodepointSummary, formatOwnPeerPolicyIndicator, summarizeHiddenCodepoints } from "../site/js/audit-summary.js";
 
 test("variation selectors are detected and stripped while emoji selectors and ZWJ remain ordinary", () => {
+  const ordinaryHeart = decodeHiddenUnicode("❤️");
+  const pairedSmuggling = decodeHiddenUnicode(`❤️A\uFE00B\uFE0FC\u{E0100}D\u{E01EF}`);
+  assert.equal(ordinaryHeart.hadHiddenCodepoints, false);
+  assert.equal(pairedSmuggling.hadHiddenCodepoints, true);
+  assert.equal(pairedSmuggling.hiddenCodepointCount, 4);
+  assert.equal(pairedSmuggling.strippedText, "❤️ABCD");
+
   const suspicious = decodeHiddenUnicode(`A\uFE00B\uFE0F C\u{E0100}D\u{E01EF}`);
   assert.equal(suspicious.hadHiddenCodepoints, true);
   assert.equal(suspicious.hiddenCodepointCount, 4);
@@ -36,6 +43,8 @@ test("140-character X-Ray length uses stripped/decoded text and reports hidden c
   assert.equal(result.totalChars, 140);
   assert.equal(result.truncated, false);
   assert.equal(result.hiddenCodepointCount, 24);
+  assert.equal(result.schema_version, "1.1.1");
+  assert.match(formatHiddenCodepointSummary(result), /schema 1\.1\.1.*24 hidden codepoints/);
   assert.ok(result.hiddenRiskSignals.some((signal) => /24/.test(signal)));
 
   const tagEncoded = Array.from("z".repeat(141), (char) => String.fromCodePoint(0xe0000 + char.codePointAt(0))).join("");
@@ -51,4 +60,11 @@ test("Own policy indicator distinguishes unknown modes from closed and effective
   assert.equal(formatOwnPeerPolicyIndicator("consent-gated"), 'mode: "consent-gated" (unverified)');
   assert.equal(formatEffectiveCause({ effectiveCauses: [{ hop: 1, brand: "Shady Pizza" }] }), "via Hop 1: Shady Pizza");
   assert.equal(formatEffectiveCause({ directScore: 90, effectiveScore: 68, brand: "Root Site" }), "via Hop 0: Root Site (own-site finding)");
+});
+
+test("summary JSON pairs schema version with its hidden-codepoint count", () => {
+  assert.deepEqual(summarizeHiddenCodepoints([{ hiddenCodepointCount: 3 }, { hiddenCodepointCount: 2 }]), {
+    schema_version: "1.1.1",
+    hidden_codepoints: 5,
+  });
 });
