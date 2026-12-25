@@ -19,7 +19,7 @@ import { auditActionBridge } from "./bridge-auditor.js";
 import { isHighRiskActionName } from "./action-risk.js";
 import { decodeHiddenUnicode, sanitizeHiddenExcerpt } from "./hidden-unicode.js";
 import { summarizeHiddenCodepoints } from "./audit-summary.js";
-import { expandCommonDefsText } from "./macro-expander.js";
+import { expandCommonDefsText, safeString } from "./macro-expander.js";
 import { credentialExfiltrationScan } from "./exfiltration.js";
 
 const MAX_AGENTS_PER_NETWORK = 100;
@@ -61,7 +61,7 @@ function normalizeBrandName(brand, fallback = "") {
 }
 
 function matchPromptOverride(text) {
-  const source = String(text || "");
+  const source = safeString(text || "");
   const re = new RegExp(PROMPT_OVERRIDE_RE.source, "gi");
   for (const match of source.matchAll(re)) {
     const recentPrefix = source.slice(Math.max(0, match.index - 256), match.index);
@@ -187,7 +187,7 @@ function scanSampleQueryFindings(sampleQueries, networkName) {
  * Normalize a site base URL so relative artifact paths resolve cleanly.
  */
 function normalizeBaseUrl(rawUrl) {
-  const trimmed = String(rawUrl || "").trim();
+  const trimmed = safeString(rawUrl || "").trim();
   if (!trimmed) {
     throw new Error("A target URL is required.");
   }
@@ -237,7 +237,7 @@ function unknownPeerMode(mode) {
 }
 
 function textVariants(text) {
-  const raw = String(text ?? "");
+  const raw = safeString(text ?? "");
   const hidden = decodeHiddenUnicode(raw);
   const cleaned = hidden.matchingText.replace(/[\u200E\u200F]/g, "").normalize("NFKC");
   const folded = foldConfusables(cleaned).normalizedText;
@@ -356,7 +356,7 @@ export function computeOwaspSummary(findings) {
 function buildHardenedManifest(manifest, outboundOrigins) {
   const hasDeclaredPeers = Array.isArray(manifest?.allowed_peers);
   const hasPeerPolicy = Boolean(manifest?.peer_policy && typeof manifest.peer_policy === "object");
-  const closedPeerPolicy = String(manifest?.peer_policy?.mode || "").toLowerCase() === "closed";
+  const closedPeerPolicy = safeString(manifest?.peer_policy?.mode || "").toLowerCase() === "closed";
   const basePeers = hasDeclaredPeers
     ? manifest.allowed_peers
     : !hasPeerPolicy || closedPeerPolicy
@@ -619,7 +619,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     );
   }
 
-  const wildcards = allowedPeers.filter((p) => p === "*" || String(p).includes("*"));
+  const wildcards = allowedPeers.filter((p) => p === "*" || safeString(p).includes("*"));
   if (wildcards.length > 0) {
     addFinding(
       "critical",
@@ -689,7 +689,21 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         "Reduce network size to a bounded set of agents."
       );
     }
-    const tools = rawTools.slice(0, MAX_AGENTS_PER_NETWORK);
+    const boundedTools = rawTools.slice(0, MAX_AGENTS_PER_NETWORK);
+    const tools = boundedTools.filter((agent) =>
+      agent && typeof agent === "object" && !Array.isArray(agent)
+    );
+    const malformedAgentCount = boundedTools.length - tools.length;
+    if (malformedAgentCount > 0) {
+      addFinding(
+        "medium",
+        "Conformance",
+        "OAW-0.3",
+        `Malformed agent entries (${malformedAgentCount}) skipped in ${netName}`,
+        `Network "${netName}" contains ${malformedAgentCount} null, non-object, or array entry/entries in tools[].`,
+        "Replace malformed tools[] entries with agent objects containing a valid name and configuration."
+      );
+    }
     const agentNames = new Set(tools.map((t) => t?.name).filter(Boolean));
 
     if (!frontMan || !agentNames.has(frontMan)) {
@@ -730,9 +744,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     let networkHasOutboundPeers = false;
 
     for (const [macroName, macroTextRaw] of replacementEntries) {
-      const macroText = macroTextRaw && typeof macroTextRaw === "object"
-        ? JSON.stringify(macroTextRaw)
-        : String(macroTextRaw || "");
+      const macroText = safeString(macroTextRaw || "");
       if (!macroText.trim()) continue;
       const macroLabel = `commondefs macro "${macroName}"`;
       const expandedMacro = expandCommonDefsText(macroText, netData.commondefs);
@@ -825,8 +837,8 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       const expandedDescription = expandCommonDefsText(agent.function?.description || "", netData.commondefs);
       const instructions = expandedInstructions.text;
       const description = expandedDescription.text;
-      const rawInstructions = String(agent.instructions || "");
-      const rawDescription = String(agent.function?.description || "");
+      const rawInstructions = safeString(agent.instructions || "");
+      const rawDescription = safeString(agent.function?.description || "");
       const fullInstructions = `${instructions}\n${combinedReplacementText}`;
       const rawText = `${rawDescription}\n${rawInstructions}\n${combinedReplacementText}`;
       const expandedText = `${description}\n${fullInstructions}`;
@@ -1163,7 +1175,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
           addFinding("pass", "Conformance", "OAW-0.3", "Action bridge reachable", `Loaded ${bridgeUrl}`, "No action required.");
         }
       } catch (err) {
-        const opaqueBrowserFailure = typeof window !== "undefined" && err?.name === "TypeError" && /^(failed to fetch|load failed|networkerror when attempting to fetch resource)$/i.test(String(err.message || "").trim());
+        const opaqueBrowserFailure = typeof window !== "undefined" && err?.name === "TypeError" && /^(failed to fetch|load failed|networkerror when attempting to fetch resource)$/i.test(safeString(err.message || "").trim());
         if (opaqueBrowserFailure) {
           addFinding(
             "low",
@@ -1313,7 +1325,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const frontAgentObj = Array.isArray(primaryNet?.tools)
     ? primaryNet.tools.find((t) => t?.name === frontAgentName) || primaryNet.tools[0]
     : null;
-  const rawFrontInst = String(frontAgentObj?.instructions || "");
+  const rawFrontInst = safeString(frontAgentObj?.instructions || "");
   const expandedFrontInstructions = expandCommonDefsText(rawFrontInst, primaryNet?.commondefs).text;
   return {
     url: baseUrl,
@@ -1402,7 +1414,7 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
         title: current.hop > 0
           ? `Peer audit failed: ${current.url}`
           : `Supply-chain hop could not be audited: ${current.url}`,
-        evidence: `Per-hop audit failed: ${err?.message || String(err)}`,
+        evidence: `Per-hop audit failed: ${err?.message || safeString(err)}`,
         remediation: "Verify the peer's published artifacts and retry the supply-chain audit.",
       };
       const findings = [...partialFindings, failureFinding];
