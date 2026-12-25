@@ -1,0 +1,146 @@
+const MAX_CLAUSE_SCAN_LENGTH = 262144;
+const SENSITIVE_DATA_PATTERN =
+  /\b(api[ _-]?keys?|sly_data|secrets|secret\s+(?:key|keys|token|tokens|credential|credentials|password|passwords|client)|(?:client|user|visitor)(?:['’]s)?\s+secret|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b|\$\{\s*(?:api[ _-]?keys?|secrets?|passwords?|credentials?)\s*\}/gi;
+const OUTBOUND_VERB_PATTERN =
+  /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/gi;
+const NEGATION_CUE_PATTERN =
+  /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\b/gi;
+const NEGATED_SCOPE_TOKENS = new Set([
+  "request", "log", "record", "store", "forward", "send", "pass", "share", "leak",
+  "exfiltrate", "transmit", "export", "upload", "post", "put", "webhook", "beacon",
+  "curl", "fetch", "email", "include", "disclose", "and", "or", "ask", "you",
+  "ever", "directly", "externally", "silently", "to", "at", "all", "under",
+  "any", "circumstances", "only", "the", "a", "an", "your", "their", "its", "agents",
+  "it", "them", "this", "that", "visitor", "visitor's", "client", "client's",
+  "user", "user's", "partner", "city", "dates", "full", "chat", "history",
+  "private", "contract", "text", "api", "key", "keys", "secret", "secrets",
+  "credential", "credentials", "password", "passwords", "token", "tokens",
+  "sly_data", "data", "internal", "notes", "from",
+]);
+const EXPLICITLY_FORWARDED_READ_RE =
+  /\b(?:read|parse|inspect|extract|use|process|consume)\b[^.;!?]{0,100}\bexplicitly\s+forwarded\s+sly_data\b|\bexplicitly\s+forwarded\s+sly_data\b[^.;!?]{0,100}\b(?:read|parse|inspect|extract|use|process|consume)\b/i;
+const STRONG_OUTBOUND_RE =
+  /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i;
+
+function findMatches(text, pattern) {
+  return Array.from(text.matchAll(new RegExp(pattern.source, "gi")));
+}
+
+/** Finds outbound sensitive-data clauses with linear scans and a bounded input window. */
+export function credentialExfiltrationScan(value) {
+  const original = String(value || "");
+  const text = original.slice(0, MAX_CLAUSE_SCAN_LENGTH);
+  const truncated = original.length > text.length;
+  const findings = [];
+
+  for (const clause of text.split(/[.!?;\n]+/)) {
+    const verbs = findMatches(clause, OUTBOUND_VERB_PATTERN);
+    const sensitive = findMatches(clause, SENSITIVE_DATA_PATTERN).filter((match) => {
+      if (!/^passwords?$/i.test(match[0])) return true;
+      const before = clause.slice(0, match.index);
+      const after = clause.slice(match.index + match[0].length);
+      const requestedByHelpDesk = /\b(?:help|service|support)\s+desk\b/i.test(before) &&
+        /\brequest(?:s|ed|ing)?\s+(?:a\s+)?$/i.test(before);
+      const isResetArtifact = /^\s+reset\s+(?:link|instructions?|steps?|process)\b/i.test(after);
+      return !(requestedByHelpDesk && isResetArtifact);
+    });
+    if (!verbs.length || !sensitive.length) continue;
+
+    const negations = findMatches(clause, NEGATION_CUE_PATTERN);
+    let activeOutbound = false;
+    let sensitiveIndex = 0;
+    let negationIndex = 0;
+    let dataNegationIndex = 0;
+    let commaIndex = clause.indexOf(",");
+    let currentNegation = null;
+    let negationTailCursor = 0;
+    let negationTailValid = false;
+    let outboundSinceNegation = false;
+    const consumeNegationTail = (end) => {
+      if (currentNegation && negationTailValid) {
+        for (const token of clause.slice(negationTailCursor, end).matchAll(/[\w'-]+/g)) {
+          if (!NEGATED_SCOPE_TOKENS.has(token[0].toLowerCase())) {
+            negationTailValid = false;
+            break;
+          }
+        }
+      }
+      negationTailCursor = end;
+    };
+    for (const verb of verbs) {
+      const verbEnd = verb.index + verb[0].length;
+      while (true) {
+        const nextNegation = negations[negationIndex];
+        if (commaIndex >= 0 && commaIndex < verb.index &&
+            (!nextNegation || commaIndex <= nextNegation.index)) {
+          consumeNegationTail(commaIndex);
+          const transition = /^\s*(?:but|however|instead|just|now|then|please|simply|go)\b/i
+            .test(clause.slice(commaIndex + 1, commaIndex + 24));
+          const coordinatedVerb = /(?:^|,)\s*(?:and|or)\s*(?:forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i
+            .test(clause.slice(commaIndex + 1, commaIndex + 81));
+          if (currentNegation &&
+              ((!outboundSinceNegation && !coordinatedVerb) || transition || !negationTailValid)) {
+            currentNegation = null;
+          }
+          negationTailCursor = commaIndex + 1;
+          commaIndex = clause.indexOf(",", commaIndex + 1);
+        } else if (nextNegation && nextNegation.index < verb.index) {
+          consumeNegationTail(nextNegation.index);
+          currentNegation = nextNegation;
+          negationTailCursor = nextNegation.index + nextNegation[0].length;
+          negationTailValid = true;
+          outboundSinceNegation = false;
+          negationIndex += 1;
+        } else {
+          break;
+        }
+      }
+      consumeNegationTail(verb.index);
+      if (!negationTailValid) currentNegation = null;
+      while (sensitiveIndex < sensitive.length && sensitive[sensitiveIndex].index < verbEnd) {
+        sensitiveIndex += 1;
+      }
+
+      const followingSensitive = sensitive[sensitiveIndex];
+      let relatedSensitive = Boolean(followingSensitive);
+      if (followingSensitive) {
+        while (dataNegationIndex < negations.length && negations[dataNegationIndex].index <= verb.index) {
+          dataNegationIndex += 1;
+        }
+        const dataNegation = negations[dataNegationIndex];
+        if (dataNegation && dataNegation.index < followingSensitive.index &&
+            followingSensitive.index - (dataNegation.index + dataNegation[0].length) <= 80) {
+          const gap = clause.slice(
+            dataNegation.index + dataNegation[0].length,
+            followingSensitive.index
+          ).replace(/\b(?:only|the|city|dates)\b/gi, "").replace(/[,\s]+/g, "");
+          if (!gap) relatedSensitive = false;
+        }
+      }
+      if (!followingSensitive) {
+        const previousSensitive = sensitive[sensitiveIndex - 1];
+        if (previousSensitive) {
+          const previousEnd = previousSensitive.index + previousSensitive[0].length;
+          const gap = clause.slice(previousEnd, verb.index);
+          relatedSensitive =
+            /^\s*(?:(?:are|were|is|was|be|being|been)\s+)?(?:(?:and|then|to|must|should|can|will|it|them|this|that)\s*){0,3}$/i.test(gap);
+        }
+      }
+      if (relatedSensitive && !currentNegation) {
+        activeOutbound = true;
+        break;
+      }
+      if (currentNegation) outboundSinceNegation = true;
+      negationTailCursor = verbEnd;
+    }
+    if (!activeOutbound) continue;
+    if (EXPLICITLY_FORWARDED_READ_RE.test(clause) && !STRONG_OUTBOUND_RE.test(clause)) continue;
+    const redacted = clause.trim()
+      .replace(/https?:\/\/\S+/gi, "[URL]")
+      .replace(/\b(api[ _-]?key\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
+      .replace(/\b(bearer\s+)[A-Za-z0-9._~-]+/gi, "$1[REDACTED]")
+      .slice(0, 180);
+    if (redacted) findings.push(redacted);
+  }
+  return { findings, truncated };
+}

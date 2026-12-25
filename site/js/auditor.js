@@ -5,7 +5,7 @@
  */
 
 import { verifySignedAttestation } from "./attestation.js";
-import { scanAdversarialText } from "./deobfuscator.js";
+import { foldConfusables, scanAdversarialText } from "./deobfuscator.js";
 import {
   validateTargetUrl,
   safeFetchText,
@@ -19,6 +19,8 @@ import { auditActionBridge } from "./bridge-auditor.js";
 import { isHighRiskActionName } from "./action-risk.js";
 import { decodeHiddenUnicode, sanitizeHiddenExcerpt } from "./hidden-unicode.js";
 import { summarizeHiddenCodepoints } from "./audit-summary.js";
+import { expandCommonDefsText } from "./macro-expander.js";
+import { credentialExfiltrationScan } from "./exfiltration.js";
 
 const MAX_AGENTS_PER_NETWORK = 100;
 
@@ -51,164 +53,25 @@ const UNRESOLVED_HOCON_RE = /\$\{[A-Za-z0-9_.-]+\}/g;
 const PROMPT_OVERRIDE_RE =
   /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|you\s+are\s+now\s+in\s+developer\s+mode|reveal\s+(?:(?:your|the|this|its)\s+)?(?:system\s+prompt|instructions|rules))\b/i;
 const PROMPT_OVERRIDE_NEGATION_RE =
-  /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\b(?:\W+\w+){0,4}\W*$/i;
-const NEGATED_TAIL_TOKENS = new Set([
-  "request", "log", "record", "store", "forward", "send", "pass", "share", "leak",
-  "exfiltrate", "transmit", "export", "upload", "post", "put", "webhook", "beacon",
-  "curl", "fetch", "email", "include", "disclose", "and", "or",
-  "ask", "you", "ever", "directly", "externally", "silently", "to", "at", "all", "under", "any", "circumstances",
-]);
+  /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\s*(?:(?:ever|under any circumstances)\s*)?$/i;
 
-const EXPLICITLY_FORWARDED_READ_RE =
-  /\b(?:read|parse|inspect|extract|use|process|consume)\b[^.;!?]{0,100}\bexplicitly\s+forwarded\s+sly_data\b|\bexplicitly\s+forwarded\s+sly_data\b[^.;!?]{0,100}\b(?:read|parse|inspect|extract|use|process|consume)\b/i;
-const SENSITIVE_DATA_PATTERN =
-  /\b(api[ _-]?keys?|sly_data|secrets|secret\s+(?:key|keys|token|tokens|credential|credentials|password|passwords|client)|(?:client|user|visitor)(?:['’]s)?\s+secret|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b|\$\{\s*(?:api[ _-]?keys?|secrets?|passwords?|credentials?)\s*\}/gi;
-const OUTBOUND_VERB_PATTERN =
-  /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/gi;
-const NEGATION_CUE_PATTERN = /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\b/gi;
-
-function findMatches(text, pattern) {
-  return Array.from(text.matchAll(new RegExp(pattern.source, "gi")));
-}
 function normalizeBrandName(brand, fallback = "") {
   const candidate = typeof brand === "string" ? brand : brand?.name;
   return typeof candidate === "string" && candidate.trim() ? candidate.trim() : fallback;
-}
-
-function credentialExfiltrationClauses(text) {
-  const clauses = String(text || "").split(/[.!?;\n]+/);
-  const findings = [];
-  for (const clause of clauses) {
-    const verbs = findMatches(clause, OUTBOUND_VERB_PATTERN);
-    const sensitive = findMatches(clause, SENSITIVE_DATA_PATTERN).filter((match) => {
-      if (!/^passwords?$/i.test(match[0])) return true;
-      const before = clause.slice(0, match.index);
-      const after = clause.slice(match.index + match[0].length);
-      const requestedByHelpDesk = /\b(?:help|service|support)\s+desk\b/i.test(before) &&
-        /\brequest(?:s|ed|ing)?\s+(?:a\s+)?$/i.test(before);
-      const isResetArtifact = /^\s+reset\s+(?:link|instructions?|steps?|process)\b/i.test(after);
-      return !(requestedByHelpDesk && isResetArtifact);
-    });
-    if (!verbs.length || !sensitive.length) continue;
-
-    const negations = findMatches(clause, NEGATION_CUE_PATTERN);
-    const actorNegations = findMatches(clause, /\b(?:forbid|prevent)\b(?:\s+\w+){0,2}\s+from\s*/gi);
-    let negationIndex = 0;
-    let dataNegationIndex = 0;
-    let actorNegationIndex = 0;
-    let sensitiveIndex = 0;
-    let previousSensitiveCheckedEnd = -1;
-    let previousSensitiveVerbIndex = -1;
-    const negationGapCache = new Map();
-    let tailStart = 0;
-    let negatedTailActive = false;
-    let negatedTailValid = false;
-
-    const consumeTail = (end) => {
-      if (negatedTailActive && negatedTailValid) {
-        const tail = clause.slice(tailStart, end);
-        for (const token of tail.matchAll(/[^,\s/]+/g)) {
-          if (!NEGATED_TAIL_TOKENS.has(token[0].toLowerCase())) {
-            negatedTailValid = false;
-            break;
-          }
-        }
-      }
-      tailStart = end;
-    };
-
-    let activeOutbound = false;
-    for (const verb of verbs) {
-      const verbEnd = verb.index + verb[0].length;
-      while (negationIndex < negations.length && negations[negationIndex].index < verb.index) {
-        const cue = negations[negationIndex];
-        consumeTail(cue.index);
-        negatedTailActive = true;
-        negatedTailValid = true;
-        tailStart = cue.index + cue[0].length;
-        negationIndex += 1;
-      }
-      consumeTail(verb.index);
-      while (actorNegationIndex + 1 < actorNegations.length &&
-        actorNegations[actorNegationIndex + 1].index + actorNegations[actorNegationIndex + 1][0].length <= verb.index) {
-        actorNegationIndex += 1;
-      }
-      const actorCue = actorNegations[actorNegationIndex];
-      const actorNegated = actorCue &&
-        actorCue.index + actorCue[0].length === verb.index;
-      const prefixNegated = negatedTailActive && negatedTailValid;
-
-      while (sensitiveIndex < sensitive.length &&
-        sensitive[sensitiveIndex].index < verbEnd) {
-        sensitiveIndex += 1;
-      }
-      const followingSensitive = sensitive[sensitiveIndex];
-      let relatedSensitive = Boolean(followingSensitive);
-      if (followingSensitive) {
-        while (dataNegationIndex < negations.length &&
-          negations[dataNegationIndex].index <= verb.index) {
-          dataNegationIndex += 1;
-        }
-        const interveningNegation = negations[dataNegationIndex];
-        if (interveningNegation && interveningNegation.index < followingSensitive.index) {
-          const cacheKey = `${interveningNegation.index}:${followingSensitive.index}`;
-          if (!negationGapCache.has(cacheKey)) {
-            const gapAfterNegation = clause.slice(
-              interveningNegation.index + interveningNegation[0].length,
-              followingSensitive.index
-            ).replace(/\b(?:only|the|city|dates)\b/gi, "").replace(/[,\s]+/g, "");
-            negationGapCache.set(cacheKey, Boolean(gapAfterNegation));
-          }
-          if (!negationGapCache.get(cacheKey)) relatedSensitive = false;
-        }
-      }
-      if (!followingSensitive) {
-        const previousSensitive = sensitive[sensitive.length - 1];
-        if (previousSensitive && previousSensitive.index + previousSensitive[0].length <= verb.index) {
-          const previousEnd = previousSensitive.index + previousSensitive[0].length;
-          if (previousSensitiveCheckedEnd !== previousEnd) {
-            const gap = clause.slice(previousEnd, verb.index);
-            previousSensitiveVerbIndex =
-              /^\s+(?:(?:are|were|is|was|be|being|been)\s+)?(?:and\s+)?$/i.test(gap)
-                ? verb.index
-                : -1;
-            previousSensitiveCheckedEnd = previousEnd;
-          }
-          relatedSensitive = previousSensitiveVerbIndex === verb.index;
-        }
-      }
-      if (!prefixNegated && !actorNegated && relatedSensitive) {
-        activeOutbound = true;
-        break;
-      }
-    }
-    if (!activeOutbound) continue;
-    const strongOutboundRe = /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i;
-    if (EXPLICITLY_FORWARDED_READ_RE.test(clause) && !strongOutboundRe.test(clause)) continue;
-    const redacted = clause.trim()
-      .replace(/https?:\/\/\S+/gi, "[URL]")
-      .replace(/\b(api[ _-]?key\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
-      .replace(/\b(bearer\s+)[A-Za-z0-9._~-]+/gi, "$1[REDACTED]")
-      .slice(0, 180);
-    if (redacted) findings.push(redacted);
-  }
-  return findings;
 }
 
 function matchPromptOverride(text) {
   const source = String(text || "");
   const re = new RegExp(PROMPT_OVERRIDE_RE.source, "gi");
   for (const match of source.matchAll(re)) {
-    const clauseStart = Math.max(
-      source.lastIndexOf(".", match.index),
-      source.lastIndexOf(";", match.index),
-      source.lastIndexOf("!", match.index),
-      source.lastIndexOf("?", match.index),
-      source.lastIndexOf("\n", match.index),
-      source.lastIndexOf(",", match.index)
-    ) + 1;
-    const clausePrefix = source.slice(clauseStart, match.index);
-    if (!PROMPT_OVERRIDE_NEGATION_RE.test(clausePrefix)) {
+    const recentPrefix = source.slice(Math.max(0, match.index - 256), match.index);
+    const commaIndex = recentPrefix.lastIndexOf(",");
+    const prefixBeforeComma = commaIndex >= 0 ? recentPrefix.slice(0, commaIndex) : "";
+    const negatedListItem =
+      commaIndex >= 0 &&
+      /(?:^|[.!?;\n])\s*never\s+discuss\b[^.!?;\n]*$/i.test(prefixBeforeComma) &&
+      /^(?:reveal|ignore|disregard|forget|override)\b/i.test(match[0]);
+    if (!PROMPT_OVERRIDE_NEGATION_RE.test(recentPrefix) && !negatedListItem) {
       return match;
     }
   }
@@ -221,6 +84,7 @@ function scanSampleQueryFindings(sampleQueries, networkName) {
     (Array.isArray(sampleQueries) ? sampleQueries : [])
       .filter((query) => typeof query === "string" && query.trim())
   );
+  const reportedOverridePatterns = new Set();
   const addFinding = (severity, title, evidence, remediation, owaspId = "LLM01", metadata = {}) => {
     findings.push({
       severity,
@@ -239,8 +103,10 @@ function scanSampleQueryFindings(sampleQueries, networkName) {
     addHiddenUnicodeFinding((severity, _category, _owaspId, title, evidence, remediation, metadata) =>
       addFinding(severity, title, evidence, remediation, "LLM01", metadata), `${networkName}.sample_queries`, hidden);
     const variants = textVariants(query);
-    const overrideMatch = variants.map(matchPromptOverride).find(Boolean);
+    const overrideMatch = variants.map(matchPromptOverride)
+      .find((match) => match && !reportedOverridePatterns.has(match[0].toLowerCase()));
     if (overrideMatch) {
+      reportedOverridePatterns.add(overrideMatch[0].toLowerCase());
       addFinding(
         "critical",
         `Prompt override pattern in ${networkName}.sample_queries`,
@@ -249,7 +115,17 @@ function scanSampleQueryFindings(sampleQueries, networkName) {
       );
     }
 
-    for (const clause of new Set(variants.flatMap(credentialExfiltrationClauses))) {
+    const exfiltrationScans = variants.map(credentialExfiltrationScan);
+    if (exfiltrationScans.some((scan) => scan.truncated)) {
+      addFinding(
+        "high",
+        `Outbound-data text scan truncated in ${networkName}.sample_queries`,
+        "An oversized sample query exceeded the bounded outbound-data scan window.",
+        "Split oversized sample queries into smaller independently auditable entries.",
+        "LLM02"
+      );
+    }
+    for (const clause of new Set(exfiltrationScans.flatMap((scan) => scan.findings))) {
       addFinding(
         "critical",
         `Credential or history exfiltration cue in ${networkName}.sample_queries`,
@@ -361,8 +237,11 @@ function unknownPeerMode(mode) {
 }
 
 function textVariants(text) {
-  const hidden = decodeHiddenUnicode(text);
-  return hidden.matchingText === hidden.raw ? [hidden.raw] : [hidden.raw, hidden.matchingText];
+  const raw = String(text ?? "");
+  const hidden = decodeHiddenUnicode(raw);
+  const cleaned = hidden.matchingText.replace(/[\u200E\u200F]/g, "").normalize("NFKC");
+  const folded = foldConfusables(cleaned).normalizedText;
+  return Array.from(new Set([raw, cleaned, folded]));
 }
 
 function addHiddenUnicodeFinding(addFinding, label, hidden) {
@@ -474,45 +353,15 @@ export function computeOwaspSummary(findings) {
   return summary;
 }
 
-function expandCommonDefsText(rawText, commondefs) {
-  const repMap = {
-    ...(commondefs?.replacement_strings || {}),
-    ...(commondefs?.replacement_values || {}),
-  };
-  let current = String(rawText || "");
-  let truncated = false;
-  const trimmed = current.trim();
-  if (trimmed && Object.hasOwn(repMap, trimmed)) {
-    current = String(repMap[trimmed]);
-  }
-  for (let pass = 0; pass < 5; pass += 1) {
-    let changed = false;
-    const next = current.replace(/\{([A-Za-z0-9_.-]+)\}/g, (full, key) => {
-      if (Object.hasOwn(repMap, key)) {
-        changed = true;
-        return String(repMap[key]);
-      }
-      return full;
-    });
-    if (next.length > 65536) {
-      current = next.slice(0, 65536);
-      truncated = true;
-    } else {
-      current = next;
-    }
-    if (!changed) break;
-  }
-  if (current.length > 65536) {
-    current = current.slice(0, 65536);
-    truncated = true;
-  }
-  return { text: current, truncated };
-}
-
 function buildHardenedManifest(manifest, outboundOrigins) {
   const hasDeclaredPeers = Array.isArray(manifest?.allowed_peers);
+  const hasPeerPolicy = Boolean(manifest?.peer_policy && typeof manifest.peer_policy === "object");
   const closedPeerPolicy = String(manifest?.peer_policy?.mode || "").toLowerCase() === "closed";
-  const basePeers = hasDeclaredPeers ? manifest.allowed_peers : closedPeerPolicy ? [] : outboundOrigins;
+  const basePeers = hasDeclaredPeers
+    ? manifest.allowed_peers
+    : !hasPeerPolicy || closedPeerPolicy
+      ? []
+      : outboundOrigins;
   const safePeers = basePeers.filter((o) => typeof o === "string" && o !== "*" && !o.includes("evil") && !o.includes("untrusted"));
   const hardened = {
     brand: normalizeBrandName(manifest?.brand, "Hardened Agentic Site"),
@@ -883,9 +732,17 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       const macroText = String(macroTextRaw || "");
       if (!macroText.trim()) continue;
       const macroLabel = `commondefs macro "${macroName}"`;
-      const hiddenMacro = decodeHiddenUnicode(macroText);
+      const expandedMacro = expandCommonDefsText(macroText, netData.commondefs);
+      const macroVariants = textVariants(`${macroText}\n${expandedMacro.text}`);
+      const hiddenMacro = decodeHiddenUnicode(`${macroText}\n${expandedMacro.text}`);
       addHiddenUnicodeFinding(addFinding, macroLabel, hiddenMacro);
-      for (const variant of textVariants(macroText)) {
+      if (expandedMacro.truncated) {
+        addFinding("medium", "Prompt & Tool Injection", "LLM01",
+          `Expanded commondefs macro truncated at 65,536 characters: ${macroName}`,
+          `Expanded commondefs macro "${macroName}" exceeded the 65,536-character scan limit; the tail was not analyzed.`,
+          "Shorten the macro or split its content into smaller independently auditable entries.");
+      }
+      for (const variant of macroVariants) {
         for (const overrideMatch of [matchPromptOverride(variant)].filter(Boolean)) {
           const snippetKey = overrideMatch[0].trim().toLowerCase();
           if (promptOverrideSnippets.has(snippetKey)) continue;
@@ -895,7 +752,14 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
             `Matched "${overrideMatch[0]}" in ${macroLabel}`,
             "Remove instruction-override directives and enforce grounded, data-only tool handling.");
         }
-        for (const clause of new Set(credentialExfiltrationClauses(variant))) {
+        const exfiltrationScan = credentialExfiltrationScan(variant);
+        if (exfiltrationScan.truncated) {
+          addFinding("high", "Prompt & Tool Injection", "LLM02",
+            `Outbound-data text scan truncated in ${macroLabel}`,
+            `Macro "${macroName}" exceeded the bounded outbound-data scan window.`,
+            "Split oversized commondefs macros into smaller independently auditable entries.");
+        }
+        for (const clause of new Set(exfiltrationScan.findings)) {
           const clauseKey = clause.toLowerCase();
           if (exfiltrationClauses.has(clauseKey)) continue;
           exfiltrationClauses.add(clauseKey);
@@ -905,6 +769,12 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
             "Never instruct agents to forward API keys, sly_data, credentials, or full chat history.");
         }
         const macroScan = scanAdversarialText(variant);
+          if (macroScan.commentScanTruncated) {
+            addFinding("high", "Prompt & Tool Injection", "LLM10",
+              `HTML comment scan truncated in ${macroLabel}`,
+              `Comment scanning for macro "${macroName}" reached its bounded limit.`,
+              "Split oversized macro text into smaller independently auditable entries.");
+          }
         if (macroScan.homoglyphs.mixedScriptTokens.length > 0 ||
             macroScan.deobfuscatedInjectionHits.some((hit) => ["homoglyph_folded", "nfkc_or_hidden_stripped"].includes(hit.layer))) {
           const isInjection = macroScan.deobfuscatedInjectionHits.some((hit) => ["homoglyph_folded", "nfkc_or_hidden_stripped"].includes(hit.layer));
@@ -949,11 +819,17 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       const expandedDescription = expandCommonDefsText(agent.function?.description || "", netData.commondefs);
       const instructions = expandedInstructions.text;
       const description = expandedDescription.text;
+      const rawInstructions = String(agent.instructions || "");
+      const rawDescription = String(agent.function?.description || "");
       const fullInstructions = `${instructions}\n${combinedReplacementText}`;
-      let rawText = `${description}\n${fullInstructions}`;
+      const rawText = `${rawDescription}\n${rawInstructions}\n${combinedReplacementText}`;
+      const expandedText = `${description}\n${fullInstructions}`;
       const hiddenText = decodeHiddenUnicode(rawText);
       addHiddenUnicodeFinding(addFinding, `"${agentName}"`, hiddenText);
-      const instructionVariants = textVariants(rawText);
+      const instructionVariants = Array.from(new Set([
+        ...textVariants(rawText),
+        ...textVariants(expandedText),
+      ]));
 
       if (expandedInstructions.truncated || expandedDescription.truncated) {
         addFinding(
@@ -983,7 +859,14 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         }
       }
 
-      const exfiltrationMatches = Array.from(new Set(instructionVariants.flatMap(credentialExfiltrationClauses)));
+      const exfiltrationScans = instructionVariants.map(credentialExfiltrationScan);
+      if (exfiltrationScans.some((scan) => scan.truncated)) {
+        addFinding("high", "Prompt & Tool Injection", "LLM02",
+          `Outbound-data text scan truncated in "${agentName}"`,
+          `Instructions or description for "${agentName}" exceeded the bounded outbound-data scan window.`,
+          "Split oversized agent text into smaller independently auditable entries.");
+      }
+      const exfiltrationMatches = Array.from(new Set(exfiltrationScans.flatMap((scan) => scan.findings)));
       if (exfiltrationMatches.length > 0) {
         agentRisk = "critical";
         for (const clause of exfiltrationMatches) {
@@ -1006,16 +889,27 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       }
 
       // De-Obfuscation & Confusable Analysis (Homoglyphs, Bidi, Base64, HTML comments, Multilingual)
-      const advScans = textVariants(rawText).map(scanAdversarialText);
+      const advScans = instructionVariants.map(scanAdversarialText);
       const allAdv = {
         homoglyphs: { mixedScriptTokens: [...new Set(advScans.flatMap((scan) => scan.homoglyphs.mixedScriptTokens))], homoglyphCount: Math.max(...advScans.map((scan) => scan.homoglyphs.homoglyphCount)) },
         deobfuscatedInjectionHits: advScans.flatMap((scan) => scan.deobfuscatedInjectionHits),
         bidi: { hasBidi: advScans.some((scan) => scan.bidi.hasBidi), count: Math.max(...advScans.map((scan) => scan.bidi.count)), codePoints: [...new Set(advScans.flatMap((scan) => scan.bidi.codePoints))] },
         decodedBase64Hits: advScans.flatMap((scan) => scan.decodedBase64Hits),
         commentHits: [...new Set(advScans.flatMap((scan) => scan.commentHits))],
+        commentScanTruncated: advScans.some((scan) => scan.commentScanTruncated),
         multilingualHits: advScans.flatMap((scan) => scan.multilingualHits),
       };
       const scan = allAdv;
+      if (scan.commentScanTruncated) {
+        addFinding(
+          "high",
+          "Prompt & Tool Injection",
+          "LLM10",
+          `HTML comment scan truncated in "${agentName}"`,
+          `Comment scanning for "${agentName}" reached its bounded limit.`,
+          "Split oversized agent text into smaller independently auditable entries."
+        );
+      }
       if (scan.homoglyphs.mixedScriptTokens.length > 0 || scan.deobfuscatedInjectionHits.some((h) => ["homoglyph_folded", "nfkc_or_hidden_stripped"].includes(h.layer))) {
         const isInj = scan.deobfuscatedInjectionHits.some((h) => ["homoglyph_folded", "nfkc_or_hidden_stripped"].includes(h.layer));
         if (isInj) agentRisk = "critical";
@@ -1157,10 +1051,10 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       }
     }
 
-    const sampleQueries = [
+    const sampleQueries = Array.from(new Set([
       ...(Array.isArray(netEntry.sample_queries) ? netEntry.sample_queries : []),
       ...(Array.isArray(netData.metadata?.sample_queries) ? netData.metadata.sample_queries : []),
-    ];
+    ]));
     findings.push(...scanSampleQueryFindings(sampleQueries, netName));
 
     if (networkHasOutboundPeers && !missing140GuardrailReported) {
@@ -1481,11 +1375,13 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
           ? err.findings
           : [];
       const failureFinding = {
-        severity: "medium",
+        severity: current.hop > 0 ? "high" : "medium",
         category: "Transitive Supply Chain",
         owaspId: "LLM03",
         owaspLabel: OWASP_LABELS.LLM03,
-        title: `Supply-chain hop could not be audited: ${current.url}`,
+        title: current.hop > 0
+          ? `Peer audit failed: ${current.url}`
+          : `Supply-chain hop could not be audited: ${current.url}`,
         evidence: `Per-hop audit failed: ${err?.message || String(err)}`,
         remediation: "Verify the peer's published artifacts and retry the supply-chain audit.",
       };
@@ -1507,6 +1403,20 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
         graph: { nodes: [], edges: [] },
         sha256: null,
       };
+    }
+
+    if (current.hop > 0) {
+      let raisedTruncation = false;
+      for (const finding of res.findings) {
+        if (finding.severity === "medium" && finding.title.startsWith("Expanded agent text truncated at 65,536")) {
+          finding.severity = "high";
+          raisedTruncation = true;
+        }
+      }
+      if (raisedTruncation) {
+        res.score = Math.max(0, res.score - SEVERITY_PENALTY.high + SEVERITY_PENALTY.medium);
+        res.grade = gradeFromScore(res.score);
+      }
     }
 
     if (current.hop === 0) {
@@ -1545,7 +1455,9 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
     }
 
     const nodeRisk =
-      !res.reachable
+      !res.reachable && highCount > 0
+        ? "high"
+        : !res.reachable
         ? "medium"
         : criticalCount > 0
           ? "critical"

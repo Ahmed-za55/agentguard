@@ -11,6 +11,7 @@ import { isHighRiskActionName } from "./action-risk.js";
 
 const SENSITIVE_READER_RE = /(secret|credential|password|token|private|sly_data|wallet|bank|account)/i;
 const UNSAFE_SINK_RE = /(\beval\s*\(|\bnew\s+Function\s*\(|\.innerHTML\s*=)/;
+const MAX_BRIDGE_MODULE_LENGTH = 262144;
 
 function isOpaqueBrowserFailure(result) {
   return typeof window !== "undefined" && result?.status === 0 && /^(failed to fetch|load failed|networkerror when attempting to fetch resource)$/i.test(String(result.error || "").trim());
@@ -101,42 +102,117 @@ function findReturnedObject(source, functionName) {
   return objectClose < 0 ? null : source.slice(objectOpen + 1, objectClose);
 }
 
+function isIdentifierPart(ch) {
+  return Boolean(ch && /[A-Za-z0-9_$]/.test(ch));
+}
+
+function isIdentifierStart(ch) {
+  return Boolean(ch && /[A-Za-z_$]/.test(ch));
+}
+
+function skipWhitespace(source, index) {
+  while (index < source.length && /\s/.test(source[index])) index += 1;
+  return index;
+}
+
+function readIdentifier(source, index, allowLeadingDigit = false) {
+  const start = index;
+  while (index < source.length && isIdentifierPart(source[index])) index += 1;
+  const first = source[start];
+  if (index === start || (!allowLeadingDigit && !isIdentifierStart(first))) return null;
+  return { value: source.slice(start, index), end: index };
+}
+
+function findRegisterCalls(source) {
+  const calls = [];
+  let cursor = 0;
+  while (cursor < source.length) {
+    const registerIndex = source.indexOf(".register", cursor);
+    if (registerIndex < 0) break;
+    cursor = registerIndex + 9;
+    let receiverStart = registerIndex - 1;
+    while (receiverStart >= 0 && isIdentifierPart(source[receiverStart])) receiverStart -= 1;
+    receiverStart += 1;
+    if (!isIdentifierStart(source[receiverStart]) ||
+        (receiverStart > 0 && /[A-Za-z0-9_]/.test(source[receiverStart - 1]))) continue;
+
+    let index = skipWhitespace(source, cursor);
+    if (source[index] !== "(") continue;
+    index = skipWhitespace(source, index + 1);
+    const call = { literalOpen: -1, helperName: null, staticHelper: false };
+    if (source[index] === "{") {
+      call.literalOpen = index;
+      calls.push(call);
+      continue;
+    }
+
+    const first = readIdentifier(source, index, true);
+    if (!first) {
+      calls.push(call);
+      continue;
+    }
+    index = skipWhitespace(source, first.end);
+    let helper = first;
+    if (source[index] === ".") {
+      helper = readIdentifier(source, skipWhitespace(source, index + 1), true);
+      if (!helper) {
+        calls.push(call);
+        continue;
+      }
+      index = skipWhitespace(source, helper.end);
+    }
+    if (source[index] === "(") {
+      index = skipWhitespace(source, index + 1);
+      if (source[index] === ")") {
+        index = skipWhitespace(source, index + 1);
+        if (source[index] === ")") {
+          call.helperName = helper.value;
+          call.staticHelper = true;
+        }
+      }
+    }
+    calls.push(call);
+  }
+  return calls;
+}
+
 function parseRegisteredActions(sourceText) {
   const src = String(sourceText || "");
   const actions = [];
   const seenNames = new Set();
-
-  // 1. Direct literal registration; brace counting avoids multiline backtracking.
-  const registerRe = /\b[A-Za-z_$][A-Za-z0-9_$]*\.register\s*\(\s*\{/g;
-  let match;
-  while ((match = registerRe.exec(src)) !== null) {
-    const open = match.index + match[0].lastIndexOf("{");
-    const close = findMatchingBrace(src, open);
-    if (close < 0) continue;
-    const parsed = extractActionFromBlock(src.slice(open + 1, close));
-    if (parsed && !seenNames.has(parsed.name)) {
-      seenNames.add(parsed.name);
-      actions.push(parsed);
-    }
-    registerRe.lastIndex = close + 1;
-  }
-
-  // 2. Helper method/function call on any receiver.
-  const callRe = /\b[A-Za-z_$][A-Za-z0-9_$]*\.register\s*\(\s*(?:[A-Za-z0-9_$]+\.)?([A-Za-z0-9_$]+)\s*\(\s*\)\s*\)/g;
-  let callMatch;
-  while ((callMatch = callRe.exec(src)) !== null) {
-    const fnName = callMatch[1];
-    const block = findReturnedObject(src, fnName);
-    if (block) {
-      const parsed = extractActionFromBlock(block);
-      if (parsed && !seenNames.has(parsed.name)) {
-        seenNames.add(parsed.name);
-        actions.push(parsed);
+  const calls = findRegisterCalls(src);
+  let literalRegisterCount = 0;
+  let staticHelperCallsCount = 0;
+  for (const call of calls) {
+    if (call.literalOpen >= 0) {
+      literalRegisterCount += 1;
+      const open = call.literalOpen;
+      const close = findMatchingBrace(src, open);
+      if (close >= 0) {
+        const parsed = extractActionFromBlock(src.slice(open + 1, close));
+        if (parsed && !seenNames.has(parsed.name)) {
+          seenNames.add(parsed.name);
+          actions.push(parsed);
+        }
+      }
+    } else if (call.staticHelper) {
+      staticHelperCallsCount += 1;
+      const block = findReturnedObject(src, call.helperName);
+      if (block) {
+        const parsed = extractActionFromBlock(block);
+        if (parsed && !seenNames.has(parsed.name)) {
+          seenNames.add(parsed.name);
+          actions.push(parsed);
+        }
       }
     }
   }
-
-  return actions;
+  return {
+    actions,
+    registerCallsCount: calls.length,
+    staticHelperCallsCount,
+    literalRegisterCount,
+  };
 }
 
 /**
@@ -287,13 +363,31 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
   let parsedActions = [];
   let unsafeSinkDetected = false;
   let moduleSource = "";
+  let registerCallsCount = 0;
+  let staticHelperCallsCount = 0;
+  let literalRegisterCount = 0;
 
   try {
     const moduleUrl = validateTargetUrl(new URL(moduleRel, bridgeDirUrl).toString());
     const modRes = await safeFetchText(moduleUrl, { fetchImpl });
     if (modRes.ok && modRes.text) {
-      moduleSource = modRes.text;
-      parsedActions = parseRegisteredActions(moduleSource);
+      moduleSource = modRes.text.slice(0, MAX_BRIDGE_MODULE_LENGTH);
+      if (modRes.text.length > MAX_BRIDGE_MODULE_LENGTH) {
+        findings.push({
+          severity: "high",
+          category: "Action Bridge",
+          owaspId: "LLM10",
+          owaspLabel: "LLM10: Unbounded Consumption",
+          title: "Bridge action module scan truncated at 262,144 characters",
+          evidence: `The module at ${moduleRel} exceeds the bounded static scan limit; its tail was not analyzed.`,
+          remediation: "Split the bridge action module into smaller, independently auditable files.",
+        });
+      }
+      const parsed = parseRegisteredActions(moduleSource);
+      parsedActions = parsed.actions;
+      registerCallsCount = parsed.registerCallsCount;
+      staticHelperCallsCount = parsed.staticHelperCallsCount;
+      literalRegisterCount = parsed.literalRegisterCount;
       const sinkMatch = moduleSource.match(UNSAFE_SINK_RE);
       if (sinkMatch) {
         unsafeSinkDetected = true;
@@ -323,9 +417,6 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
   }
 
   const sharedActions = parsedActions.filter((a) => a.availability === "bridge" || a.availability === "both");
-  const registerCallsCount = (moduleSource.match(/\b[A-Za-z_$][A-Za-z0-9_$]*\.register\s*\(/g) || []).length;
-  const staticHelperCallsCount = (moduleSource.match(/\b[A-Za-z_$][A-Za-z0-9_$]*\.register\s*\(\s*(?:[A-Za-z0-9_$]+\.)?[A-Za-z0-9_$]+\s*\(\s*\)\s*\)/g) || []).length;
-  const literalRegisterCount = (moduleSource.match(/\b[A-Za-z_$][A-Za-z0-9_$]*\.register\s*\(\s*\{/g) || []).length;
   const hasDynamicRegister = registerCallsCount > literalRegisterCount + staticHelperCallsCount;
   const hasNonLiteralEffect = sharedActions.some((a) => a.effect === "unknown");
   const unreadableActions = hasDynamicRegister || hasNonLiteralEffect;
