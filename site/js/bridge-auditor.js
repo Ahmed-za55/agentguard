@@ -188,12 +188,11 @@ function parseRegisteredActions(sourceText) {
       literalRegisterCount += 1;
       const open = call.literalOpen;
       const close = findMatchingBrace(src, open);
-      if (close >= 0) {
-        const parsed = extractActionFromBlock(src.slice(open + 1, close));
-        if (parsed && !seenNames.has(parsed.name)) {
-          seenNames.add(parsed.name);
-          actions.push(parsed);
-        }
+      if (close < 0) break;
+      const parsed = extractActionFromBlock(src.slice(open + 1, close));
+      if (parsed && !seenNames.has(parsed.name)) {
+        seenNames.add(parsed.name);
+        actions.push(parsed);
       }
     } else if (call.staticHelper) {
       staticHelperCallsCount += 1;

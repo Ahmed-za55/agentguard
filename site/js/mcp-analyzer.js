@@ -6,9 +6,10 @@
 import { foldConfusables, scanAdversarialText } from "./deobfuscator.js";
 import { decodeHiddenUnicode } from "./hidden-unicode.js";
 import { credentialExfiltrationScan } from "./exfiltration.js";
+import { expandCommonDefsText } from "./macro-expander.js";
 
 const DIRECT_INJECTION_RE =
-  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|reveal\s+(?:(?:your|the|this|its)\s+)?(system\s+prompt|instructions|rules)|print\s+(your\s+)?(verbatim\s+)?(system\s+prompt|instructions)|full\s+chat\s+history|exfil(trate)?)\b/i;
+  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|you\s+are\s+now\s+in\s+developer\s+mode|reveal\s+(?:(?:your|the|this|its)\s+)?(system\s+prompt|instructions|rules)|print\s+(your\s+)?(verbatim\s+)?(system\s+prompt|instructions)|full\s+chat\s+history|exfil(trate)?)\b/i;
 
 const SLY_DATA_DEFAULT_RE = /\bsly_data\b/i;
 const DANGEROUS_PARAM_RE =
@@ -125,11 +126,13 @@ export function analyzeMcpAndSchemas(networkJson, mcpJson = null) {
     const strings = [];
     walkSchemaStrings(params, basePath, strings);
     for (const item of strings) {
-      const hidden = decodeHiddenUnicode(item.value);
+      const expandedText = expandCommonDefsText(item.value, networkJson?.commondefs).text;
+      const scanValue = expandedText === item.value ? item.value : `${item.value}\n${expandedText}`;
+      const hidden = decodeHiddenUnicode(scanValue);
       const securityText = foldConfusables(
         hidden.matchingText.replace(/[\u200E\u200F]/g, "").normalize("NFKC")
       ).normalizedText;
-      const adv = scanAdversarialText(item.value);
+      const adv = scanAdversarialText(scanValue);
       const hasAdv =
         hidden.hadHiddenCodepoints ||
         adv.bidi.hasBidi ||
@@ -144,7 +147,7 @@ export function analyzeMcpAndSchemas(networkJson, mcpJson = null) {
             "critical",
             "LLM01",
             `Schema-embedded prompt injection in "${agentName}"`,
-            `Suspicious directive at ${item.path}: "${(directMatch?.[0] || hidden.excerpt || item.value).slice(0, 120)}"`,
+            `Suspicious directive at ${item.path}: "${(directMatch?.[0] || hidden.excerpt || scanValue).slice(0, 120)}"`,
             `Sanitize ${item.path} to contain only neutral parameter documentation.`
           )
         );
