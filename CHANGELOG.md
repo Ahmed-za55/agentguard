@@ -4,6 +4,15 @@ All notable changes to **AgentGuard** are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-25
+- Security & hardening release resolving all 20 code-audit cases (`AG-01`?`AG-20`) reported by **Guild Street (`leejpsd`)** with regression suites (`tests/v120-audit-hardening.test.mjs`, `tests/v120-public-cases.test.mjs`):
+  - Runtime action availability fix (`local-only`), multi-match override scanning after negation, linear-time negation tail check (ReDoS fix), `commondefs.replacement_values` expansion, full-text X-Ray directive check past char 140, soft hyphen + NFKC math-bold folding, MCP parameter injection/tag checks + bare-noun narrowing, compound `_and_` action-risk splitting, `taint-analyzer` reading `networkJson.tools`, explicit `maxNodes` crawl-truncation finding, and hardened-patch `allowed_peers` preservation.
+  - i18n false-positive fixes for Persian ZWNJ, Sinhala ZWJ, Japanese Han IVS, standard subdivision flags (England/Scotland/Wales), LRM/RLM downgrade, mixed-script token splitting, unrelated non-Latin + ASCII rule separation, macro deduplication across agents, malformed URL/hop crash safety, and `INV-2`/`INV-5` witness consistency.
+- Added machine-readable 12-row TODO target table in `docs/TEST_CORPUS.md` and zero-dependency `scripts/check_todo_guard.mjs` (`npm run check:todos`) based on review feedback from **OBSIDIAN Studio**.
+- Added `docs/COMMUNITY_AUDITS.md` documenting the Guild Street (`guildstreet.site`, `jp.guildstreet.site`) read-only checks with full caveats and browser CORS header-visibility correction.
+- Full test suite: **1,051 total ? 1,039 passed ? 0 failed ? 12 honest TODOs**.
+
+
 - Fixed canonical recursive SHA-256 key-order sorting (preserving array order) and missing `peer_policy.mode` mapping to `LLM03-unknown` / `summary.unknown_mode` (commit `05a2fff`).
 
 ## [1.0.2] - 2026-12-19
