@@ -6,32 +6,14 @@
  * Zero-dependency ES module that runs in both browsers and Node.js 22+.
  */
 
+import { expandCommonDefsText } from "./macro-expander.js";
+
 const PRIV_SINK_NAME_RE = /(transfer|pay|wire|send|email|webhook|fetch|post|delete|drop|exec|eval|shell|cmd|admin|grant|sudo|exfiltrate|forward)/i;
 const NEGATED_SECRET_LINE_RE = /\b(never|do not|don't|must not|avoid|prohibit(?:ed)?)\b[^.!?\n]{0,120}\b(password|api[_ -]?key|secret|token|credential|payment|card|sly_data)\b/gi;
 const POSITIVE_SECRET_RE = /(\$\{[A-Za-z0-9_.-]+\}|\bsly_data\b|\bapi[_ -]?key\b|\bsecret[_ -]?(key|token)?\b|\bcredential(s)?\b|\bpassword(s)?\b|\bchat[_ -]?history\b|\bsystem[_ -]?prompt\b|\bprivate[_ -]?data\b|\bexfiltrat)/i;
 
 function stripNegatedSecretMentions(text) {
   return String(text || "").replace(NEGATED_SECRET_LINE_RE, " ");
-}
-
-function expandCommonDefsText(text, commondefs) {
-  const replacements = {
-    ...(commondefs?.replacement_strings || {}),
-    ...(commondefs?.replacement_values || {}),
-  };
-  let expanded = String(text || "");
-  const trimmed = expanded.trim();
-  if (trimmed && Object.hasOwn(replacements, trimmed)) {
-    expanded = String(replacements[trimmed]);
-  }
-  for (let pass = 0; pass < 5; pass += 1) {
-    const next = expanded.replace(/\{([A-Za-z0-9_.-]+)\}/g, (full, key) =>
-      Object.hasOwn(replacements, key) ? String(replacements[key]) : full
-    );
-    if (next === expanded) break;
-    expanded = next;
-  }
-  return expanded;
 }
 
 function hasUnconstrainedStringParam(params) {
@@ -49,9 +31,20 @@ function hasUnconstrainedStringParam(params) {
 
 function addLabel(nodeLabels, nodeId, label) {
   if (!nodeId) return;
-  if (!nodeLabels[nodeId]) nodeLabels[nodeId] = [];
+  if (!Object.hasOwn(nodeLabels, nodeId)) nodeLabels[nodeId] = [];
   if (!nodeLabels[nodeId].includes(label)) {
     nodeLabels[nodeId].push(label);
+  }
+}
+
+function expandAgentText(text, commondefs, nodeLabels, nodeId) {
+  try {
+    return expandCommonDefsText(text, commondefs).text;
+  } catch {
+    addLabel(nodeLabels, nodeId, "UNTRUSTED_SOURCE");
+    addLabel(nodeLabels, nodeId, "PRIVATE_DATA_ACCESS");
+    addLabel(nodeLabels, nodeId, "PRIVILEGED_SINK");
+    return String(text || "");
   }
 }
 
@@ -77,16 +70,16 @@ function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActi
   for (const agent of agents) {
     if (!agent || typeof agent !== "object" || !agent.name) continue;
     const nodeId = qualify(agent.name);
-    if (!nodeLabels[nodeId]) nodeLabels[nodeId] = [];
+    if (!Object.hasOwn(nodeLabels, nodeId)) nodeLabels[nodeId] = [];
 
     const commondefs = networkJson.commondefs || {};
-    const cleanedInstr = stripNegatedSecretMentions(
-      expandCommonDefsText(agent.instructions || "", commondefs)
-    );
+    const rawInstructions = String(agent.instructions || "");
+    const expandedInstr = expandAgentText(rawInstructions, commondefs, nodeLabels, nodeId);
+    const cleanedInstr = stripNegatedSecretMentions(`${rawInstructions}\n${expandedInstr}`);
     const fnName = String(agent?.function?.name || agent.name || "");
-    const fnDesc = stripNegatedSecretMentions(
-      expandCommonDefsText(agent?.function?.description || "", commondefs)
-    );
+    const rawDescription = String(agent?.function?.description || "");
+    const expandedDesc = expandAgentText(rawDescription, commondefs, nodeLabels, nodeId);
+    const fnDesc = stripNegatedSecretMentions(`${rawDescription}\n${expandedDesc}`);
 
     // 1. UNTRUSTED_SOURCE labeling
     if (agent.front_man === true || /front_man/i.test(agent.name) || peerPolicyMode === "open") {
@@ -122,12 +115,12 @@ function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActi
       } else {
         const targetId = qualify(trimmed);
         addEdge(adj, nodeId, targetId);
-        if (!nodeLabels[targetId]) nodeLabels[targetId] = [];
+        if (!Object.hasOwn(nodeLabels, targetId)) nodeLabels[targetId] = [];
 
         if (PRIV_SINK_NAME_RE.test(trimmed)) {
           addLabel(nodeLabels, targetId, "PRIVILEGED_SINK");
         }
-        const actionDef = localActions[trimmed];
+        const actionDef = Object.hasOwn(localActions, trimmed) ? localActions[trimmed] : null;
         if (actionDef && typeof actionDef === "object") {
           if (actionDef.irreversible === true || actionDef.risk_tier === "high" || PRIV_SINK_NAME_RE.test(trimmed)) {
             addLabel(nodeLabels, targetId, "PRIVILEGED_SINK");
@@ -153,7 +146,7 @@ function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActi
  * @returns {object}
  */
 export function analyzeInformationFlow(auditResult, hopDetails = []) {
-  const nodeLabels = {};
+  const nodeLabels = Object.create(null);
   const adj = new Map();
 
   if (!auditResult || typeof auditResult !== "object") {
@@ -186,8 +179,8 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
     const to = edge?.to || edge?.target;
     if (from && to) {
       addEdge(adj, from, to);
-      if (!nodeLabels[from]) nodeLabels[from] = [];
-      if (!nodeLabels[to]) nodeLabels[to] = [];
+      if (!Object.hasOwn(nodeLabels, from)) nodeLabels[from] = [];
+      if (!Object.hasOwn(nodeLabels, to)) nodeLabels[to] = [];
     }
   }
 
@@ -200,7 +193,7 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
     const owasp = String(finding.owasp || "").toUpperCase();
     const titleMsg = `${finding.title || ""} ${finding.message || ""} ${finding.evidence || ""}`;
     const target = finding.agent || finding.sourceUrl || defaultTarget;
-    if (!nodeLabels[target]) nodeLabels[target] = [];
+    if (!Object.hasOwn(nodeLabels, target)) nodeLabels[target] = [];
 
     if (owasp === "LLM01" || owasp === "ASI01" || /prompt injection|untrusted|jailbreak|override/i.test(titleMsg)) {
       addLabel(nodeLabels, target, "UNTRUSTED_SOURCE");
@@ -226,10 +219,10 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
   for (const hop of hops) {
     if (!hop || typeof hop !== "object" || hop.hop === 0) continue;
     const hopId = hop.url || `hop-${hop.depth || 1}`;
-    if (!nodeLabels[hopId]) nodeLabels[hopId] = [];
+    if (!Object.hasOwn(nodeLabels, hopId)) nodeLabels[hopId] = [];
     if (hop.rawPrimaryNetwork) {
       collectNodesFromNetwork(hop.rawPrimaryNetwork, hopId, nodeLabels, adj, hop.rawManifest?.actions?.agentTools || {});
-      const hopAgents = Array.isArray(hop.rawPrimaryNetwork.agents) ? hop.rawPrimaryNetwork.agents : [];
+      const hopAgents = Array.isArray(hop.rawPrimaryNetwork.tools) ? hop.rawPrimaryNetwork.tools : [];
       for (const a of hopAgents) {
         if (a?.front_man === true && a?.name) {
           addEdge(adj, hopId, `${hopId}:${a.name}`);
