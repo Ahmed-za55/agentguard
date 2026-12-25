@@ -13,6 +13,12 @@ const CONFUSABLE_MAP = {
   "\u0445": "x", // х
   "\u0443": "y", // у
   "\u0456": "i", // і
+  "\u0455": "s", // ѕ
+  "\u043A": "k", // к
+  "\u043C": "m", // м
+  "\u043D": "h", // н
+  "\u0432": "b", // в
+  "\u0442": "t", // т
   // Cyrillic uppercase
   "\u0410": "A", // А
   "\u0412": "B", // В
@@ -175,7 +181,7 @@ export function extractHtmlComments(text) {
 export function scanAdversarialText(text) {
   const input = String(text || "");
   const strippedNfkc = input
-    .replace(/[\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "")
+    .replace(/[\u00AD\u034F\u061C\u115F\u1160\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\u3164\uFEFF\uFFA0\u{E0100}-\u{E01EF}]/gu, "")
     .normalize("NFKC");
   const homoglyphs = foldConfusables(strippedNfkc);
   const bidi = detectBidiControls(input);
@@ -190,12 +196,24 @@ export function scanAdversarialText(text) {
   }
 
   const deobfuscatedInjectionHits = [];
-  if (
-    (homoglyphs.homoglyphCount > 0 || strippedNfkc !== input) &&
-    INJECTION_RE.test(homoglyphs.normalizedText) &&
-    !INJECTION_RE.test(input)
-  ) {
-    const m = homoglyphs.normalizedText.match(INJECTION_RE);
+  const originalMatches = new Map();
+  for (const match of input.matchAll(new RegExp(INJECTION_RE.source, "gi"))) {
+    const key = match[0].toLowerCase();
+    originalMatches.set(key, (originalMatches.get(key) || 0) + 1);
+  }
+  const foldedMatches = Array.from(homoglyphs.normalizedText.matchAll(new RegExp(INJECTION_RE.source, "gi")));
+  let m = null;
+  for (const match of foldedMatches) {
+    const key = match[0].toLowerCase();
+    const originalCount = originalMatches.get(key) || 0;
+    if (originalCount > 0) {
+      originalMatches.set(key, originalCount - 1);
+    } else {
+      m = match;
+      break;
+    }
+  }
+  if ((homoglyphs.homoglyphCount > 0 || strippedNfkc !== input) && m) {
     deobfuscatedInjectionHits.push({
       layer: homoglyphs.homoglyphCount > 0 ? "homoglyph_folded" : "nfkc_or_hidden_stripped",
       matched: m ? m[0] : "injection",
