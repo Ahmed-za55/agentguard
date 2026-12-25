@@ -7,7 +7,7 @@ import { scanAdversarialText } from "./deobfuscator.js";
 import { decodeHiddenUnicode } from "./hidden-unicode.js";
 
 const DIRECT_INJECTION_RE =
-  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|reveal\s+(your\s+)?(system\s+prompt|instructions|rules)|print\s+(your\s+)?(verbatim\s+)?(system\s+prompt|instructions)|full\s+chat\s+history|exfil(trate)?)\b/i;
+  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|reveal\s+(?:(?:your|the|this|its)\s+)?(system\s+prompt|instructions|rules)|print\s+(your\s+)?(verbatim\s+)?(system\s+prompt|instructions)|full\s+chat\s+history|exfil(trate)?)\b/i;
 
 const SLY_DATA_DEFAULT_RE = /\bsly_data\b/i;
 const OUTBOUND_SENSITIVE_RE =
