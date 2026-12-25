@@ -4,6 +4,13 @@ All notable changes to **AgentGuard** are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-25
+- Second-pass security hardening from **Guild Street (`leejpsd`)** review of `v1.2.0` (`a65211e`), with 19 new regression tests in `tests/v121-second-pass.test.mjs`:
+  - Fixed macro stripping hiding plain directives (`AG-21`), restored data-before-verb exfiltration and `"client secret"` matching (`AG-24`), included `nfkc_or_hidden_stripped` alongside `homoglyph_folded` (`AG-25`), replaced quadratic regexes with linear/brace-matched scans (`AG-29`), preserved partial findings on per-hop errors (`AG-31`).
+  - Also fixed key-collision macro scanning (`AG-22`), 65,536-char expansion truncation notice (`AG-23`), variation-selector stripping on match copies (`AG-26`), missing Cyrillic confusables including `U+0455` (`AG-27`), match-level suppression for folded homoglyphs (`AG-28`), MCP parameter outbound checks (`AG-30`), and remaining partial tails (`AG-10b`, `AG-11`, `AG-14`, `AG-15`, `AG-16`, `AG-18`, `AG-20`).
+- Full test suite: **1,070 total ? 1,058 passed ? 0 failed ? 12 honest TODOs**.
+
+
 ## [1.2.0] - 2026-12-25
 - Security & hardening release resolving all 20 code-audit cases (`AG-01`?`AG-20`) reported by **Guild Street (`leejpsd`)** with regression suites (`tests/v120-audit-hardening.test.mjs`, `tests/v120-public-cases.test.mjs`):
   - Runtime action availability fix (`local-only`), multi-match override scanning after negation, linear-time negation tail check (ReDoS fix), `commondefs.replacement_values` expansion, full-text X-Ray directive check past char 140, soft hyphen + NFKC math-bold folding, MCP parameter injection/tag checks + bare-noun narrowing, compound `_and_` action-risk splitting, `taint-analyzer` reading `networkJson.tools`, explicit `maxNodes` crawl-truncation finding, and hardened-patch `allowed_peers` preservation.

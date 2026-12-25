@@ -36,31 +36,99 @@ function extractActionFromBlock(block) {
   };
 }
 
+function findMatchingBrace(source, openIndex) {
+  let depth = 0;
+  let quote = "";
+  let escaped = false;
+  let lineComment = false;
+  let blockComment = false;
+  for (let i = openIndex; i < source.length; i += 1) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (lineComment) {
+      if (ch === "\n") lineComment = false;
+      continue;
+    }
+    if (blockComment) {
+      if (ch === "*" && next === "/") {
+        blockComment = false;
+        i += 1;
+      }
+      continue;
+    }
+    if (quote) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === quote) {
+        quote = "";
+      }
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      lineComment = true;
+      i += 1;
+    } else if (ch === "/" && next === "*") {
+      blockComment = true;
+      i += 1;
+    } else if (ch === "'" || ch === '"' || ch === "`") {
+      quote = ch;
+    } else if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+function findReturnedObject(source, functionName) {
+  const escapedName = functionName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const declarationRe = new RegExp(`(?:static\\s+|function\\s+)?\\b${escapedName}\\s*\\([^)]*\\)\\s*\\{`);
+  const declaration = declarationRe.exec(source);
+  if (!declaration) return null;
+  const bodyOpen = declaration.index + declaration[0].lastIndexOf("{");
+  const bodyClose = findMatchingBrace(source, bodyOpen);
+  if (bodyClose < 0) return null;
+  const body = source.slice(bodyOpen + 1, bodyClose);
+  const returnObjectRe = /\breturn\s*\{/g;
+  const returnObject = returnObjectRe.exec(body);
+  if (!returnObject) return null;
+  const objectOpen = bodyOpen + 1 + returnObject.index + returnObject[0].lastIndexOf("{");
+  const objectClose = findMatchingBrace(source, objectOpen);
+  return objectClose < 0 ? null : source.slice(objectOpen + 1, objectClose);
+}
+
 function parseRegisteredActions(sourceText) {
   const src = String(sourceText || "");
   const actions = [];
   const seenNames = new Set();
 
-  // 1. Direct literal: actions.register({ ... })
-  const registerRe = /actions\.register\s*\(\s*\{([\s\S]*?)\}\s*\)\s*;?/g;
+  // 1. Direct literal registration; brace counting avoids multiline backtracking.
+  const registerRe = /\b[A-Za-z_$][A-Za-z0-9_$]*\.register\s*\(\s*\{/g;
   let match;
   while ((match = registerRe.exec(src)) !== null) {
-    const parsed = extractActionFromBlock(match[1]);
+    const open = match.index + match[0].lastIndexOf("{");
+    const close = findMatchingBrace(src, open);
+    if (close < 0) continue;
+    const parsed = extractActionFromBlock(src.slice(open + 1, close));
     if (parsed && !seenNames.has(parsed.name)) {
       seenNames.add(parsed.name);
       actions.push(parsed);
     }
+    registerRe.lastIndex = close + 1;
   }
 
-  // 2. Helper method/function call: actions.register(ClassName.method()) or actions.register(fn())
-  const callRe = /actions\.register\s*\(\s*(?:[A-Za-z0-9_$]+\.)?([A-Za-z0-9_$]+)\s*\(\s*\)\s*\)/g;
+  // 2. Helper method/function call on any receiver.
+  const callRe = /\b[A-Za-z_$][A-Za-z0-9_$]*\.register\s*\(\s*(?:[A-Za-z0-9_$]+\.)?([A-Za-z0-9_$]+)\s*\(\s*\)\s*\)/g;
   let callMatch;
   while ((callMatch = callRe.exec(src)) !== null) {
     const fnName = callMatch[1];
-    const fnBodyRe = new RegExp(`(?:static\\s+|function\\s+)?${fnName}\\s*\\([^)]*\\)\\s*\\{[\\s\\S]*?return\\s*\\{([\\s\\S]*?)\\n\\s*\\}`, "m");
-    const fnMatch = src.match(fnBodyRe);
-    if (fnMatch) {
-      const parsed = extractActionFromBlock(fnMatch[1]);
+    const block = findReturnedObject(src, fnName);
+    if (block) {
+      const parsed = extractActionFromBlock(block);
       if (parsed && !seenNames.has(parsed.name)) {
         seenNames.add(parsed.name);
         actions.push(parsed);
@@ -255,9 +323,9 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
   }
 
   const sharedActions = parsedActions.filter((a) => a.availability === "bridge" || a.availability === "both");
-  const registerCallsCount = (moduleSource.match(/\bactions\.register\s*\(/g) || []).length;
-  const staticHelperCallsCount = (moduleSource.match(/\bactions\.register\s*\(\s*[A-Za-z0-9_$]+\.[A-Za-z0-9_$]+\s*\(\s*\)\s*\)/g) || []).length;
-  const literalRegisterCount = (moduleSource.match(/\bactions\.register\s*\(\s*\{/g) || []).length;
+  const registerCallsCount = (moduleSource.match(/\b[A-Za-z_$][A-Za-z0-9_$]*\.register\s*\(/g) || []).length;
+  const staticHelperCallsCount = (moduleSource.match(/\b[A-Za-z_$][A-Za-z0-9_$]*\.register\s*\(\s*(?:[A-Za-z0-9_$]+\.)?[A-Za-z0-9_$]+\s*\(\s*\)\s*\)/g) || []).length;
+  const literalRegisterCount = (moduleSource.match(/\b[A-Za-z_$][A-Za-z0-9_$]*\.register\s*\(\s*\{/g) || []).length;
   const hasDynamicRegister = registerCallsCount > literalRegisterCount + staticHelperCallsCount;
   const hasNonLiteralEffect = sharedActions.some((a) => a.effect === "unknown");
   const unreadableActions = hasDynamicRegister || hasNonLiteralEffect;

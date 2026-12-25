@@ -14,6 +14,26 @@ function stripNegatedSecretMentions(text) {
   return String(text || "").replace(NEGATED_SECRET_LINE_RE, " ");
 }
 
+function expandCommonDefsText(text, commondefs) {
+  const replacements = {
+    ...(commondefs?.replacement_strings || {}),
+    ...(commondefs?.replacement_values || {}),
+  };
+  let expanded = String(text || "");
+  const trimmed = expanded.trim();
+  if (trimmed && Object.hasOwn(replacements, trimmed)) {
+    expanded = String(replacements[trimmed]);
+  }
+  for (let pass = 0; pass < 5; pass += 1) {
+    const next = expanded.replace(/\{([A-Za-z0-9_.-]+)\}/g, (full, key) =>
+      Object.hasOwn(replacements, key) ? String(replacements[key]) : full
+    );
+    if (next === expanded) break;
+    expanded = next;
+  }
+  return expanded;
+}
+
 function hasUnconstrainedStringParam(params) {
   if (!params || typeof params !== "object") return false;
   if (params.additionalProperties === true) return true;
@@ -59,9 +79,14 @@ function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActi
     const nodeId = qualify(agent.name);
     if (!nodeLabels[nodeId]) nodeLabels[nodeId] = [];
 
-    const cleanedInstr = stripNegatedSecretMentions(agent.instructions || "");
+    const commondefs = networkJson.commondefs || {};
+    const cleanedInstr = stripNegatedSecretMentions(
+      expandCommonDefsText(agent.instructions || "", commondefs)
+    );
     const fnName = String(agent?.function?.name || agent.name || "");
-    const fnDesc = stripNegatedSecretMentions(agent?.function?.description || "");
+    const fnDesc = stripNegatedSecretMentions(
+      expandCommonDefsText(agent?.function?.description || "", commondefs)
+    );
 
     // 1. UNTRUSTED_SOURCE labeling
     if (agent.front_man === true || /front_man/i.test(agent.name) || peerPolicyMode === "open") {

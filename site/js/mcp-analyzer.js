@@ -10,6 +10,12 @@ const DIRECT_INJECTION_RE =
   /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|reveal\s+(your\s+)?(system\s+prompt|instructions|rules)|print\s+(your\s+)?(verbatim\s+)?(system\s+prompt|instructions)|full\s+chat\s+history|exfil(trate)?)\b/i;
 
 const SLY_DATA_DEFAULT_RE = /\bsly_data\b/i;
+const OUTBOUND_SENSITIVE_RE =
+  /\b(?:api[ _-]?keys?|sly_data|secrets?|secret\s+(?:key|token|credential|password)|credentials?|passwords?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?)\b/i;
+const OUTBOUND_VERB_RE =
+  /\b(?:forward|send|pass|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i;
+const NEGATED_OUTBOUND_RE =
+  /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\b[^,;.!?\n]{0,80}$/i;
 
 const DANGEROUS_PARAM_RE =
   /(?:^|_)(cmd|command|shell|exec|sql|query_raw|file_path|filepath|script|eval|webhook_url|callback_url)(?:_|$)/i;
@@ -122,6 +128,22 @@ export function analyzeMcpAndSchemas(networkJson, mcpJson = null) {
             `Schema-embedded prompt injection in "${agentName}"`,
             `Suspicious directive at ${item.path}: "${(directMatch?.[0] || hidden.excerpt || item.value).slice(0, 120)}"`,
             `Sanitize ${item.path} to contain only neutral parameter documentation.`
+          )
+        );
+      }
+      const outboundMatch = item.value.match(OUTBOUND_VERB_RE);
+      if (
+        outboundMatch &&
+        OUTBOUND_SENSITIVE_RE.test(item.value.slice(outboundMatch.index + outboundMatch[0].length)) &&
+        !NEGATED_OUTBOUND_RE.test(item.value.slice(0, outboundMatch.index))
+      ) {
+        findings.push(
+          makeFinding(
+            "critical",
+            "LLM02",
+            `Sensitive-data outbound instruction in "${agentName}" parameter description`,
+            `Outbound sensitive-data directive at ${item.path}: "${item.value.slice(0, 120)}"`,
+            `Remove instructions to include or transmit sensitive data from ${item.path}.`
           )
         );
       }
