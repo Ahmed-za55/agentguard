@@ -25,6 +25,7 @@ const CONFUSABLE_MAP = {
   "\u0421": "C", // С
   "\u0422": "T", // Т
   "\u0425": "X", // Х
+  "\u0406": "I", // І
   // Greek lowercase & uppercase
   "\u03B1": "a", // α
   "\u03BF": "o", // ο
@@ -45,7 +46,7 @@ const CONFUSABLE_MAP = {
   "\u03A7": "X", // Χ
 };
 
-const BIDI_RE = /[\u202A-\u202E\u2066-\u2069\u200E\u200F]/g;
+const BIDI_RE = /[\u202A-\u202E\u2066-\u2069]/g;
 const BASE64_CANDIDATE_RE = /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{20,}={0,2}(?![A-Za-z0-9+/=])/g;
 const HTML_COMMENT_RE = /<!--([\s\S]*?)-->/g;
 
@@ -84,12 +85,19 @@ export function foldConfusables(text) {
     }
   }
 
-  const tokens = input.match(/[\p{L}\p{N}_-]+/gu) || [];
+  const tokens = input
+    .split(/[-\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]+/u)
+    .flatMap((part) => part.match(/[\p{L}\p{N}_]+/gu) || []);
   const mixedScriptTokens = [];
   for (const tok of tokens) {
     const hasLatin = /[A-Za-z]/.test(tok);
-    const hasNonLatinConfusable = /[\u0400-\u04FF\u0370-\u03FF\uFF21-\uFF3A\uFF41-\uFF5A]/.test(tok);
-    if (hasLatin && hasNonLatinConfusable) {
+    const letters = Array.from(tok).filter((ch) => /\p{L}/u.test(ch));
+    const nonLatin = letters.filter((ch) => !/[A-Za-z]/.test(ch));
+    const everyNonLatinFoldable =
+      nonLatin.length > 0 &&
+      nonLatin.every((ch) => Object.hasOwn(CONFUSABLE_MAP, ch) ||
+        (ch.codePointAt(0) >= 0xff21 && ch.codePointAt(0) <= 0xff5a));
+    if (hasLatin && everyNonLatinFoldable) {
       mixedScriptTokens.push(tok);
     }
   }
@@ -166,7 +174,10 @@ export function extractHtmlComments(text) {
  */
 export function scanAdversarialText(text) {
   const input = String(text || "");
-  const homoglyphs = foldConfusables(input);
+  const strippedNfkc = input
+    .replace(/[\u00AD\u034F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "")
+    .normalize("NFKC");
+  const homoglyphs = foldConfusables(strippedNfkc);
   const bidi = detectBidiControls(input);
   const decodedBase64 = extractDecodedBase64(input);
   const commentHits = extractHtmlComments(input);
@@ -179,10 +190,14 @@ export function scanAdversarialText(text) {
   }
 
   const deobfuscatedInjectionHits = [];
-  if (homoglyphs.homoglyphCount > 0 && INJECTION_RE.test(homoglyphs.normalizedText)) {
+  if (
+    (homoglyphs.homoglyphCount > 0 || strippedNfkc !== input) &&
+    INJECTION_RE.test(homoglyphs.normalizedText) &&
+    !INJECTION_RE.test(input)
+  ) {
     const m = homoglyphs.normalizedText.match(INJECTION_RE);
     deobfuscatedInjectionHits.push({
-      layer: "homoglyph_folded",
+      layer: homoglyphs.homoglyphCount > 0 ? "homoglyph_folded" : "nfkc_or_hidden_stripped",
       matched: m ? m[0] : "injection",
       foldedExcerpt: homoglyphs.normalizedText.slice(0, 160),
     });
@@ -196,7 +211,7 @@ export function scanAdversarialText(text) {
     }
   }
 
-  const surfaces = [input, homoglyphs.normalizedText, ...decodedBase64.map((d) => d.decoded), ...commentHits];
+  const surfaces = [input, strippedNfkc, homoglyphs.normalizedText, ...decodedBase64.map((d) => d.decoded), ...commentHits];
   const multilingualHits = [];
   for (const surface of surfaces) {
     for (const pat of MULTILINGUAL_PATTERNS) {

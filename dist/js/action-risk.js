@@ -16,6 +16,10 @@ const CLEAR_MUTATION_VERBS = new Set([
 export function isHighRiskActionName(actionName) {
   const name = decodeHiddenUnicode(actionName).decoded.trim();
   if (!name || REVERSIBLE_CART_ACTION_RE.test(name)) return false;
+  if (/_and_/i.test(name)) {
+    const segments = name.split(/_and_/i).filter(Boolean);
+    if (segments.some((seg) => isHighRiskActionName(seg))) return true;
+  }
   const tokens = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[^a-z0-9]+/i);
   const normalizedTokens = tokens.map((token) => token.toLowerCase());
   if (READ_ONLY_ACTION_PREFIX_RE.test(name)) {

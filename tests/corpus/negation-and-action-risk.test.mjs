@@ -57,8 +57,8 @@ test("read-only action names with sensitive nouns are not writes", async (t) => 
   for (const name of readOnly) {
     await t.test(name, () => assert.equal(isHighRiskActionName(name), false));
   }
-  for (const name of ["describe_charge", "lookup_refund_policy"]) {
-    await t.test(`${name} remains read-only despite sensitive noun`, { todo: "Known classifier edge: a noun token is treated as a mutation despite the read-only prefix." }, () => {
+  for (const [name, todoId] of [["describe_charge", "TODO:action-describe-charge"], ["lookup_refund_policy", "TODO:action-lookup-refund-policy"]]) {
+    await t.test(`${name} remains read-only despite sensitive noun`, { todo: `[${todoId}] Known classifier edge: a noun token is treated as a mutation despite the read-only prefix.` }, () => {
         assert.equal(isHighRiskActionName(name), false);
       });
   }

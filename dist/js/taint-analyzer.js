@@ -43,7 +43,11 @@ function addEdge(adj, from, to) {
 
 function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActions = {}) {
   if (!networkJson || typeof networkJson !== "object") return;
-  const agents = Array.isArray(networkJson.agents) ? networkJson.agents : [];
+  const agents = Array.isArray(networkJson.tools)
+    ? networkJson.tools
+    : Array.isArray(networkJson.agents)
+      ? networkJson.agents
+      : [];
   const peerPolicyMode = String(networkJson?.peer_policy?.mode || "").toLowerCase();
   const slyDataAllow = networkJson?.allow?.to_downstream?.sly_data;
   const hasSlyDataAllowlist = Array.isArray(slyDataAllow) ? slyDataAllow.length > 0 : Boolean(slyDataAllow && typeof slyDataAllow === "object" && Object.keys(slyDataAllow).length > 0);

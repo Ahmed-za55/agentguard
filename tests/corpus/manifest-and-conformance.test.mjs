@@ -51,7 +51,7 @@ test("primary manifest availability and JSON decoding have stable failure classi
       if (validJson) assert.ok(result.findings.some((finding) => /No networks declared/.test(finding.title)));
     });
   }
-  await t.test("null manifest root is currently an unhandled scanner edge", { todo: "Null JSON root reaches manifest.brand access and throws instead of returning an invalid manifest finding." }, async () => {
+  await t.test("null manifest root is currently an unhandled scanner edge", { todo: "[TODO:manifest-null-root] Null JSON root reaches manifest.brand access and throws instead of returning an invalid manifest finding." }, async () => {
     await assert.doesNotReject(() => auditRaw({ routes: { "/agent-manifest.json": { body: "null" } } }));
   });
 });
@@ -101,7 +101,7 @@ test("front_man matching is exact across missing, mismatched, and duplicate tool
       assert.ok(result.findings.some((finding) => /Invalid front_man/.test(finding.title)));
     });
   }
-  await t.test("null network declaration is handled as invalid input", { todo: "A null item inside manifest.networks currently throws while reading netEntry.name instead of returning a conformance finding." }, async () => {
+  await t.test("null network declaration is handled as invalid input", { todo: "[TODO:manifest-null-network] A null item inside manifest.networks currently throws while reading netEntry.name instead of returning a conformance finding." }, async () => {
     await assert.doesNotReject(() => auditRaw({ manifest: { ...makeManifest(), networks: [null] } }));
   });
 });
@@ -115,7 +115,8 @@ test("agent-mcp.json requires both non-empty descriptor fields", async (t) => {
   ];
   for (const [label, mcp] of invalid) {
     const wrongTruthyType = label === "numeric protocol" || label === "array network";
-    await t.test(label, wrongTruthyType ? { todo: "Descriptor validation currently accepts truthy non-string protocol/network values." } : {}, async () => {
+    const todoId = label === "numeric protocol" ? "TODO:mcp-protocol-type" : "TODO:mcp-network-type";
+    await t.test(label, wrongTruthyType ? { todo: `[${todoId}] Descriptor validation currently accepts truthy non-string protocol/network values.` } : {}, async () => {
       const result = await auditRaw({ mcp });
       assert.equal(result.conformancePassed, false);
       assert.ok(result.findings.some((finding) => /Missing or invalid agent-mcp\.json/.test(finding.title)));
@@ -153,7 +154,8 @@ test("links.json must be version 1 with a networks object", async (t) => {
   ];
   for (const [label, links] of invalid) {
     const objectTypeGap = label === "networks array" || label === "networks null";
-    await t.test(label, objectTypeGap ? { todo: "links.json currently treats null/array networks as an object and passes conformance." } : {}, async () => {
+    const todoId = label === "networks array" ? "TODO:links-networks-array" : "TODO:links-networks-null";
+    await t.test(label, objectTypeGap ? { todo: `[${todoId}] links.json currently treats null/array networks as an object and passes conformance.` } : {}, async () => {
       const result = await auditRaw({ links });
       assert.equal(result.conformancePassed, false);
       assert.ok(result.findings.some((finding) => /Missing or invalid links\.json/.test(finding.title)));
@@ -253,7 +255,7 @@ test("bridge manifest module references are validated without losing bridge reac
   ];
   for (const [label, bridgeManifest, valid] of values) {
     const wrongModuleType = label === "non-string module";
-    await t.test(label, wrongModuleType ? { todo: "Bridge manifest validation currently accepts any truthy module value, including a number." } : {}, async () => {
+    await t.test(label, wrongModuleType ? { todo: "[TODO:bridge-module-type] Bridge manifest validation currently accepts any truthy module value, including a number." } : {}, async () => {
       const manifest = makeManifest({ actions: { bridge: "bridge/action-bridge.html" } });
       const result = await auditRaw({ manifest, bridgeManifest });
       assert.equal(result.bridgeAudit.bridgeManifestValid, valid);

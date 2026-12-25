@@ -72,7 +72,7 @@ class AgentGuardActions {
       description:
         "Call only when the visitor explicitly asks to pin a site's SHA-256 fingerprint baseline for rug-pull detection. Local-only (never shared across origins); the browser asks the visitor to confirm before saving to localStorage.",
       effect: "irreversible",
-      availability: "local",
+      availability: "local-only",
       inputSchema: {
         type: "object",
         additionalProperties: false,

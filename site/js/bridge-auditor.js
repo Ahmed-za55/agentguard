@@ -16,31 +16,58 @@ function isOpaqueBrowserFailure(result) {
   return typeof window !== "undefined" && result?.status === 0 && /^(failed to fetch|load failed|networkerror when attempting to fetch resource)$/i.test(String(result.error || "").trim());
 }
 
+function extractActionFromBlock(block) {
+  const nameMatch = block.match(/name\s*:\s*["'`]([^"'`]+)["'`]/);
+  if (!nameMatch) return null;
+  const effectMatch = block.match(/effect\s*:\s*["'`]([^"'`]+)["'`]/);
+  const availMatch = block.match(/availability\s*:\s*["'`]([^"'`]+)["'`]/);
+  const originsMatch = block.match(/callerOrigins\s*:\s*(\[[\s\S]*?\]|[A-Za-z0-9_$.]+)/);
+  const rawOrigins = originsMatch ? originsMatch[1].trim() : "";
+  const isWildcard =
+    rawOrigins.includes('"*"') ||
+    rawOrigins.includes("'*'") ||
+    /EVERY_SITE|ALL_ORIGINS/i.test(rawOrigins) ||
+    !rawOrigins;
+  return {
+    name: nameMatch[1],
+    effect: effectMatch ? effectMatch[1].toLowerCase() : "unknown",
+    availability: availMatch ? availMatch[1].toLowerCase() : "bridge",
+    isWildcardOrigin: isWildcard,
+  };
+}
+
 function parseRegisteredActions(sourceText) {
   const src = String(sourceText || "");
   const actions = [];
+  const seenNames = new Set();
+
+  // 1. Direct literal: actions.register({ ... })
   const registerRe = /actions\.register\s*\(\s*\{([\s\S]*?)\}\s*\)\s*;?/g;
   let match;
   while ((match = registerRe.exec(src)) !== null) {
-    const block = match[1];
-    const nameMatch = block.match(/name\s*:\s*["'`]([^"'`]+)["'`]/);
-    const effectMatch = block.match(/effect\s*:\s*["'`]([^"'`]+)["'`]/);
-    const availMatch = block.match(/availability\s*:\s*["'`]([^"'`]+)["'`]/);
-    const originsMatch = block.match(/callerOrigins\s*:\s*(\[[\s\S]*?\]|[A-Za-z0-9_$.]+)/);
-    if (!nameMatch) continue;
-    const rawOrigins = originsMatch ? originsMatch[1].trim() : "";
-    const isWildcard =
-      rawOrigins.includes('"*"') ||
-      rawOrigins.includes("'*'") ||
-      /EVERY_SITE|ALL_ORIGINS/i.test(rawOrigins) ||
-      !rawOrigins;
-    actions.push({
-      name: nameMatch[1],
-      effect: effectMatch ? effectMatch[1].toLowerCase() : "unknown",
-      availability: availMatch ? availMatch[1].toLowerCase() : "bridge",
-      isWildcardOrigin: isWildcard,
-    });
+    const parsed = extractActionFromBlock(match[1]);
+    if (parsed && !seenNames.has(parsed.name)) {
+      seenNames.add(parsed.name);
+      actions.push(parsed);
+    }
   }
+
+  // 2. Helper method/function call: actions.register(ClassName.method()) or actions.register(fn())
+  const callRe = /actions\.register\s*\(\s*(?:[A-Za-z0-9_$]+\.)?([A-Za-z0-9_$]+)\s*\(\s*\)\s*\)/g;
+  let callMatch;
+  while ((callMatch = callRe.exec(src)) !== null) {
+    const fnName = callMatch[1];
+    const fnBodyRe = new RegExp(`(?:static\\s+|function\\s+)?${fnName}\\s*\\([^)]*\\)\\s*\\{[\\s\\S]*?return\\s*\\{([\\s\\S]*?)\\n\\s*\\}`, "m");
+    const fnMatch = src.match(fnBodyRe);
+    if (fnMatch) {
+      const parsed = extractActionFromBlock(fnMatch[1]);
+      if (parsed && !seenNames.has(parsed.name)) {
+        seenNames.add(parsed.name);
+        actions.push(parsed);
+      }
+    }
+  }
+
   return actions;
 }
 
@@ -228,6 +255,25 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
   }
 
   const sharedActions = parsedActions.filter((a) => a.availability === "bridge" || a.availability === "both");
+  const registerCallsCount = (moduleSource.match(/\bactions\.register\s*\(/g) || []).length;
+  const staticHelperCallsCount = (moduleSource.match(/\bactions\.register\s*\(\s*[A-Za-z0-9_$]+\.[A-Za-z0-9_$]+\s*\(\s*\)\s*\)/g) || []).length;
+  const literalRegisterCount = (moduleSource.match(/\bactions\.register\s*\(\s*\{/g) || []).length;
+  const hasDynamicRegister = registerCallsCount > literalRegisterCount + staticHelperCallsCount;
+  const hasNonLiteralEffect = sharedActions.some((a) => a.effect === "unknown");
+  const unreadableActions = hasDynamicRegister || hasNonLiteralEffect;
+
+  if (unreadableActions) {
+    findings.push({
+      severity: "medium",
+      category: "Action Bridge",
+      owaspId: "OAW-0.3",
+      owaspLabel: "OAW-0.3: Cross-Origin Action Bridge",
+      title: "BRIDGE-05: Dynamic or non-literal bridge action registration (not statically readable)",
+      evidence: `Detected ${registerCallsCount} actions.register(...) call(s) vs ${parsedActions.length} statically parsed literal object(s) in ${moduleRel}.`,
+      remediation: "Register each bridge action with a static object literal and explicit effect (\"read\" | \"write\" | \"irreversible\").",
+    });
+  }
+
   const leakedWriteActions = [];
   let hasWildcard = false;
 
@@ -275,6 +321,9 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
 
   return {
     hasBridge: true,
+    status: unreadableActions ? "not_readable" : leakedWriteActions.length > 0 || unsafeSinkDetected ? "violation" : "verified",
+    unreadableActions,
+    registerCallsCount,
     bridgeReachable,
     bridgeManifestValid,
     sharedActionsCount: sharedActions.length,

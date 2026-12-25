@@ -109,7 +109,10 @@ export function verifyFormalInvariants(auditResult, hopDetails = []) {
   let inv2Explanation = "All outbound peer transitions are confined to allowlisted origins under peer_policy.mode === \"closed\".";
   const wildcardPeer = allowedPeers.includes("*");
   const unallowedPeer = discoveredPeers.find(
-    (p) => p?.origin && allowedPeers.length > 0 && !allowedPeers.includes(p.origin)
+    (p) => p?.source !== `links.json` &&
+      !String(p?.source || "").startsWith("links.json") &&
+      p?.origin &&
+      !allowedPeers.includes(p.origin)
   );
   if (peerMode !== "closed" || wildcardPeer || unallowedPeer) {
     inv2Proven = false;
@@ -181,6 +184,14 @@ export function verifyFormalInvariants(auditResult, hopDetails = []) {
       "Violation: ∀a ∈ BridgeSharedActions: a.effect == \"read\" refuted.",
     ];
     inv4Explanation = "Bridge module contains unsafe dynamic code execution sink.";
+  } else if (bridgeAudit?.status === "not_readable" || bridgeAudit?.unreadableActions) {
+    inv4Proven = false;
+    inv4Witness = [
+      "Step 1: External Origin invokes bridge/action-bridge.html",
+      "Step 2: bridge/bridge-actions.js uses dynamic or non-literal actions.register(...) that cannot be statically verified as read-only",
+      "Violation: ∀a ∈ BridgeSharedActions: a.effect == \"read\" cannot be proven (status=not_readable).",
+    ];
+    inv4Explanation = "Bridge action registration is dynamic or non-literal; read-only isolation cannot be proven.";
   } else if (unsafeBridgeAction || bridgeWriteFinding) {
     inv4Proven = false;
     inv4Witness = [
@@ -200,7 +211,11 @@ export function verifyFormalInvariants(auditResult, hopDetails = []) {
     }
   })();
   const crossOriginPeers = discoveredPeers.filter(
-    (p) => p?.origin && (!siteOrigin || p.origin !== siteOrigin)
+    (p) =>
+      p?.source !== `links.json` &&
+      !String(p?.source || "").startsWith("links.json") &&
+      p?.origin &&
+      (!siteOrigin || p.origin !== siteOrigin)
   );
   const linkLabels = net?.link_labels && typeof net.link_labels === "object" ? net.link_labels : {};
   const missingLabelPeer = crossOriginPeers.find(
