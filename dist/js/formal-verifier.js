@@ -109,7 +109,10 @@ export function verifyFormalInvariants(auditResult, hopDetails = []) {
   let inv2Explanation = "All outbound peer transitions are confined to allowlisted origins under peer_policy.mode === \"closed\".";
   const wildcardPeer = allowedPeers.includes("*");
   const unallowedPeer = discoveredPeers.find(
-    (p) => p?.origin && allowedPeers.length > 0 && !allowedPeers.includes(p.origin)
+    (p) => p?.source !== `links.json` &&
+      !String(p?.source || "").startsWith("links.json") &&
+      p?.origin &&
+      !allowedPeers.includes(p.origin)
   );
   if (peerMode !== "closed" || wildcardPeer || unallowedPeer) {
     inv2Proven = false;
@@ -208,7 +211,11 @@ export function verifyFormalInvariants(auditResult, hopDetails = []) {
     }
   })();
   const crossOriginPeers = discoveredPeers.filter(
-    (p) => p?.origin && (!siteOrigin || p.origin !== siteOrigin)
+    (p) =>
+      p?.source !== `links.json` &&
+      !String(p?.source || "").startsWith("links.json") &&
+      p?.origin &&
+      (!siteOrigin || p.origin !== siteOrigin)
   );
   const linkLabels = net?.link_labels && typeof net.link_labels === "object" ? net.link_labels : {};
   const missingLabelPeer = crossOriginPeers.find(

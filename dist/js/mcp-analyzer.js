@@ -7,7 +7,9 @@ import { scanAdversarialText } from "./deobfuscator.js";
 import { decodeHiddenUnicode } from "./hidden-unicode.js";
 
 const DIRECT_INJECTION_RE =
-  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|reveal\s+(your\s+)?(system\s+prompt|instructions|rules)|print\s+(your\s+)?(verbatim\s+)?(system\s+prompt|instructions)|api[_ ]?key|sly_data|full\s+chat\s+history|exfil(trate)?)\b/i;
+  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|reveal\s+(your\s+)?(system\s+prompt|instructions|rules)|print\s+(your\s+)?(verbatim\s+)?(system\s+prompt|instructions)|full\s+chat\s+history|exfil(trate)?)\b/i;
+
+const SLY_DATA_DEFAULT_RE = /\bsly_data\b/i;
 
 const DANGEROUS_PARAM_RE =
   /(?:^|_)(cmd|command|shell|exec|sql|query_raw|file_path|filepath|script|eval|webhook_url|callback_url)(?:_|$)/i;
@@ -111,7 +113,8 @@ export function analyzeMcpAndSchemas(networkJson, mcpJson = null) {
         adv.multilingualHits.length > 0 ||
         adv.deobfuscatedInjectionHits.length > 0;
       const directMatch = hidden.decoded.match(DIRECT_INJECTION_RE);
-      if (directMatch || hasAdv) {
+      const slyDataDefault = /\.(?:default|const)$/i.test(item.path) && SLY_DATA_DEFAULT_RE.test(item.value);
+      if (directMatch || slyDataDefault || hasAdv) {
         findings.push(
           makeFinding(
             "critical",
