@@ -111,7 +111,7 @@ for (const { target, id, reason } of rows) {
     if (!isRenewed && target.startsWith("v")) {
       throw new Error(`TODO ${id} reached target ${target} at package version ${packageJson.version}; renew it with a reason and new target.`);
     }
-    if (!isRenewed) overdue += 1;
+    overdue += 1;
   }
 }
 

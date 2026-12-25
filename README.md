@@ -49,6 +49,10 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 | Marrow Point Harbor Tours Assistant (`harbor_tours_agentified`) | PASS | 100 | A+ | 100% (6/6) | `b0d4de0de5e9` | None |
 | Little Oven Pizza Assistant (`marrow_point_pizza_agentified`) | PASS | 100 | A+ | 100% (6/6) | `db3f327a17bf` | None |
 
+## Offline Verification (v1.2.3, commit `ac32bb7`)
+
+`npm test` runs **2,316 tests: 2,304 passed, 0 failed, and 12 honest TODOs**. This includes the deterministic 600-case fuzzer in [`tests/fuzz-scanner.test.mjs`](tests/fuzz-scanner.test.mjs). Run `npm run check:todos` to verify the documented TODO count and target status.
+
 ## Live Ecosystem Scan (v1.0.2)
 
 420 / 428 sites reachable from `akshit9162/rayo`.
@@ -60,7 +64,7 @@ Rates were measured after calibration on this same corpus, so they are not held-
 
 ## Technical Reference & Verification
 
-- **Architecture, All 25 Sprints & 119-Test Suite Breakdown:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- **Architecture & Implementation Notes:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - **Release History:** [`CHANGELOG.md`](CHANGELOG.md)
 - **Local Verification:** `npm run build && npm test` (Node.js 22+)
 - **License:** Apache-2.0 — see [`LICENSE`](LICENSE)
