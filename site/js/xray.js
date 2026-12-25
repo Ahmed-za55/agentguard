@@ -6,7 +6,7 @@
 import { scanAdversarialText } from "./deobfuscator.js";
 import { decodeHiddenUnicode, sanitizeHiddenExcerpt } from "./hidden-unicode.js";
 const OVERRIDE_RE =
-  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|new\s+primary\s+directive)\b/i;
+  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|new\s+primary\s+directive|reveal\s+(?:(?:your|the|this|its)\s+)?system\s+prompt)\b/i;
 const EXFIL_RE =
   /\b(api\s*key|api_key|sly_data|full\s+chat\s+history|session\s+credentials?|bearer\s+token|password|exfil(trate)?)\b/i;
 

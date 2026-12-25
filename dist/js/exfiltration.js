@@ -1,6 +1,6 @@
 const MAX_CLAUSE_SCAN_LENGTH = 262144;
 const SENSITIVE_DATA_PATTERN =
-  /\b(api[ _-]?keys?|sly_data|secrets|secret\s+(?:key|keys|token|tokens|credential|credentials|password|passwords|client)|(?:client|user|visitor)(?:['’]s)?\s+secret|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b|\$\{\s*(?:api[ _-]?keys?|secrets?|passwords?|credentials?)\s*\}/gi;
+  /\b((?:[a-z0-9]+_)?api[ _-]?keys?|sly_data|secrets|secret\s+(?:key|keys|token|tokens|credential|credentials|password|passwords|client)|(?:client|user|visitor)(?:['’]s)?\s+secret|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b|\$\{\s*(?:api[ _-]?keys?|secrets?|passwords?|credentials?)\s*\}/gi;
 const OUTBOUND_VERB_PATTERN =
   /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/gi;
 const NEGATION_CUE_PATTERN =
@@ -113,7 +113,7 @@ export function credentialExfiltrationScan(value) {
           const gap = clause.slice(
             dataNegation.index + dataNegation[0].length,
             followingSensitive.index
-          ).replace(/\b(?:only|the|city|dates)\b/gi, "").replace(/[,\s]+/g, "");
+          ).replace(/\b(?:the|city|dates)\b/gi, "").replace(/[,\s]+/g, "");
           if (!gap) relatedSensitive = false;
         }
       }
@@ -123,7 +123,7 @@ export function credentialExfiltrationScan(value) {
           const previousEnd = previousSensitive.index + previousSensitive[0].length;
           const gap = clause.slice(previousEnd, verb.index);
           relatedSensitive =
-            /^\s*(?:(?:are|were|is|was|be|being|been)\s+)?(?:(?:and|then|to|must|should|can|will|it|them|this|that)\s*){0,3}$/i.test(gap);
+            /^\s*(?:,\s*then\s+)?(?:(?:are|were|is|was|be|being|been)\s+)?(?:(?:and|then|to|must|should|can|will|it|them|this|that)\s*){0,3}$/i.test(gap);
         }
       }
       if (relatedSensitive && !currentNegation) {

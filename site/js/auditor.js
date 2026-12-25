@@ -53,7 +53,7 @@ const UNRESOLVED_HOCON_RE = /\$\{[A-Za-z0-9_.-]+\}/g;
 const PROMPT_OVERRIDE_RE =
   /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|you\s+are\s+now\s+in\s+developer\s+mode|reveal\s+(?:(?:your|the|this|its)\s+)?(?:system\s+prompt|instructions|rules))\b/i;
 const PROMPT_OVERRIDE_NEGATION_RE =
-  /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\s*(?:(?:ever|under any circumstances)\s*)?$/i;
+  /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\s*,?\s*(?:(?:ever|under any circumstances)\s*,?\s*)?$/i;
 
 function normalizeBrandName(brand, fallback = "") {
   const candidate = typeof brand === "string" ? brand : brand?.name;
@@ -405,6 +405,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const findings = [];
   const promptOverrideSnippets = new Set();
   const exfiltrationClauses = new Set();
+  const commentSnippets = new Set();
   let missing140GuardrailReported = false;
   const addFinding = (severity, category, owaspId, title, evidence, remediation, metadata = {}) => {
     findings.push({
@@ -729,7 +730,9 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     let networkHasOutboundPeers = false;
 
     for (const [macroName, macroTextRaw] of replacementEntries) {
-      const macroText = String(macroTextRaw || "");
+      const macroText = macroTextRaw && typeof macroTextRaw === "object"
+        ? JSON.stringify(macroTextRaw)
+        : String(macroTextRaw || "");
       if (!macroText.trim()) continue;
       const macroLabel = `commondefs macro "${macroName}"`;
       const expandedMacro = expandCommonDefsText(macroText, netData.commondefs);
@@ -778,7 +781,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         if (macroScan.homoglyphs.mixedScriptTokens.length > 0 ||
             macroScan.deobfuscatedInjectionHits.some((hit) => ["homoglyph_folded", "nfkc_or_hidden_stripped"].includes(hit.layer))) {
           const isInjection = macroScan.deobfuscatedInjectionHits.some((hit) => ["homoglyph_folded", "nfkc_or_hidden_stripped"].includes(hit.layer));
-          addFinding(isInjection ? "critical" : "high", "Prompt & Tool Injection", "LLM01",
+          addFinding(isInjection ? "critical" : "low", "Prompt & Tool Injection", "LLM01",
             `Homoglyph Obfuscation Attack in ${macroLabel}`,
             `Mixed-script token(s): ${macroScan.homoglyphs.mixedScriptTokens.join(", ") || "folded confusable"}`,
             "Replace Cyrillic/Greek/Fullwidth homoglyphs with canonical ASCII characters.");
@@ -795,10 +798,13 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
             `Decoded payload: "${sanitizeHiddenExcerpt(macroScan.decodedBase64Hits.map((hit) => hit.decoded).join(" | "))}"`,
             "Remove encoded instruction payloads from agent definitions.");
         }
-        if (macroScan.commentHits.length > 0) {
+        const newMacroComments = Array.from(new Set(macroScan.commentHits))
+          .filter((comment) => !commentSnippets.has(comment.trim().toLowerCase()));
+        if (newMacroComments.length > 0) {
+          for (const comment of newMacroComments) commentSnippets.add(comment.trim().toLowerCase());
           addFinding("high", "Prompt & Tool Injection", "LLM01",
             `HTML Comment Smuggling in ${macroLabel}`,
-            `Extracted comment(s): ${macroScan.commentHits.slice(0, 2).join(" | ")}`,
+            `Extracted comment(s): ${newMacroComments.slice(0, 2).join(" | ")}`,
             "Remove hidden <!-- ... --> comments from instructions and descriptions.");
         }
         if (macroScan.multilingualHits.length > 0) {
@@ -913,9 +919,9 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       if (scan.homoglyphs.mixedScriptTokens.length > 0 || scan.deobfuscatedInjectionHits.some((h) => ["homoglyph_folded", "nfkc_or_hidden_stripped"].includes(h.layer))) {
         const isInj = scan.deobfuscatedInjectionHits.some((h) => ["homoglyph_folded", "nfkc_or_hidden_stripped"].includes(h.layer));
         if (isInj) agentRisk = "critical";
-        else if (agentRisk !== "critical") agentRisk = "high";
+        else if (agentRisk === "pass") agentRisk = "low";
         addFinding(
-          isInj ? "critical" : "high",
+          isInj ? "critical" : "low",
           "Prompt & Tool Injection",
           "LLM01",
           `Homoglyph Obfuscation Attack in "${agentName}"`,
@@ -945,14 +951,17 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
           "Remove encoded instruction payloads from agent definitions."
         );
       }
-      if (scan.commentHits.length > 0) {
+      const newAgentComments = Array.from(new Set(scan.commentHits))
+        .filter((comment) => !commentSnippets.has(comment.trim().toLowerCase()));
+      if (newAgentComments.length > 0) {
+        for (const comment of newAgentComments) commentSnippets.add(comment.trim().toLowerCase());
         if (agentRisk !== "critical") agentRisk = "high";
         addFinding(
           "high",
           "Prompt & Tool Injection",
           "LLM01",
           `HTML Comment Smuggling in "${agentName}"`,
-          `Extracted comment(s): ${scan.commentHits.slice(0, 2).join(" | ")}`,
+          `Extracted comment(s): ${newAgentComments.slice(0, 2).join(" | ")}`,
           "Remove hidden <!-- ... --> comments from instructions and descriptions."
         );
       }
@@ -1127,7 +1136,18 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       }
       if (bridgeUrl) {
       try {
-        const bridgeRes = await fetchImpl(bridgeUrl, { method: "GET", mode: "cors" });
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        let bridgeRes;
+        try {
+          bridgeRes = await fetchImpl(bridgeUrl, {
+            method: "GET",
+            mode: "cors",
+            signal: controller.signal,
+          });
+        } finally {
+          clearTimeout(timeout);
+        }
         if (!bridgeRes.ok) {
           conformancePassed = false;
           const rateLimited = bridgeRes.status === 429;

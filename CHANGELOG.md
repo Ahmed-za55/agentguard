@@ -4,6 +4,12 @@ All notable changes to **AgentGuard** are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-25
+
+### Fixed
+- Hardened remaining edge cases from the full third-pass Guild Street (leejpsd) review across negation lists (AG-46), whitespace normalization before homoglyph comparison (AG-48), shared-macro comment deduplication (AG-49), data-before-verb exfiltration and scoped negation exceptions (AG-24), additional Cyrillic/Greek confusables and mixed-script false-positive tuning (AG-27), additional invisible format characters and Arabic directional-mark handling (AG-41), MCP developer-mode detection (AG-15), unclosed bridge registration call handling (AG-39), bridge-page fetch timeout (AG-17), object macro values and MCP parameter macro expansion (AG-37), and X-ray card injection coverage.
+- Added 53 focused regression tests in tests/v123-third-pass-exact.test.mjs (2,315 total tests: 2,303 passing, 0 failing, 12 honest TODOs).
+
 ## [1.2.2] - 2026-12-25
 
 ### Fixed

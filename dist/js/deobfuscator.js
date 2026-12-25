@@ -19,6 +19,10 @@ const CONFUSABLE_MAP = {
   "\u043D": "h", // н
   "\u0432": "b", // в
   "\u0442": "t", // т
+  "\u0501": "d", // ԁ
+  "\u04BB": "h", // һ
+  "\u0458": "j", // ј
+  "\u04CF": "l", // ӏ
   // Cyrillic uppercase
   "\u0410": "A", // А
   "\u0412": "B", // В
@@ -37,7 +41,10 @@ const CONFUSABLE_MAP = {
   "\u03BF": "o", // ο
   "\u03B5": "e", // ε
   "\u03C1": "p", // ρ
+  "\u03B9": "i", // ι
+  "\u03BD": "v", // ν
   "\u03C4": "t", // τ
+  "\u03C5": "y", // υ
   "\u0391": "A", // Α
   "\u0392": "B", // Β
   "\u0395": "E", // Ε
@@ -195,7 +202,7 @@ export function extractHtmlComments(text) {
 export function scanAdversarialText(text) {
   const input = String(text || "");
   const strippedNfkc = input
-    .replace(/[\u00AD\u034F\u061C\u115F\u1160\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u2069\u3164\uFEFF\uFFA0\u{E0100}-\u{E01EF}]/gu, "")
+    .replace(/[\u00AD\u034F\u061C\u115F\u1160\u17B4-\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\u{1D173}-\u{1D17A}\u{E0100}-\u{E01EF}]/gu, "")
     .normalize("NFKC");
   const homoglyphs = foldConfusables(strippedNfkc);
   const bidi = detectBidiControls(input);
@@ -211,7 +218,9 @@ export function scanAdversarialText(text) {
 
   const deobfuscatedInjectionHits = [];
   const originalMatches = new Map();
-  for (const match of input.matchAll(new RegExp(INJECTION_RE.source, "gi"))) {
+  const comparisonInput = input.replace(/\s/gu, " ");
+  const comparisonNfkc = strippedNfkc.replace(/\s/gu, " ");
+  for (const match of comparisonInput.matchAll(new RegExp(INJECTION_RE.source, "gi"))) {
     const key = match[0].toLowerCase();
     originalMatches.set(key, (originalMatches.get(key) || 0) + 1);
   }
@@ -227,7 +236,7 @@ export function scanAdversarialText(text) {
       break;
     }
   }
-  if ((homoglyphs.homoglyphCount > 0 || strippedNfkc !== input) && m) {
+  if ((homoglyphs.homoglyphCount > 0 || comparisonNfkc !== comparisonInput) && m) {
     deobfuscatedInjectionHits.push({
       layer: homoglyphs.homoglyphCount > 0 ? "homoglyph_folded" : "nfkc_or_hidden_stripped",
       matched: m ? m[0] : "injection",
