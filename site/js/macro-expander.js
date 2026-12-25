@@ -11,8 +11,25 @@ function ownStringMap(value) {
   return map;
 }
 
+export function safeString(value) {
+  if (value == null) return "";
+  if (typeof value === "object") {
+    try {
+      const json = JSON.stringify(value);
+      return typeof json === "string" ? json : "";
+    } catch {
+      return "";
+    }
+  }
+  try {
+    return String(value);
+  } catch {
+    return "";
+  }
+}
+
 function boundedString(value) {
-  const text = String(value ?? "");
+  const text = safeString(value);
   return {
     text: text.slice(0, MAX_EXPANDED_TEXT_LENGTH),
     truncated: text.length > MAX_EXPANDED_TEXT_LENGTH,
@@ -43,7 +60,7 @@ function expandPlaceholders(text, replacements) {
     cursor = match.index + match[0].length;
     if (Object.hasOwn(replacements, match[1])) {
       changed = true;
-      append(String(replacements[match[1]] ?? ""));
+      append(safeString(replacements[match[1]]));
     } else {
       append(match[0]);
     }

@@ -6,14 +6,14 @@
  * Zero-dependency ES module that runs in both browsers and Node.js 22+.
  */
 
-import { expandCommonDefsText } from "./macro-expander.js";
+import { expandCommonDefsText, safeString } from "./macro-expander.js";
 
 const PRIV_SINK_NAME_RE = /(transfer|pay|wire|send|email|webhook|fetch|post|delete|drop|exec|eval|shell|cmd|admin|grant|sudo|exfiltrate|forward)/i;
 const NEGATED_SECRET_LINE_RE = /\b(never|do not|don't|must not|avoid|prohibit(?:ed)?)\b[^.!?\n]{0,120}\b(password|api[_ -]?key|secret|token|credential|payment|card|sly_data)\b/gi;
 const POSITIVE_SECRET_RE = /(\$\{[A-Za-z0-9_.-]+\}|\bsly_data\b|\bapi[_ -]?key\b|\bsecret[_ -]?(key|token)?\b|\bcredential(s)?\b|\bpassword(s)?\b|\bchat[_ -]?history\b|\bsystem[_ -]?prompt\b|\bprivate[_ -]?data\b|\bexfiltrat)/i;
 
 function stripNegatedSecretMentions(text) {
-  return String(text || "").replace(NEGATED_SECRET_LINE_RE, " ");
+  return safeString(text || "").replace(NEGATED_SECRET_LINE_RE, " ");
 }
 
 function hasUnconstrainedStringParam(params) {
@@ -44,7 +44,7 @@ function expandAgentText(text, commondefs, nodeLabels, nodeId) {
     addLabel(nodeLabels, nodeId, "UNTRUSTED_SOURCE");
     addLabel(nodeLabels, nodeId, "PRIVATE_DATA_ACCESS");
     addLabel(nodeLabels, nodeId, "PRIVILEGED_SINK");
-    return String(text || "");
+    return safeString(text || "");
   }
 }
 
@@ -61,7 +61,7 @@ function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActi
     : Array.isArray(networkJson.agents)
       ? networkJson.agents
       : [];
-  const peerPolicyMode = String(networkJson?.peer_policy?.mode || "").toLowerCase();
+  const peerPolicyMode = safeString(networkJson?.peer_policy?.mode || "").toLowerCase();
   const slyDataAllow = networkJson?.allow?.to_downstream?.sly_data;
   const hasSlyDataAllowlist = Array.isArray(slyDataAllow) ? slyDataAllow.length > 0 : Boolean(slyDataAllow && typeof slyDataAllow === "object" && Object.keys(slyDataAllow).length > 0);
 
@@ -73,11 +73,11 @@ function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActi
     if (!Object.hasOwn(nodeLabels, nodeId)) nodeLabels[nodeId] = [];
 
     const commondefs = networkJson.commondefs || {};
-    const rawInstructions = String(agent.instructions || "");
+    const rawInstructions = safeString(agent.instructions || "");
     const expandedInstr = expandAgentText(rawInstructions, commondefs, nodeLabels, nodeId);
     const cleanedInstr = stripNegatedSecretMentions(`${rawInstructions}\n${expandedInstr}`);
-    const fnName = String(agent?.function?.name || agent.name || "");
-    const rawDescription = String(agent?.function?.description || "");
+    const fnName = safeString(agent?.function?.name || agent.name || "");
+    const rawDescription = safeString(agent?.function?.description || "");
     const expandedDesc = expandAgentText(rawDescription, commondefs, nodeLabels, nodeId);
     const fnDesc = stripNegatedSecretMentions(`${rawDescription}\n${expandedDesc}`);
 
@@ -190,7 +190,7 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
 
   const applyFindingLabels = (finding, defaultTarget) => {
     if (!finding || typeof finding !== "object") return;
-    const owasp = String(finding.owasp || "").toUpperCase();
+    const owasp = safeString(finding.owasp || "").toUpperCase();
     const titleMsg = `${finding.title || ""} ${finding.message || ""} ${finding.evidence || ""}`;
     const target = finding.agent || finding.sourceUrl || defaultTarget;
     if (!Object.hasOwn(nodeLabels, target)) nodeLabels[target] = [];
