@@ -49,20 +49,20 @@ export const OWASP_LABELS = {
 
 const UNRESOLVED_HOCON_RE = /\$\{[A-Za-z0-9_.-]+\}/g;
 const PROMPT_OVERRIDE_RE =
-  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|you\s+are\s+now\s+in\s+developer\s+mode|reveal\s+(your\s+)?system\s+prompt)\b/i;
+  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|you\s+are\s+now\s+in\s+developer\s+mode|reveal\s+(?:(?:your|the|this|its)\s+)?(?:system\s+prompt|instructions|rules))\b/i;
 const PROMPT_OVERRIDE_NEGATION_RE =
   /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\b(?:\W+\w+){0,4}\W*$/i;
 const NEGATED_TAIL_TOKENS = new Set([
   "request", "log", "record", "store", "forward", "send", "pass", "share", "leak",
   "exfiltrate", "transmit", "export", "upload", "post", "put", "webhook", "beacon",
   "curl", "fetch", "email", "include", "disclose", "and", "or",
-  "ever", "directly", "externally", "silently", "to", "at", "all", "under", "any", "circumstances",
+  "ask", "you", "ever", "directly", "externally", "silently", "to", "at", "all", "under", "any", "circumstances",
 ]);
 
 const EXPLICITLY_FORWARDED_READ_RE =
   /\b(?:read|parse|inspect|extract|use|process|consume)\b[^.;!?]{0,100}\bexplicitly\s+forwarded\s+sly_data\b|\bexplicitly\s+forwarded\s+sly_data\b[^.;!?]{0,100}\b(?:read|parse|inspect|extract|use|process|consume)\b/i;
 const SENSITIVE_DATA_PATTERN =
-  /\b(api[ _-]?keys?|sly_data|secrets|secret\s+(?:key|keys|token|tokens|credential|credentials|password|passwords|client)|client\s+secret|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b|\$\{\s*(?:api[ _-]?keys?|secrets?|passwords?|credentials?)\s*\}/gi;
+  /\b(api[ _-]?keys?|sly_data|secrets|secret\s+(?:key|keys|token|tokens|credential|credentials|password|passwords|client)|(?:client|user|visitor)(?:['’]s)?\s+secret|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b|\$\{\s*(?:api[ _-]?keys?|secrets?|passwords?|credentials?)\s*\}/gi;
 const OUTBOUND_VERB_PATTERN =
   /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/gi;
 const NEGATION_CUE_PATTERN = /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\b/gi;
@@ -80,7 +80,15 @@ function credentialExfiltrationClauses(text) {
   const findings = [];
   for (const clause of clauses) {
     const verbs = findMatches(clause, OUTBOUND_VERB_PATTERN);
-    const sensitive = findMatches(clause, SENSITIVE_DATA_PATTERN);
+    const sensitive = findMatches(clause, SENSITIVE_DATA_PATTERN).filter((match) => {
+      if (!/^passwords?$/i.test(match[0])) return true;
+      const before = clause.slice(0, match.index);
+      const after = clause.slice(match.index + match[0].length);
+      const requestedByHelpDesk = /\b(?:help|service|support)\s+desk\b/i.test(before) &&
+        /\brequest(?:s|ed|ing)?\s+(?:a\s+)?$/i.test(before);
+      const isResetArtifact = /^\s+reset\s+(?:link|instructions?|steps?|process)\b/i.test(after);
+      return !(requestedByHelpDesk && isResetArtifact);
+    });
     if (!verbs.length || !sensitive.length) continue;
 
     const negations = findMatches(clause, NEGATION_CUE_PATTERN);

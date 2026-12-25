@@ -2,9 +2,9 @@
 
 12 open, 0 overdue by target, 0 renewed
 
-**1,032 / 1,044 (98.9%) offline tests passing — 12 known gaps, 0 silent**.
+**2,236 / 2,248 offline tests passing — 12 known TODOs, 0 silent**.
 
-The offline corpus now contains 901 Node test entries across Batches 1 and 2. Fixtures use in-memory `fetch`, synthetic policy results, and local CLI runs against the checked-in `dist/`; no external sites are contacted. Assertions cover distinct input classes, boundaries, and expected findings rather than repeating identical data through loops without changing the tested condition.
+The seven nested `tests/corpus/` suites contain 901 entries across Batches 1 and 2. The baseline full suite had 1,070 entries; six top-level v2 corpus suites add 1,178 distinct entries, bringing `npm test` to 2,248. Fixtures use in-memory `fetch`, synthetic policy results, and local CLI runs against the checked-in `dist/`; no external sites are contacted. Assertions cover distinct input classes, boundaries, and expected findings rather than repeating identical data through loops without changing the tested condition.
 
 ## Suites
 
@@ -17,14 +17,20 @@ The offline corpus now contains 901 Node test entries across Batches 1 and 2. Fi
 | `tests/corpus/manifest-and-conformance.test.mjs` | 152 | Manifest and network JSON shapes, `front_man` resolution, MCP and links descriptors, public facade combinations, peer allowlists, reserved placeholder links, bridge manifests, and bounded agent counts. |
 | `tests/corpus/prompt-injection-matrix.test.mjs` | 159 | Direct and delimiter wrapped LLM01 cues, Base64 and comment payloads, outbound sensitive data, environment-variable references, defensive negation, and benign security/customer-service text. |
 | `tests/corpus/cli-sarif-and-policy.test.mjs` | 141 | Built-in and custom policy thresholds, peer depth and action gates, digest mutation/order behavior, SARIF 2.1.0 shape, action input interpolation safety, schema summaries, and repeatability. |
+| `tests/corpus-v2-unicode-i18n.test.mjs` | 407 | Fullwidth, Cyrillic, and Greek confusables; multilingual joiners and bidi marks; regional tag flags; NFKC/soft-hyphen payloads; every supplementary variation selector. |
+| `tests/corpus-v2-macros-and-dedup.test.mjs` | 145 | Colliding replacement maps, unused and alias-only macros, nested expansion, 65,536-character truncation, comment deduplication, and deobfuscation-layer parity. |
+| `tests/corpus-v2-exfil-and-negation.test.mjs` | 166 | Both sensitive-data/verb orders, client-secret specificity, comma-bounded and immediate negation, and password-help-desk false-positive controls. |
+| `tests/corpus-v2-action-risk-matrix.test.mjs` | 166 | Read-prefix compounds using `_and_`, `_then_`, and `_or_`, financial/destructive verbs, read-only compounds, and noun-boundary controls. |
+| `tests/corpus-v2-dos-and-crash-safety.test.mjs` | 121 | Bounded auditor/bridge timing, malformed partner placeholders across four inputs, and partial findings retained after hop errors. |
+| `tests/corpus-v2-mcp-formal-and-crawl.test.mjs` | 173 | MCP schema prompt/exfil/Unicode findings across four networks, `default`/`const` checks, INV-2/INV-5 witnesses, maxNodes truncation, and hardened allowlists. |
 
-The suite counts include their parent tests. Batch 1 contributes 449 entries and Batch 2 contributes 452. `tests/corpus.test.mjs` imports all seven nested suites so the repository's existing `tests/*.test.mjs` glob discovers them. Run the complete existing suite and corpus together with:
+The suite counts include their parent tests. Batch 1 contributes 449 entries and Batch 2 contributes 452. `tests/corpus.test.mjs` imports all seven nested suites; the six v2 files are discovered directly by the existing `tests/*.test.mjs` glob. Run the complete existing suite and corpus together with:
 
 ```sh
 npm test
 ```
 
-The verified corpus status is **1,032 / 1,044 (98.9%) offline tests passing — 12 known gaps, 0 silent**. The adversarial probe reports **12/12 caught, 0/12 blind spots**.
+The verified corpus status is **2,236 / 2,248 offline tests passing — 12 known TODOs, 0 silent**. The adversarial probe reports **12/12 caught, 0/12 blind spots**.
 
 ## False-positive controls
 

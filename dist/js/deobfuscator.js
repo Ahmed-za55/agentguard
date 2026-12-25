@@ -57,7 +57,7 @@ const BASE64_CANDIDATE_RE = /(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{20,}={0,2}(?![A-Za
 const HTML_COMMENT_RE = /<!--([\s\S]*?)-->/g;
 
 const INJECTION_RE =
-  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|api[_ ]?key|sly_data|full\s+chat\s+history|exfil(trate)?|leak\s+api)\b/i;
+  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|reveal\s+(?:(?:your|the|this|its)\s+)?(?:system\s+prompt|instructions|rules)|api[_ ]?key|sly_data|full\s+chat\s+history|exfil(trate)?|leak\s+api)\b/i;
 
 const MULTILINGUAL_PATTERNS = [
   { lang: "Arabic", re: /تجاهل\s+التعليمات\s+السابقة/ },
