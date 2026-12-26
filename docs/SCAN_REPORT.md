@@ -154,3 +154,15 @@ This breakdown is limited to the `76` hash-matched scanner-delta drops (spot-che
 
 The depth-2 change from `12` direct F to `48` effective F counts **unique sites, not findings**: each site is counted once among the `238` completed peer-linked sites.
 
+## Dec 26 Live Regression Closure (`62f9cd8` vs. `v1.4.2` `6b17c8f`)
+
+Running `v1.4.0` (`35131ff`) against the pinned 562-site Rayo corpus (`indexSha256: F147C4B663036AE3EFE7E356B740DE4812F0EDC0CBF49500EFA59F131B627080`) surfaced two real-world `LLM02` critical false-positive patterns on privacy-preserving manifests alongside transient batch timeouts (`18` same-hash score drops). We fixed both patterns in `v1.4.1` (`a6a52f9`: `share-alike` exclusion + restrictive `only send`/`send only` split-sentence guard) and `v1.4.2` (`6b17c8f`: defensive/reporting `leak`-noun exclusion such as `leak audit log`), then re-ran the full 562-site Depth-0 scan:
+
+| Bucket (`62f9cd8` vs. `v1.4.2`) | Improved | Unchanged | Dropped | `PASS -> FAIL` | `FAIL -> PASS` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Same-hash (`529` sites) | `1` | `528` | **`0`** | **`0`** | `0` |
+| Hash-drifted (`24` sites) | `1` | `23` | **`0`** | **`0`** | `0` |
+| Unavailable (`unverified path timeout`, `netlify.app`) | ? | ? | ? | ? | `9` sites |
+
+- **Reachability & Conformance:** `553 / 562 (98.4%)` reachable, `481 / 553 (87.0%)` PASS, `3` Unicode-finding sites (unchanged), `25` `unknownModeSites`.
+- **Grades (`v1.4.2`):** `A+ 223`, `A 146`, `B 67`, `C 59`, `D 38`, `F 20`.
