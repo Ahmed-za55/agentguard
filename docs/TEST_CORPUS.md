@@ -4,7 +4,7 @@
 
 **2,328 total offline tests: 2,327 passed, 0 failed, 1 honest TODO**.
 
-The seven nested `tests/corpus/` suites contain 904 entries across Batches 1 and 2. Fixtures use in-memory `fetch`, synthetic policy results, and local CLI runs against the checked-in `dist/`; no external sites are contacted. Assertions cover distinct input classes, boundaries, and expected findings rather than repeating identical data through loops without changing the tested condition. The current suite includes v1.2.3 (commit `ac32bb7`) and `tests/fuzz-scanner.test.mjs`, a deterministic fuzzer that exercises 600 generated cases.
+The seven nested `tests/corpus/` suites contain 904 entries across Batches 1 and 2. Fixtures use in-memory `fetch`, synthetic policy results, and local CLI runs against the checked-in `dist/`; no external sites are contacted. Assertions cover distinct input classes, boundaries, and expected findings rather than repeating identical data through loops without changing the tested condition. The current suite includes v1.3.0 (commit `3890e5e`) and `tests/fuzz-scanner.test.mjs`, a deterministic fuzzer that exercises 600 generated cases.
 
 ## Suites
 
@@ -45,4 +45,4 @@ The other 11 TODO cases are fixed and now run as ordinary passing tests.
 
 | target | id | rule | reason |
 | --- | --- | --- | --- |
-| v1.3.0 | llm02-generic-env-reference | LLM02 | A generic ${VAR} outbound reference is not detected as sensitive. |
+| v1.4.0 | llm02-generic-env-reference | LLM02 | A generic ${VAR} outbound reference is not detected as sensitive. |
