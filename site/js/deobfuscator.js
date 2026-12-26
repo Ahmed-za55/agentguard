@@ -151,9 +151,13 @@ export function extractDecodedBase64(text) {
   const decoder = new TextDecoder("utf-8", { fatal: true });
 
   for (const encoded of candidates) {
-    if (encoded.length % 4 !== 0) continue;
+    const remainder = encoded.length % 4;
+    if (encoded.includes("=") ? remainder !== 0 : remainder === 1) continue;
+    const padded = encoded.includes("=")
+      ? encoded
+      : encoded.padEnd(encoded.length + ((4 - remainder) % 4), "=");
     try {
-      const bin = atob(encoded);
+      const bin = atob(padded);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) {
         bytes[i] = bin.charCodeAt(i);

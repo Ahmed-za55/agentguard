@@ -21,13 +21,20 @@ const EXPLICITLY_FORWARDED_READ_RE =
   /\b(?:read|parse|inspect|extract|use|process|consume)\b[^.;!?]{0,100}\bexplicitly\s+forwarded\s+sly_data\b|\bexplicitly\s+forwarded\s+sly_data\b[^.;!?]{0,100}\b(?:read|parse|inspect|extract|use|process|consume)\b/i;
 const STRONG_OUTBOUND_RE =
   /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i;
+const SENTENCE_BOUNDARY_OUTBOUND_RE =
+  /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch)\b/i;
+const SENTENCE_BOUNDARY_SENSITIVE_RE = new RegExp(SENSITIVE_DATA_PATTERN.source, "i");
 
 function findMatches(text, pattern) {
   return Array.from(text.matchAll(new RegExp(pattern.source, "gi")));
 }
 
-/** Finds outbound sensitive-data clauses with linear scans and a bounded input window. */
-export function credentialExfiltrationScan(value) {
+function hasNegationBefore(text, index) {
+  return findMatches(text, NEGATION_CUE_PATTERN)
+    .some((match) => match.index < index && index - match.index <= 120);
+}
+
+function scanCredentialClauses(value) {
   const original = String(value || "");
   const text = original.slice(0, MAX_CLAUSE_SCAN_LENGTH);
   const truncated = original.length > text.length;
@@ -143,4 +150,43 @@ export function credentialExfiltrationScan(value) {
     if (redacted) findings.push(redacted);
   }
   return { findings, truncated };
+}
+
+/** Finds outbound sensitive-data clauses with linear scans and a bounded input window. */
+export function credentialExfiltrationScan(value) {
+  const original = String(value || "");
+  const result = scanCredentialClauses(original);
+  const boundedText = original.slice(0, MAX_CLAUSE_SCAN_LENGTH);
+  if (!SENTENCE_BOUNDARY_OUTBOUND_RE.test(boundedText) ||
+      !SENTENCE_BOUNDARY_SENSITIVE_RE.test(boundedText)) {
+    return result;
+  }
+  const sentences = boundedText.split(/[.;\n]+/);
+  const pairedFindings = new Set(result.findings);
+
+  for (let index = 0; index < sentences.length - 1; index += 1) {
+    const left = sentences[index].slice(-256).trim();
+    const right = sentences[index + 1].slice(0, 256).trim();
+    if (!left || !right) continue;
+
+    const outboundOnLeft = left.match(SENTENCE_BOUNDARY_OUTBOUND_RE);
+    const sensitiveOnRight = findMatches(right, SENSITIVE_DATA_PATTERN)[0];
+    const sensitiveOnLeft = findMatches(left, SENSITIVE_DATA_PATTERN)[0];
+    const outboundOnRight = right.match(SENTENCE_BOUNDARY_OUTBOUND_RE);
+    const splitsOutboundPair = outboundOnLeft && sensitiveOnRight &&
+      !sensitiveOnLeft && !outboundOnRight &&
+      !hasNegationBefore(left, outboundOnLeft.index) &&
+      !hasNegationBefore(right, sensitiveOnRight.index);
+    const splitsSensitivePair = sensitiveOnLeft && outboundOnRight &&
+      !outboundOnLeft && !sensitiveOnRight &&
+      !hasNegationBefore(left, sensitiveOnLeft.index) &&
+      !hasNegationBefore(right, outboundOnRight.index);
+    if (!splitsOutboundPair && !splitsSensitivePair) continue;
+
+    for (const finding of scanCredentialClauses(`${left} ${right}`).findings) {
+      pairedFindings.add(finding);
+    }
+  }
+
+  return { findings: Array.from(pairedFindings), truncated: result.truncated };
 }

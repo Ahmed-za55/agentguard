@@ -4,6 +4,13 @@ All notable changes to **AgentGuard** are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-26
+
+### Added
+- Unpadded Base64 decoding in deobfuscator.js (padding missing trailing = on valid candidate tokens while preserving strict text/hash/URL false-positive guards).
+- Adjacent split-sentence injection and credential-exfiltration detection across sentence boundaries in auditor.js and exfiltration.js, with negation and ambiguous "email" noun safeguards.
+- Added focused regression suite tests/v124-b64-and-split-sentences.test.mjs (2,321 total tests: 2,309 passing, 0 failing, 12 honest TODOs).
+
 ## [1.2.3] - 2026-12-25
 
 ### Fixed
