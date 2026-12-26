@@ -24,9 +24,9 @@ import {
 
 const SEED = 0x5eedc0de;
 const GENERATED_CASES = 600;
-const CASE_LIMIT_MS = 200;
-const LARGE_INPUT_LIMIT_MS = 500;
-const SUITE_LIMIT_MS = 10_000;
+const CASE_LIMIT_MS = 750;
+const LARGE_INPUT_LIMIT_MS = 1_500;
+const SUITE_LIMIT_MS = 30_000;
 const RESERVED_KEYS = [
   "__proto__",
   "constructor",

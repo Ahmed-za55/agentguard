@@ -1,5 +1,7 @@
 # AgentGuard
 
+[![CI](https://github.com/Ahmed-za55/agentguard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ahmed-za55/agentguard/actions/workflows/ci.yml)
+
 **Pre-execution security auditing, policy enforcement, and cryptographic trust verification for the Open Agentic Web (MVP Profile 0.3).**
 
 - **Live Dashboard:** [https://ahmed-za55.github.io/agentguard/](https://ahmed-za55.github.io/agentguard/)
