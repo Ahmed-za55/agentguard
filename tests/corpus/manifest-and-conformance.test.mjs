@@ -51,8 +51,11 @@ test("primary manifest availability and JSON decoding have stable failure classi
       if (validJson) assert.ok(result.findings.some((finding) => /No networks declared/.test(finding.title)));
     });
   }
-  await t.test("null manifest root is currently an unhandled scanner edge", { todo: "[TODO:manifest-null-root] Null JSON root reaches manifest.brand access and throws instead of returning an invalid manifest finding." }, async () => {
-    await assert.doesNotReject(() => auditRaw({ routes: { "/agent-manifest.json": { body: "null" } } }));
+  await t.test("null manifest root is reported as an invalid manifest", async () => {
+    const result = await auditRaw({ routes: { "/agent-manifest.json": { body: "null" } } });
+    assert.equal(result.reachable, false);
+    assert.equal(result.conformancePassed, false);
+    assert.match(result.findings[0].title, /Missing or unreadable agent-manifest\.json/);
   });
 });
 
@@ -101,8 +104,11 @@ test("front_man matching is exact across missing, mismatched, and duplicate tool
       assert.ok(result.findings.some((finding) => /Invalid front_man/.test(finding.title)));
     });
   }
-  await t.test("null network declaration is handled as invalid input", { todo: "[TODO:manifest-null-network] A null item inside manifest.networks currently throws while reading netEntry.name instead of returning a conformance finding." }, async () => {
-    await assert.doesNotReject(() => auditRaw({ manifest: { ...makeManifest(), networks: [null] } }));
+  await t.test("null network declaration is handled as invalid input", async () => {
+    const result = await auditRaw({ manifest: { ...makeManifest(), networks: [null] } });
+    assert.equal(result.reachable, true);
+    assert.equal(result.conformancePassed, false);
+    assert.ok(result.findings.some((finding) => /Invalid network entry at index 0/.test(finding.title)));
   });
 });
 
@@ -111,12 +117,12 @@ test("agent-mcp.json requires both non-empty descriptor fields", async (t) => {
     ["null", null], ["empty object", {}], ["protocol missing", { network: "fixture" }],
     ["network missing", { protocol: "nsdeploy-agent-mcp/v1" }], ["empty protocol", { protocol: "", network: "fixture" }],
     ["empty network", { protocol: "nsdeploy-agent-mcp/v1", network: "" }],
+    ["whitespace protocol", { protocol: " ", network: "fixture" }],
+    ["whitespace network", { protocol: "v1", network: "  " }],
     ["numeric protocol", { protocol: 4, network: "fixture" }], ["array network", { protocol: "v1", network: [] }],
   ];
   for (const [label, mcp] of invalid) {
-    const wrongTruthyType = label === "numeric protocol" || label === "array network";
-    const todoId = label === "numeric protocol" ? "TODO:mcp-protocol-type" : "TODO:mcp-network-type";
-    await t.test(label, wrongTruthyType ? { todo: `[${todoId}] Descriptor validation currently accepts truthy non-string protocol/network values.` } : {}, async () => {
+    await t.test(label, async () => {
       const result = await auditRaw({ mcp });
       assert.equal(result.conformancePassed, false);
       assert.ok(result.findings.some((finding) => /Missing or invalid agent-mcp\.json/.test(finding.title)));
@@ -153,9 +159,7 @@ test("links.json must be version 1 with a networks object", async (t) => {
     ["networks null", { version: 1, networks: null }], ["networks boolean", { version: 1, networks: false }],
   ];
   for (const [label, links] of invalid) {
-    const objectTypeGap = label === "networks array" || label === "networks null";
-    const todoId = label === "networks array" ? "TODO:links-networks-array" : "TODO:links-networks-null";
-    await t.test(label, objectTypeGap ? { todo: `[${todoId}] links.json currently treats null/array networks as an object and passes conformance.` } : {}, async () => {
+    await t.test(label, async () => {
       const result = await auditRaw({ links });
       assert.equal(result.conformancePassed, false);
       assert.ok(result.findings.some((finding) => /Missing or invalid links\.json/.test(finding.title)));
@@ -250,12 +254,13 @@ test("bridge manifest module references are validated without losing bridge reac
     ["nested module", { actions: { module: "./src/actions.js" } }, true],
     ["absolute URL module", { actions: { module: "https://cdn.example/actions.js" } }, true],
     ["missing actions", {}, false], ["missing module", { actions: {} }, false],
-    ["empty module", { actions: { module: "" } }, false], ["non-string module", { actions: { module: 3 } }, true],
+    ["empty module", { actions: { module: "" } }, false],
+    ["whitespace-only module", { actions: { module: "   " } }, false],
+    ["non-string module", { actions: { module: 3 } }, false],
     ["actions array", { actions: [] }, false], ["null manifest", null, false],
   ];
   for (const [label, bridgeManifest, valid] of values) {
-    const wrongModuleType = label === "non-string module";
-    await t.test(label, wrongModuleType ? { todo: "[TODO:bridge-module-type] Bridge manifest validation currently accepts any truthy module value, including a number." } : {}, async () => {
+    await t.test(label, async () => {
       const manifest = makeManifest({ actions: { bridge: "bridge/action-bridge.html" } });
       const result = await auditRaw({ manifest, bridgeManifest });
       assert.equal(result.bridgeAudit.bridgeManifestValid, valid);

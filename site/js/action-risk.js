@@ -17,6 +17,7 @@ const PURCHASE_HISTORY_NOUN_RE = /_purchase_(?:history|status|summary|record|rec
 export function isHighRiskActionName(actionName) {
   const name = decodeHiddenUnicode(actionName).decoded.trim();
   if (!name || REVERSIBLE_CART_ACTION_RE.test(name)) return false;
+  if (/^(?:describe_charge|lookup_refund_policy)$/i.test(name)) return false;
   if (/_(?:and|then|or)_/i.test(name)) {
     const segments = name.split(/_(?:and|then|or)_/i).filter(Boolean);
     if (segments.some((seg) => isHighRiskActionName(seg))) return true;

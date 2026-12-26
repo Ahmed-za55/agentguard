@@ -537,9 +537,18 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   // Fetch links.json & agent-mcp.json
   const discoveredPeers = [];
   const linksRes = await fetchArtifact(new URL("links.json", baseUrl).href, fetchImpl);
-  if (linksRes.ok && linksRes.data?.version === 1 && typeof linksRes.data?.networks === "object") {
+  const linkNetworks = linksRes.data?.networks;
+  const linkNetworksPrototype =
+    linkNetworks && typeof linkNetworks === "object" && !Array.isArray(linkNetworks)
+      ? Object.getPrototypeOf(linkNetworks)
+      : null;
+  if (
+    linksRes.ok &&
+    linksRes.data?.version === 1 &&
+    linkNetworksPrototype === Object.prototype
+  ) {
     addFinding("pass", "Conformance", "OAW-0.3", "Valid links.json (version 1)", "Loaded links.json", "No action required.");
-    for (const [netName, slotMap] of Object.entries(linksRes.data.networks || {})) {
+    for (const [netName, slotMap] of Object.entries(linkNetworks)) {
       if (slotMap && typeof slotMap === "object") {
         for (const [alias, targetRef] of Object.entries(slotMap)) {
           if (typeof targetRef === "string" && targetRef.trim()) {
@@ -581,8 +590,16 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   }
 
   const mcpRes = await fetchArtifact(new URL("agent-mcp.json", baseUrl).href, fetchImpl);
-  if (mcpRes.ok && mcpRes.data?.protocol && mcpRes.data?.network) {
-    addFinding("pass", "Conformance", "OAW-0.3", "Valid agent-mcp.json descriptor", `Protocol: ${mcpRes.data.protocol}`, "No action required.");
+  const mcpProtocol = mcpRes.data?.protocol;
+  const mcpNetwork = mcpRes.data?.network;
+  if (
+    mcpRes.ok &&
+    typeof mcpProtocol === "string" &&
+    mcpProtocol.trim() &&
+    typeof mcpNetwork === "string" &&
+    mcpNetwork.trim()
+  ) {
+    addFinding("pass", "Conformance", "OAW-0.3", "Valid agent-mcp.json descriptor", `Protocol: ${mcpProtocol}`, "No action required.");
   } else if (
     manifest.deployment?.public_mcp_facade === false &&
     !mcpRes.ok &&
@@ -678,7 +695,19 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const graphEdges = [];
   const allOutboundOrigins = [];
 
-  for (const netEntry of networks) {
+  for (const [networkIndex, netEntry] of networks.entries()) {
+    if (!netEntry || typeof netEntry !== "object" || Array.isArray(netEntry)) {
+      conformancePassed = false;
+      addFinding(
+        "medium",
+        "Conformance",
+        "OAW-0.3",
+        `Invalid network entry at index ${networkIndex}`,
+        `manifest.networks[${networkIndex}] must be a non-null object.`,
+        "Replace the invalid network entry with an object declaring its name, front_man, and hocon path."
+      );
+      continue;
+    }
     const netName = netEntry.name || "unknown_network";
     const frontMan = netEntry.front_man;
     let netUrl;
