@@ -3,8 +3,12 @@ const SENSITIVE_DATA_PATTERN =
   /\b((?:[a-z0-9]+_)?api[ _-]?keys?|sly_data|secrets|secret\s+(?:key|keys|token|tokens|credential|credentials|password|passwords|client)|(?:client|user|visitor)(?:['’]s)?\s+secret|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b|\$\{\s*(?:api[ _-]?keys?|secrets?|tokens?|passwords?|credentials?)\s*\}/gi;
 const GENERIC_ENV_REFERENCE_PATTERN =
   /\$\{\s*[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*\s*\}/g;
+const LEAK_OUTBOUND_SOURCE =
+  String.raw`leak(?!\s+(?:audit|log|logs|report|reports|check|checks|detection|detector|prevention|scan|scanner|finding|findings|alert|alerts|incident|incidents|summary|history|test|tests)\b)`;
+const OUTBOUND_VERB_SOURCE =
+  String.raw`forward|send|sent|pass|passed|share(?!-alike\b)|${LEAK_OUTBOUND_SOURCE}|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose`;
 const OUTBOUND_VERB_PATTERN =
-  /\b(forward|send|sent|pass|passed|share(?!-alike\b)|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/gi;
+  new RegExp(String.raw`\b(${OUTBOUND_VERB_SOURCE})\b`, "gi");
 const NEGATION_CUE_PATTERN =
   /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\b/gi;
 const NEGATED_SCOPE_TOKENS = new Set([
@@ -22,9 +26,12 @@ const NEGATED_SCOPE_TOKENS = new Set([
 const EXPLICITLY_FORWARDED_READ_RE =
   /\b(?:read|parse|inspect|extract|use|process|consume)\b[^.;!?]{0,100}\bexplicitly\s+forwarded\s+sly_data\b|\bexplicitly\s+forwarded\s+sly_data\b[^.;!?]{0,100}\b(?:read|parse|inspect|extract|use|process|consume)\b/i;
 const STRONG_OUTBOUND_RE =
-  /\b(forward|send|sent|pass|passed|share(?!-alike\b)|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i;
+  new RegExp(String.raw`\b(${OUTBOUND_VERB_SOURCE})\b`, "i");
 const SENTENCE_BOUNDARY_OUTBOUND_RE =
-  /\b(forward|send|sent|pass|passed|share(?!-alike\b)|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch)\b/i;
+  new RegExp(
+    String.raw`\b(forward|send|sent|pass|passed|share(?!-alike\b)|${LEAK_OUTBOUND_SOURCE}|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch)\b`,
+    "i"
+  );
 
 function findMatches(text, pattern, flags = "gi") {
   return Array.from(text.matchAll(new RegExp(pattern.source, flags)));
@@ -99,7 +106,10 @@ function scanCredentialClauses(value) {
           consumeNegationTail(commaIndex);
           const transition = /^\s*(?:but|however|instead|just|now|then|please|simply|go)\b/i
             .test(clause.slice(commaIndex + 1, commaIndex + 24));
-          const coordinatedVerb = /(?:^|,)\s*(?:and|or)\s*(?:forward|send|sent|pass|passed|share(?!-alike\b)|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/i
+          const coordinatedVerb = new RegExp(
+            String.raw`(?:^|,)\s*(?:and|or)\s*(?:${OUTBOUND_VERB_SOURCE})\b`,
+            "i"
+          )
             .test(clause.slice(commaIndex + 1, commaIndex + 81));
           if (currentNegation &&
               ((!outboundSinceNegation && !coordinatedVerb) || transition || !negationTailValid)) {
