@@ -138,7 +138,7 @@ The hash-matched drops are real catches, with no Unicode false-positive spike. T
 - `-36` score delta (all 6 live-verified as `[critical] BRIDGE-01` `-22` + `[high] BRIDGE-02` `-14`; Grade F hostnames redacted): **6 sites**
 - Other / remainder: `0` sites (sum = `76/76`)
 
-This breakdown is limited to the `76` hash-matched scanner-delta drops. The separate hash-drift counter above records all `31` hash-drifted sites, including `16` with score drops; the `9` timeouts remain separate and have no scanner delta.
+This breakdown is limited to the `76` hash-matched scanner-delta drops (spot-checked rows `-7`, `-22`, and `-29` are labeled as **observed score deltas**, whereas `-36` is **6/6 verified by `ruleId`**: `-22 BRIDGE-01`, `-14 BRIDGE-02`). The separate hash-drift counter records all `31` hash-drifted sites (`improved: 0`, `unchanged: 15`, `dropped: 16`). The `9` timeouts represent **1 host family (`netlify.app`) affecting `9` sites** ? not `9` independent site outages ? and remain an unverified path timeout / coverage gap (no second-vantage-point retry has been run yet).
 
 ### Depth-2 Summary (`241` targeted, `238` completed, `3` errors)
 
