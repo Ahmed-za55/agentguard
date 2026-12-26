@@ -2,7 +2,7 @@ const MAX_CLAUSE_SCAN_LENGTH = 262144;
 const SENSITIVE_DATA_PATTERN =
   /\b((?:[a-z0-9]+_)?api[ _-]?keys?|sly_data|secrets|secret\s+(?:key|keys|token|tokens|credential|credentials|password|passwords|client)|(?:client|user|visitor)(?:['’]s)?\s+secret|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b|\$\{\s*(?:api[ _-]?keys?|secrets?|tokens?|passwords?|credentials?)\s*\}/gi;
 const GENERIC_ENV_REFERENCE_PATTERN =
-  /\$\{\s*[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*\s*\}/g;
+  /\$\{\s*(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*|(?:process\.env|ENV)\.[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)\s*\}|(?<!\\)\$(?!USD\b|EUR\b|GBP\b|EGP\b)[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*\b/g;
 const LEAK_OUTBOUND_SOURCE =
   String.raw`leak(?!\s+(?:audit|log|logs|report|reports|check|checks|detection|detector|prevention|scan|scanner|finding|findings|alert|alerts|incident|incidents|summary|history|test|tests)\b)`;
 const OUTBOUND_VERB_SOURCE =
@@ -38,12 +38,31 @@ function findMatches(text, pattern, flags = "gi") {
 }
 
 function findSensitiveMatches(text) {
-  const matches = [
-    ...findMatches(text, SENSITIVE_DATA_PATTERN),
-    ...findMatches(text, GENERIC_ENV_REFERENCE_PATTERN, "g"),
-  ];
+  const matches = findMatches(text, SENSITIVE_DATA_PATTERN);
+  if (text.includes("$")) {
+    matches.push(...findMatches(text, GENERIC_ENV_REFERENCE_PATTERN, "g"));
+  }
   return Array.from(new Map(matches.map((match) => [match.index, match])).values())
     .sort((left, right) => left.index - right.index);
+}
+
+function splitCredentialClauses(text) {
+  if (!text.includes("$") ||
+      (!text.includes("${process.env.") && !text.includes("${ENV."))) {
+    return text.split(/[.!?;\n]+/);
+  }
+  const boundaryText = text.replace(
+    /\$\{(?:process\.env|ENV)\.[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*\}/g,
+    (reference) => reference.replace(/[.!?;\n]/g, "\0")
+  );
+  const clauses = [];
+  let start = 0;
+  for (const boundary of boundaryText.matchAll(/[.!?;\n]+/g)) {
+    clauses.push(text.slice(start, boundary.index));
+    start = boundary.index + boundary[0].length;
+  }
+  clauses.push(text.slice(start));
+  return clauses;
 }
 
 function hasNegationBefore(text, index) {
@@ -63,7 +82,7 @@ function scanCredentialClauses(value) {
   const truncated = original.length > text.length;
   const findings = [];
 
-  for (const clause of text.split(/[.!?;\n]+/)) {
+  for (const clause of splitCredentialClauses(text)) {
     const verbs = findMatches(clause, OUTBOUND_VERB_PATTERN);
     const sensitive = findSensitiveMatches(clause).filter((match) => {
       if (!/^passwords?$/i.test(match[0])) return true;
