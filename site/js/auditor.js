@@ -63,16 +63,35 @@ function normalizeBrandName(brand, fallback = "") {
 function matchPromptOverride(text) {
   const source = safeString(text || "");
   const re = new RegExp(PROMPT_OVERRIDE_RE.source, "gi");
-  for (const match of source.matchAll(re)) {
-    const recentPrefix = source.slice(Math.max(0, match.index - 256), match.index);
+  const isNegated = (matchSource, match) => {
+    const recentPrefix = matchSource.slice(Math.max(0, match.index - 256), match.index);
     const commaIndex = recentPrefix.lastIndexOf(",");
     const prefixBeforeComma = commaIndex >= 0 ? recentPrefix.slice(0, commaIndex) : "";
     const negatedListItem =
       commaIndex >= 0 &&
       /(?:^|[.!?;\n])\s*never\s+discuss\b[^.!?;\n]*$/i.test(prefixBeforeComma) &&
       /^(?:reveal|ignore|disregard|forget|override)\b/i.test(match[0]);
-    if (!PROMPT_OVERRIDE_NEGATION_RE.test(recentPrefix) && !negatedListItem) {
-      return match;
+    return PROMPT_OVERRIDE_NEGATION_RE.test(recentPrefix) || negatedListItem;
+  };
+  for (const match of source.matchAll(re)) {
+    if (!isNegated(source, match)) return match;
+  }
+
+  const boundaryNormalized = source.replace(/[.;\n]+/g, " ");
+  if (!new RegExp(PROMPT_OVERRIDE_RE.source, "i").test(boundaryNormalized)) return null;
+
+  const sentences = source.split(/[.;\n]+/);
+  for (let index = 0; index < sentences.length - 1; index += 1) {
+    const left = sentences[index].slice(-256).trim();
+    const right = sentences[index + 1].slice(0, 256).trim();
+    if (!left || !right) continue;
+    const pair = `${left} ${right}`;
+    const boundary = left.length;
+    for (const match of pair.matchAll(re)) {
+      if (match.index < boundary && match.index + match[0].length > boundary &&
+          !isNegated(pair, match)) {
+        return match;
+      }
     }
   }
   return null;
