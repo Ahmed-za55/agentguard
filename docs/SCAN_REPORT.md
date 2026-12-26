@@ -135,7 +135,7 @@ The hash-matched drops are real catches, with no Unicode false-positive spike. T
 - `-7` score delta (spot-checked `[medium] BRIDGE-05`): `66` sites
 - `-22` score delta (spot-checked `[critical] BRIDGE-01`): `2` sites
 - `-29` score delta (spot-checked `[critical] BRIDGE-01` + `[medium] BRIDGE-05`): `2` sites
-- `-36` score delta (multiple critical/high; not yet individually attributed by ruleId in saved Dec 24 JSON): `6` sites
+- `-36` score delta (all 6 live-verified as `[critical] BRIDGE-01` `-22` + `[high] BRIDGE-02` `-14`; Grade F hostnames redacted): **6 sites**
 - Other / remainder: `0` sites (sum = `76/76`)
 
 This breakdown is limited to the `76` hash-matched scanner-delta drops. The separate hash-drift counter above records all `31` hash-drifted sites, including `16` with score drops; the `9` timeouts remain separate and have no scanner delta.
