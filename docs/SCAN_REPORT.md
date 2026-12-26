@@ -166,3 +166,7 @@ Running `v1.4.0` (`35131ff`) against the pinned 562-site Rayo corpus (`indexSha2
 
 - **Reachability & Conformance:** `553 / 562 (98.4%)` reachable, `481 / 553 (87.0%)` PASS, `3` Unicode-finding sites (unchanged), `25` `unknownModeSites`.
 - **Grades (`v1.4.2`):** `A+ 223`, `A 146`, `B 67`, `C 59`, `D 38`, `F 20`.
+
+### `netlify.app` 24h Timeout Recheck (`2026-12-26T23:27:55Z`)
+
+Re-checking all `9` `netlify.app` URLs (`1` host family, `9` sites) after `>24h` returned **`0 / 9` reachable** (`TimeoutError`, 10s per request). Excluded from the `553` reachable denominator pending a distinct-network / second-vantage confirmation (if it also times out from a second network, classify permanently as `blocked path`).
