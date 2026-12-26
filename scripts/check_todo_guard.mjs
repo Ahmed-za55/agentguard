@@ -7,7 +7,7 @@ const docsPath = join(root, "docs", "TEST_CORPUS.md");
 const testsPath = join(root, "tests");
 const changelogPath = join(root, "CHANGELOG.md");
 const packagePath = join(root, "package.json");
-const baseline = 1;
+const baseline = 0;
 
 const [docs, changelog, packageJson] = await Promise.all([
   readFile(docsPath, "utf8"),
@@ -17,27 +17,30 @@ const [docs, changelog, packageJson] = await Promise.all([
 
 const tableHeader = "| target | id | rule | reason |";
 const tableStart = docs.indexOf(tableHeader);
-if (tableStart < 0) throw new Error("TODO table with target, id, rule, reason columns was not found.");
-
-const tableLines = docs.slice(tableStart + tableHeader.length).split(/\r?\n/);
-while (tableLines[0]?.trim() === "") tableLines.shift();
 const rows = [];
-for (const line of tableLines) {
-  if (!line.startsWith("|")) break;
-  if (/^\|\s*-+/.test(line)) continue;
-  const cells = line.split("|").slice(1, -1).map((cell) => cell.trim());
-  if (cells.length !== 4) throw new Error(`Malformed TODO row: ${line}`);
-  const [target, id, rule, reason] = cells;
-  const semverTarget = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(target);
-  const dateTarget = /^\d{4}-\d{2}-\d{2}$/.test(target)
-    && new Date(`${target}T00:00:00.000Z`).toISOString().slice(0, 10) === target;
-  if (!semverTarget && !dateTarget) {
-    throw new Error(`TODO ${id} has an invalid target: ${target}`);
+if (tableStart < 0 && baseline > 0) {
+  throw new Error("TODO table with target, id, rule, reason columns was not found.");
+}
+if (tableStart >= 0) {
+  const tableLines = docs.slice(tableStart + tableHeader.length).split(/\r?\n/);
+  while (tableLines[0]?.trim() === "") tableLines.shift();
+  for (const line of tableLines) {
+    if (!line.startsWith("|")) break;
+    if (/^\|\s*-+/.test(line)) continue;
+    const cells = line.split("|").slice(1, -1).map((cell) => cell.trim());
+    if (cells.length !== 4) throw new Error(`Malformed TODO row: ${line}`);
+    const [target, id, rule, reason] = cells;
+    const semverTarget = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(target);
+    const dateTarget = /^\d{4}-\d{2}-\d{2}$/.test(target)
+      && new Date(`${target}T00:00:00.000Z`).toISOString().slice(0, 10) === target;
+    if (!semverTarget && !dateTarget) {
+      throw new Error(`TODO ${id} has an invalid target: ${target}`);
+    }
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || !rule || !reason) {
+      throw new Error(`TODO row must have a valid id, rule, and reason: ${line}`);
+    }
+    rows.push({ target, id, rule, reason });
   }
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || !rule || !reason) {
-    throw new Error(`TODO row must have a valid id, rule, and reason: ${line}`);
-  }
-  rows.push({ target, id, rule, reason });
 }
 if (rows.length !== baseline) throw new Error(`Expected ${baseline} documented TODOs; found ${rows.length}.`);
 if (new Set(rows.map(({ id }) => id)).size !== rows.length) throw new Error("TODO IDs must be unique.");

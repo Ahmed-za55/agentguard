@@ -51,7 +51,7 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 
 ## Offline Verification (v1.3.0, commit `3890e5e`)
 
-`npm test` runs **2,328 tests: 2,327 passed (99.96%), 0 failed, and 1 honest open TODO: `${VAR}`**. This includes the deterministic 600-case fuzzer in [`tests/fuzz-scanner.test.mjs`](tests/fuzz-scanner.test.mjs). Run `npm run check:todos` to verify the documented TODO count and target status.
+`npm test` runs **2,336 tests: 2,336 passed, 0 failed, and 0 TODOs**. This includes the deterministic 600-case fuzzer in [`tests/fuzz-scanner.test.mjs`](tests/fuzz-scanner.test.mjs). Run `npm run check:todos` to verify the documented TODO count and target status.
 
 ## Live Ecosystem Scan (v1.0.2)
 
