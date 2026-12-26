@@ -118,7 +118,7 @@ The copied Dec 25 runner retained a cosmetic header label while executing `main`
 | Per-site snapshot status | Sites | Delta handling |
 | :--- | :---: | :--- |
 | `snapshot_hash_matched: true` | `522` | Included in scanner delta |
-| `snapshot_hash_matched: false` | `31` | Excluded from scanner delta; treated as site drift |
+| Hash-drifted sites (`snapshot_hash_matched: false`) | `31` (`16` with score drops) | Separate site-drift counter; excluded from scanner delta and kept separate from `9` timeouts |
 | Unavailable (timeouts) | `9` | Kept separate; no scanner delta |
 
 | Transition | Sites | Detail |
@@ -130,7 +130,15 @@ The copied Dec 25 runner retained a cosmetic header label while executing `main`
 
 Grade transitions: `A+ 296→222 (-74)`, `A 76→146 (+70)`, `B 73→68 (-5)`, `C 56→59 (+3)`, `D 36→37 (+1)`, `F 16→21 (+5)`.
 
-The hash-matched drops are real catches, with no Unicode false-positive spike. `66` drops are exactly `-7`, caused by `[medium] BRIDGE-05` catching dynamic/non-literal `actions.register(...)` calls (for example, `ahawissenschaft.github.io/audit/`, `100→93`). Larger `-22`/`-29` drops come from newly caught `[critical] BRIDGE-01` cross-origin actions with `effect=write` (including `gate_check`) or `effect=irreversible` (including `request_payment`).
+The hash-matched drops are real catches, with no Unicode false-positive spike. Their exact score-delta breakdown is:
+
+- `-7` score delta (spot-checked `[medium] BRIDGE-05`): `66` sites
+- `-22` score delta (spot-checked `[critical] BRIDGE-01`): `2` sites
+- `-29` score delta (spot-checked `[critical] BRIDGE-01` + `[medium] BRIDGE-05`): `2` sites
+- `-36` score delta (multiple critical/high; not yet individually attributed by ruleId in saved Dec 24 JSON): `6` sites
+- Other / remainder: `0` sites (sum = `76/76`)
+
+This breakdown is limited to the `76` hash-matched scanner-delta drops. The separate hash-drift counter above records all `31` hash-drifted sites, including `16` with score drops; the `9` timeouts remain separate and have no scanner delta.
 
 ### Depth-2 Summary (`241` targeted, `238` completed, `3` errors)
 
@@ -143,3 +151,5 @@ The hash-matched drops are real catches, with no Unicode false-positive spike. `
 | Sites with transitive hidden-Unicode findings | `11` |
 | Sites with transitive findings | `209` |
 | Errors (kept separate from completed scans) | `3` |
+
+The depth-2 change from `12` direct F to `48` effective F counts **unique sites, not findings**: each site is counted once among the `238` completed peer-linked sites.
