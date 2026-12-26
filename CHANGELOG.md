@@ -6,6 +6,10 @@ All notable changes to **AgentGuard** are documented in this file.
 
 - Closed TODO `llm02-generic-env-reference`: detect generic uppercase environment-variable placeholders in outbound-sensitive clauses while preserving benign camelCase templates.
 
+## [1.4.1] - 2026-12-26
+
+- Fixed LLM02 false positives for Creative Commons “share-alike” wording and restrictive “only send” privacy rules while preserving direct and split-sentence exfiltration detection.
+
 ## [1.3.0] - 2026-12-26
 
 - Closed TODOs: `manifest-null-root`, `manifest-null-network`, `mcp-protocol-type`, `mcp-network-type`, `links-networks-array`, `links-networks-null`, `bridge-module-type`, `action-describe-charge`, `action-lookup-refund-policy`, `llm01-base64-reveal-system-prompt`, and `llm02-token-env-reference`.
