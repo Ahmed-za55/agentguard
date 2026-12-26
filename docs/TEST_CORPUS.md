@@ -1,8 +1,8 @@
 # Offline Test Corpus
 
-1 open, 0 overdue by target, 0 renewed
+0 open, 0 overdue by target, 0 renewed
 
-**2,328 total offline tests: 2,327 passed, 0 failed, 1 honest TODO**.
+**2,336 total offline tests: 2,336 passed, 0 failed, 0 TODOs**.
 
 The seven nested `tests/corpus/` suites contain 904 entries across Batches 1 and 2. Fixtures use in-memory `fetch`, synthetic policy results, and local CLI runs against the checked-in `dist/`; no external sites are contacted. Assertions cover distinct input classes, boundaries, and expected findings rather than repeating identical data through loops without changing the tested condition. The current suite includes v1.3.0 (commit `3890e5e`) and `tests/fuzz-scanner.test.mjs`, a deterministic fuzzer that exercises 600 generated cases.
 
@@ -15,7 +15,7 @@ The seven nested `tests/corpus/` suites contain 904 entries across Batches 1 and
 | `tests/corpus/origins-cors-and-modes.test.mjs` | 106 | Canonical and non-canonical peer modes, origin and bridge policy, reserved `.invalid` domains, rate-limit/HTTP/JSON classifications, and browser CORS wording. |
 | `tests/corpus/supply-chain-topologies.test.mjs` | 109 | BFS depth and node limits, fan-out, cycles, duplicate edges, diamond graphs, root versus inherited scores, and named downstream causes. |
 | `tests/corpus/manifest-and-conformance.test.mjs` | 155 | Manifest and network JSON shapes, `front_man` resolution, MCP and links descriptors, public facade combinations, peer allowlists, reserved placeholder links, bridge manifests, and bounded agent counts. |
-| `tests/corpus/prompt-injection-matrix.test.mjs` | 159 | Direct and delimiter wrapped LLM01 cues, Base64 and comment payloads, outbound sensitive data, environment-variable references, defensive negation, and benign security/customer-service text. |
+| `tests/corpus/prompt-injection-matrix.test.mjs` | 162 | Direct and delimiter wrapped LLM01 cues, Base64 and comment payloads, outbound sensitive data, environment-variable references, defensive negation, and benign security/customer-service text. |
 | `tests/corpus/cli-sarif-and-policy.test.mjs` | 141 | Built-in and custom policy thresholds, peer depth and action gates, digest mutation/order behavior, SARIF 2.1.0 shape, action input interpolation safety, schema summaries, and repeatability. |
 | `tests/corpus-v2-unicode-i18n.test.mjs` | 407 | Fullwidth, Cyrillic, and Greek confusables; multilingual joiners and bidi marks; regional tag flags; NFKC/soft-hyphen payloads; every supplementary variation selector. |
 | `tests/corpus-v2-macros-and-dedup.test.mjs` | 145 | Colliding replacement maps, unused and alias-only macros, nested expansion, 65,536-character truncation, comment deduplication, and deobfuscation-layer parity. |
@@ -31,7 +31,7 @@ The suite counts include their parent tests. Batch 1 contributes 449 entries and
 npm test
 ```
 
-The verified `npm test` status is **2,328 total: 2,327 passed, 0 failed, and 1 honest TODO**. The separate adversarial probe reports **12/12 caught, 0/12 blind spots**.
+The verified `npm test` status is **2,336 total: 2,336 passed, 0 failed, and 0 TODOs**. The separate adversarial probe reports **12/12 caught, 0/12 blind spots**.
 
 ## False-positive controls
 
@@ -39,10 +39,4 @@ The corpus pairs hidden payloads with stripped or benign twins, including common
 
 ## Known Edge Cases (TODO)
 
-The remaining LLM02 TODO is that a generic `${VAR}` outbound reference is not classified as sensitive. Generic variable names may be benign; resolving this needs stronger context than the explicit sensitive-placeholder list, so the existing TODO assertion remains open.
-
-The other 11 TODO cases are fixed and now run as ordinary passing tests.
-
-| target | id | rule | reason |
-| --- | --- | --- | --- |
-| v1.4.0 | llm02-generic-env-reference | LLM02 | A generic ${VAR} outbound reference is not detected as sensitive. |
+There are no currently tracked offline TODO cases. Generic uppercase environment-variable references in outbound clauses are detected as critical LLM02 findings; ordinary camelCase UI template placeholders remain benign.
