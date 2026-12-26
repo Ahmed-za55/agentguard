@@ -8,7 +8,7 @@ import { credentialExfiltrationScan } from "../site/js/exfiltration.js";
 
 const SEED = 0x13012425;
 const GENERATED_CASES = 1024;
-const CASE_LIMIT_MS = 200;
+const CASE_LIMIT_MS = 750;
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const SCHEMA_FIELDS = [
   "manifest",

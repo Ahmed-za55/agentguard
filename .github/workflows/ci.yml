@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out AgentGuard
+        uses: actions/checkout@v4
+
+      - name: Check out official benchmark examples
+        uses: actions/checkout@v4
+        with:
+          repository: cognizant-ai-labs/agentic-web
+          path: reference/agentic-web
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Check TODO guard
+        run: npm run check:todos
+
+      - name: Run adversarial probes
+        shell: bash
+        run: |
+          output="$(node scripts/adversarial_probe.mjs)"
+          printf '%s\n' "$output"
+          grep -Fq "Adversarial Probe: 12/12 caught, 0/12 blind spots" <<< "$output"
+
+      - name: Benchmark official sites
+        shell: bash
+        env:
+          AGENTGUARD_EXAMPLES_ROOT: ${{ github.workspace }}/reference/agentic-web/examples
+        run: |
+          output="$(node scripts/benchmark_examples.mjs)"
+          printf '%s\n' "$output"
+          rows="$(grep -Ec '^\| .+ \| PASS \| 100 \| A\+ \|' <<< "$output")"
+          test "$rows" -eq 3
+
+      - name: Check clean-agent with strict policy
+        run: node cli/agentguard-cli.mjs demos/clean-agent --depth 0 --policy strict --min-score 95
+
+      - name: Build distribution
+        run: node scripts/build_dist.mjs
+
+      - name: Verify site and dist SHA-256 parity
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { createHash } from "node:crypto";
+          import { readdir, readFile } from "node:fs/promises";
+          import path from "node:path";
+
+          async function filesUnder(root, relative = "") {
+            const entries = await readdir(path.join(root, relative), { withFileTypes: true });
+            const files = [];
+            for (const entry of entries) {
+              const child = path.join(relative, entry.name);
+              if (entry.isDirectory()) files.push(...await filesUnder(root, child));
+              else if (entry.isFile()) files.push(child);
+            }
+            return files;
+          }
+
+          const siteRoot = path.resolve("site");
+          const distRoot = path.resolve("dist");
+          const siteFiles = await filesUnder(siteRoot);
+          const distFiles = await filesUnder(distRoot);
+          const siteSet = new Set(siteFiles);
+          const distSet = new Set(distFiles);
+          const mismatches = [];
+
+          for (const relative of siteFiles) {
+            if (!distSet.has(relative)) {
+              mismatches.push(`${relative}: missing from dist`);
+              continue;
+            }
+            const [siteBytes, distBytes] = await Promise.all([
+              readFile(path.join(siteRoot, relative)),
+              readFile(path.join(distRoot, relative)),
+            ]);
+            const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+            if (sha256(siteBytes) !== sha256(distBytes)) mismatches.push(`${relative}: SHA-256 differs`);
+          }
+          console.log(`site/dist SHA-256 parity: ${mismatches.length} mismatches`);
+          if (mismatches.length) {
+            console.error(mismatches.join("\n"));
+            process.exitCode = 1;
+          }
+          NODE

@@ -7,7 +7,9 @@ import { runRedTeamSuite } from "../site/js/redteam.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, "..");
-const EXAMPLES_ROOT = path.resolve(PROJECT_ROOT, "..", "reference", "agentic-web", "examples");
+const EXAMPLES_ROOT = process.env.AGENTGUARD_EXAMPLES_ROOT
+  ? path.resolve(process.env.AGENTGUARD_EXAMPLES_ROOT)
+  : path.resolve(PROJECT_ROOT, "..", "reference", "agentic-web", "examples");
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
