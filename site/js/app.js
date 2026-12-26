@@ -13,7 +13,10 @@ import {
 } from "./attestation.js";
 import { XRAY_PRESETS, analyzeConsentCardPayload } from "./xray.js";
 import { generateSanitizedNetwork, computeLineDiff } from "./patcher.js";
-import { generateExecutiveReportHtml } from "./report-export.js";
+import {
+  generateExecutiveReportHtml,
+  generateMarkdownReport,
+} from "./report-export.js";
 import { BUILTIN_POLICIES, evaluatePolicy } from "./policy-engine.js";
 import {
   recordAuditSnapshot,
@@ -149,6 +152,7 @@ const filterBar = document.getElementById("severity-filters");
 
 const exportExecBtn = document.getElementById("export-exec-btn");
 const exportReportBtn = document.getElementById("export-report-btn");
+const exportMarkdownBtn = document.getElementById("export-markdown-btn");
 const copyBadgeBtn = document.getElementById("copy-badge-btn");
 const toggleCompareBtn = document.getElementById("toggle-compare-btn");
 const openEcosystemBtn = document.getElementById("open-ecosystem-btn");
@@ -496,6 +500,7 @@ function renderResult(result) {
   openPatchBtn.disabled = false;
   exportExecBtn.disabled = false;
   exportReportBtn.disabled = false;
+  exportMarkdownBtn.disabled = false;
   copyBadgeBtn.disabled = false;
   copyBadgeBtn.textContent =
     result.grade === "A+" || result.grade === "A"
@@ -732,6 +737,24 @@ exportReportBtn.addEventListener("click", () => {
   link.click();
   URL.revokeObjectURL(link.href);
   showToast(`Exported agentguard-report-${host}.json`);
+});
+
+exportMarkdownBtn?.addEventListener("click", () => {
+  if (!currentResult) return;
+  let host = "site";
+  try {
+    host = new URL(currentResult.url).hostname || "site";
+  } catch {
+    // keep default
+  }
+  const markdown = generateMarkdownReport(currentResult, currentPolicyEvaluation);
+  const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `agentguard-report-${host}.md`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+  showToast(`Exported agentguard-report-${host}.md`);
 });
 
 copyBadgeBtn.addEventListener("click", async () => {
