@@ -26,6 +26,90 @@ const OWASP_DESCRIPTIONS = {
 
 const esc = escapeHtml;
 
+const AGENTGUARD_VERSION_LABEL = "AgentGuard 1.3.0";
+const MARKDOWN_SEVERITY_ORDER = ["critical", "high", "medium", "low", "info", "pass"];
+
+function markdownCell(value, fallback = "—") {
+  if (value === null || value === undefined || value === "") return fallback;
+  const text = typeof value === "string" ? value : String(value);
+  return text
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(/`/g, "\\`")
+    .replace(/\r\n?|\n/g, "<br>");
+}
+
+function truncateEvidence(value, maxLength = 160) {
+  const text = value === null || value === undefined ? "" : String(value);
+  const characters = Array.from(text);
+  return characters.length > maxLength
+    ? `${characters.slice(0, maxLength - 1).join("")}…`
+    : text;
+}
+
+/**
+ * Format a single-site audit result as a Markdown report without mutating its inputs.
+ */
+export function generateMarkdownReport(auditResult, policyEvaluation = null) {
+  const result = auditResult && typeof auditResult === "object" ? auditResult : {};
+  const findings = Array.isArray(result.findings) ? result.findings : [];
+  const depth = Number(result.maxDepth ?? result.hops?.length ?? 0);
+  const severityCounts = Object.fromEntries(
+    MARKDOWN_SEVERITY_ORDER.map((severity) => [
+      severity,
+      findings.filter((finding) => finding?.severity === severity).length,
+    ])
+  );
+  const peerPolicyMode = result.targetContext?.peerPolicyMode;
+  const policyLabel =
+    policyEvaluation?.policyLabel ||
+    policyEvaluation?.policyName ||
+    (peerPolicyMode ? `Peer policy: ${peerPolicyMode}` : "Unavailable");
+  const effectiveGrade = result.grade ?? result.effectiveGrade ?? result.directGrade;
+  const metadataRows = [
+    ["Site URL", result.url],
+    ["Scan timestamp", result.auditedAt],
+    ["AgentGuard version", AGENTGUARD_VERSION_LABEL],
+    ["Conformance status", typeof result.conformancePassed === "boolean" ? (result.conformancePassed ? "PASS" : "FAIL") : "Unavailable"],
+    ["Direct Score", result.directScore ?? result.score],
+    ...(depth > 0 ? [["Effective Score", result.effectiveScore ?? result.score]] : []),
+    ["Grade", effectiveGrade],
+    ["Policy mode", policyLabel],
+    ["SHA-256 fingerprint", result.sha256],
+  ];
+  const summary = MARKDOWN_SEVERITY_ORDER
+    .map((severity) => `**${severity}:** ${severityCounts[severity]}`)
+    .join(" · ");
+  const findingsSections = MARKDOWN_SEVERITY_ORDER
+    .filter((severity) => severityCounts[severity] > 0)
+    .map((severity) => {
+      const rows = findings
+        .filter((finding) => finding?.severity === severity)
+        .map((finding) => {
+          const ruleId = finding.owaspId || finding.ruleId;
+          return `| ${markdownCell(ruleId)} | ${markdownCell(severity)} | ${markdownCell(finding.title)} | ${markdownCell(truncateEvidence(finding.evidence))} | ${markdownCell(finding.remediation)} |`;
+        })
+        .join("\n");
+      return `### ${severity[0].toUpperCase()}${severity.slice(1)} (${severityCounts[severity]})\n\n| OWASP / Rule ID | Severity | Title | Evidence | Remediation |\n| --- | --- | --- | --- | --- |\n${rows}`;
+    })
+    .join("\n\n");
+
+  return `# AgentGuard Security Report
+
+| Report field | Value |
+| --- | --- |
+${metadataRows.map(([label, value]) => `| ${label} | ${markdownCell(value, "Unavailable")} |`).join("\n")}
+
+## Severity Summary
+
+${summary}
+
+## Findings
+
+${findingsSections || "No findings."}
+`;
+}
+
 /**
  * Generate a self-contained, print-optimized Executive Security Report HTML document.
  */
