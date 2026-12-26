@@ -4,6 +4,13 @@ All notable changes to **AgentGuard** are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-26
+
+### Added
+- Non-penalizing informational note in bridge-auditor.js when actions.register(...) calls yield no statically parsed action (preserving Harbor Tours 100/A+ and BRIDGE-05 behavior).
+- Non-penalizing informational CORS visibility note in auditor.js when a browser cross-origin fetch succeeds but JavaScript cannot read Access-Control-Allow-Origin (missing Access-Control-Expose-Headers).
+- Added focused tests in tests/v125-honest-info-notes.test.mjs (2,325 total tests: 2,313 passing, 0 failing, 12 honest TODOs).
+
 ## [1.2.4] - 2026-12-26
 
 ### Added

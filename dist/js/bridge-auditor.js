@@ -183,34 +183,47 @@ function parseRegisteredActions(sourceText) {
   const calls = findRegisterCalls(src);
   let literalRegisterCount = 0;
   let staticHelperCallsCount = 0;
+  let unreadableRegisterCount = 0;
   for (const call of calls) {
+    let parsedForCall = false;
     if (call.literalOpen >= 0) {
       literalRegisterCount += 1;
       const open = call.literalOpen;
       const close = findMatchingBrace(src, open);
-      if (close < 0) break;
+      if (close < 0) {
+        unreadableRegisterCount += 1;
+        break;
+      }
       const parsed = extractActionFromBlock(src.slice(open + 1, close));
-      if (parsed && !seenNames.has(parsed.name)) {
-        seenNames.add(parsed.name);
-        actions.push(parsed);
+      if (parsed) {
+        parsedForCall = true;
+        if (!seenNames.has(parsed.name)) {
+          seenNames.add(parsed.name);
+          actions.push(parsed);
+        }
       }
     } else if (call.staticHelper) {
       staticHelperCallsCount += 1;
       const block = findReturnedObject(src, call.helperName);
       if (block) {
         const parsed = extractActionFromBlock(block);
-        if (parsed && !seenNames.has(parsed.name)) {
-          seenNames.add(parsed.name);
-          actions.push(parsed);
+        if (parsed) {
+          parsedForCall = true;
+          if (!seenNames.has(parsed.name)) {
+            seenNames.add(parsed.name);
+            actions.push(parsed);
+          }
         }
       }
     }
+    if (!parsedForCall) unreadableRegisterCount += 1;
   }
   return {
     actions,
     registerCallsCount: calls.length,
     staticHelperCallsCount,
     literalRegisterCount,
+    unreadableRegisterCount,
   };
 }
 
@@ -365,6 +378,7 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
   let registerCallsCount = 0;
   let staticHelperCallsCount = 0;
   let literalRegisterCount = 0;
+  let unreadableRegisterCount = 0;
 
   try {
     const moduleUrl = validateTargetUrl(new URL(moduleRel, bridgeDirUrl).toString());
@@ -387,6 +401,7 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
       registerCallsCount = parsed.registerCallsCount;
       staticHelperCallsCount = parsed.staticHelperCallsCount;
       literalRegisterCount = parsed.literalRegisterCount;
+      unreadableRegisterCount = parsed.unreadableRegisterCount;
       const sinkMatch = moduleSource.match(UNSAFE_SINK_RE);
       if (sinkMatch) {
         unsafeSinkDetected = true;
@@ -429,6 +444,18 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
       title: "BRIDGE-05: Dynamic or non-literal bridge action registration (not statically readable)",
       evidence: `Detected ${registerCallsCount} actions.register(...) call(s) vs ${parsedActions.length} statically parsed literal object(s) in ${moduleRel}.`,
       remediation: "Register each bridge action with a static object literal and explicit effect (\"read\" | \"write\" | \"irreversible\").",
+    });
+  }
+
+  if (unreadableRegisterCount > 0) {
+    findings.push({
+      severity: "info",
+      category: "Action Bridge",
+      owaspId: "OAW-0.3",
+      owaspLabel: "OAW-0.3: Cross-Origin Action Bridge",
+      title: "Bridge action definitions are not fully statically visible",
+      evidence: `Static inspection could not read ${unreadableRegisterCount} actions.register(...) definition(s) in ${moduleRel}; zero parsed actions does not establish that no write actions are exposed.`,
+      remediation: "Inspect imported, spread, or helper definitions and confirm their effects outside this static scan.",
     });
   }
 
