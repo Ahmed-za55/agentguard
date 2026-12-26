@@ -60,6 +60,9 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 43 / 170 peer-linked sites scoring >= 85 directly depend on tainted/critical downstream peers; effective F jumped 8 → 32.
 Rates were measured after calibration on this same corpus, so they are not held-out. Details: [docs/SCAN_REPORT.md](docs/SCAN_REPORT.md).
 
+**Dec 24?25 Full Scan & 2?2 Live Delta (`562` unique HTTPS `n.site` URLs, `indexSha256: F147C4B6...`):** `553/562` reachable (`1` host family `netlify.app` affecting `9` sites), `481/553` (`87.0%`) PASS, `522` hash-matched / `31` hash-drifted (`0` improved, `15` unchanged, `16` dropped). All `76/76` hash-matched scanner-delta drops are accounted for (`66` `BRIDGE-05`, `2` `BRIDGE-01`, `2` `BRIDGE-01`+`BRIDGE-05`, `6` `BRIDGE-01`+`BRIDGE-02`; `0` Unicode FP spikes, Grade `F` hostnames redacted). Depth-2 (`238/241`): `12` direct `F` ? `48` effective `F` unique sites.
+
+
 ---
 
 ## Technical Reference & Verification
