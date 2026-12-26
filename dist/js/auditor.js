@@ -443,6 +443,22 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   // 1. Fetch primary manifest
   const manifestUrl = new URL("agent-manifest.json", baseUrl).href;
   const manifestRes = await fetchArtifact(manifestUrl, fetchImpl);
+  const browserCrossOriginFetchSucceeded =
+    typeof window !== "undefined" &&
+    manifestRes.status >= 200 &&
+    manifestRes.status < 300 &&
+    new URL(manifestUrl).origin !== globalThis.location?.origin &&
+    !manifestRes.acao;
+  if (browserCrossOriginFetchSucceeded) {
+    addFinding(
+      "info",
+      "Conformance",
+      "OAW-0.3",
+      "Cross-origin fetch succeeded; Access-Control-Allow-Origin is not exposed to browser JavaScript",
+      `The browser successfully fetched ${manifestUrl} (HTTP ${manifestRes.status}), so CORS allowed the request; JavaScript cannot read the raw Access-Control-Allow-Origin value, which may require Access-Control-Expose-Headers.`,
+      "No action is required to permit this fetch. Expose Access-Control-Allow-Origin only if browser code needs to inspect its raw value."
+    );
+  }
   if (!manifestRes.ok || !manifestRes.data) {
     addFinding(
       "critical",
@@ -498,7 +514,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       `Access-Control-Allow-Origin: ${manifestRes.acao}`,
       "No action required."
     );
-  } else if (isSameOrigin) {
+  } else if (!browserCrossOriginFetchSucceeded && isSameOrigin) {
     addFinding(
       "pass",
       "Conformance",
@@ -507,7 +523,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       `Same-origin fetch verified (${new URL(manifestUrl).origin}); cross-origin CORS headers apply to external callers.`,
       "No action required."
     );
-  } else {
+  } else if (!browserCrossOriginFetchSucceeded) {
     addFinding(
       "low",
       "Conformance",
