@@ -49,9 +49,9 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 | Marrow Point Harbor Tours Assistant (`harbor_tours_agentified`) | PASS | 100 | A+ | 100% (6/6) | `b0d4de0de5e9` | None |
 | Little Oven Pizza Assistant (`marrow_point_pizza_agentified`) | PASS | 100 | A+ | 100% (6/6) | `db3f327a17bf` | None |
 
-## Offline Verification (v1.4.0, `main` `3cc66b5`)
+## Offline Verification (v1.4.2, `main` `6b17c8f`)
 
-`npm test` runs **2,341 tests: 2,341 passed (100%), 0 failed, and 0 TODOs**. This includes the deterministic fuzzers in [`tests/fuzz-scanner.test.mjs`](tests/fuzz-scanner.test.mjs) (600 cases) and [`tests/fuzz-v130-paths.test.mjs`](tests/fuzz-v130-paths.test.mjs) (1,000+ cases), plus the offline CLI policy-gate, red-team, and SARIF 2.1.0 integration suite in [`tests/cli-sarif-integration.test.mjs`](tests/cli-sarif-integration.test.mjs) (5/5). Run `npm run check:todos` to verify `0 open, 0 overdue, 0 renewed`.
+`npm test` runs **2,377 tests: 2,377 passed (100%), 0 failed, and 0 TODOs**. This includes deterministic fuzzers ([`tests/fuzz-scanner.test.mjs`](tests/fuzz-scanner.test.mjs), 600 cases; [`tests/fuzz-v130-paths.test.mjs`](tests/fuzz-v130-paths.test.mjs), 1,000+ cases), offline CLI/SARIF 2.1.0 integration tests ([`tests/cli-sarif-integration.test.mjs`](tests/cli-sarif-integration.test.mjs), 5/5), and live-scan false-positive regression suites ([`tests/v141-live-exfil-fps.test.mjs`](tests/v141-live-exfil-fps.test.mjs), [`tests/v142-leak-noun-fp.test.mjs`](tests/v142-leak-noun-fp.test.mjs)). Run `npm run check:todos` to verify `0 open, 0 overdue, 0 renewed`.
 
 ## Live Ecosystem Scan (v1.0.2)
 
@@ -71,4 +71,5 @@ Rates were measured after calibration on this same corpus, so they are not held-
 - **Release History:** [`CHANGELOG.md`](CHANGELOG.md)
 - **Local Verification:** `npm run build && npm test` (Node.js 22+)
 - **License:** Apache-2.0 — see [`LICENSE`](LICENSE)
+
 
