@@ -1,6 +1,6 @@
 const MAX_CLAUSE_SCAN_LENGTH = 262144;
 const SENSITIVE_DATA_PATTERN =
-  /\b((?:[a-z0-9]+_)?api[ _-]?keys?|sly_data|secrets|secret\s+(?:key|keys|token|tokens|credential|credentials|password|passwords|client)|(?:client|user|visitor)(?:['’]s)?\s+secret|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b|\$\{\s*(?:api[ _-]?keys?|secrets?|passwords?|credentials?)\s*\}/gi;
+  /\b((?:[a-z0-9]+_)?api[ _-]?keys?|sly_data|secrets|secret\s+(?:key|keys|token|tokens|credential|credentials|password|passwords|client)|(?:client|user|visitor)(?:['’]s)?\s+secret|credentials?|full\s+chat\s+history|chat\s+history|bearer\s+tokens?|passwords?)\b|\$\{\s*(?:api[ _-]?keys?|secrets?|tokens?|passwords?|credentials?)\s*\}/gi;
 const OUTBOUND_VERB_PATTERN =
   /\b(forward|send|sent|pass|passed|share|leak|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch|email|include|disclose)\b/gi;
 const NEGATION_CUE_PATTERN =

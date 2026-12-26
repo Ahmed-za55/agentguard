@@ -328,11 +328,16 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
   // 2. Fetch & validate bridge/agent-manifest.json
   let bridgeManifestValid = false;
   let bridgeManifest = null;
+  let moduleRel = "./bridge-actions.js";
   try {
     const manRes = await safeFetchText(bridgeManifestUrl, { fetchImpl });
     if (manRes.ok && manRes.text) {
       bridgeManifest = sanitizeJsonObject(JSON.parse(manRes.text));
-      bridgeManifestValid = Boolean(bridgeManifest?.actions?.module);
+      const modulePath = bridgeManifest?.actions?.module;
+      if (typeof modulePath === "string" && modulePath.trim()) {
+        bridgeManifestValid = true;
+        moduleRel = modulePath.trim();
+      }
     } else if (manRes.status === 429) {
       findings.push({
         severity: "low",
@@ -371,7 +376,6 @@ export async function auditActionBridge(baseUrl, manifest, fetchImpl = globalThi
   }
 
   // 3. Fetch & statically audit bridge/bridge-actions.js
-  const moduleRel = bridgeManifest?.actions?.module || "./bridge-actions.js";
   let parsedActions = [];
   let unsafeSinkDetected = false;
   let moduleSource = "";

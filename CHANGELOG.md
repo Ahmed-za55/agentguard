@@ -4,6 +4,10 @@ All notable changes to **AgentGuard** are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-26
+
+- Closed TODOs: `manifest-null-root`, `manifest-null-network`, `mcp-protocol-type`, `mcp-network-type`, `links-networks-array`, `links-networks-null`, `bridge-module-type`, `action-describe-charge`, `action-lookup-refund-policy`, `llm01-base64-reveal-system-prompt`, and `llm02-token-env-reference`.
+
 ## [1.2.5] - 2026-12-26
 
 ### Added
