@@ -24,7 +24,7 @@ test("Markdown report formats a clean-agent audit summary", () => {
 
   assert.match(markdown, /\| Site URL \| https:\/\/clean-agent\.example\/ \|/);
   assert.match(markdown, /\| Scan timestamp \| 2026-12-26T18:00:00\.000Z \|/);
-  assert.match(markdown, /\| AgentGuard version \| AgentGuard 1\.3\.0 \|/);
+  assert.match(markdown, /\| AgentGuard version \| AgentGuard 1\.4\.7 \|/);
   assert.match(markdown, /\| Conformance status \| PASS \|/);
   assert.match(markdown, /\| Direct Score \| 100 \|/);
   assert.doesNotMatch(markdown, /\| Effective Score \|/);
