@@ -1,0 +1,1151 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "agentguard-oaw",
+      "version": "1.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "file",
+      "name": ".nojekyll",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": ".well-known/did.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0d67fdb91579e871116bedfcf777f267f323668b8af6b0ee7f32292ae63a7b7b"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": ".well-known/nsdeploy-agent.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6c6fb5f96a381624aa90d8e3af4cda5baf23e8b3af220291999cd309e0f93c7b"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": ".well-known/nsdeploy.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "03d785c508f9960386586481d1904054d517f5128930a76d0b454cd2fdfdd821"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "agent-manifest.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7049c715f64d7b51b1b44a59e8f352bc814450f1882751d85fd7142bacf5a42f"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "agent-mcp.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6c6fb5f96a381624aa90d8e3af4cda5baf23e8b3af220291999cd309e0f93c7b"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "agentguard.hocon",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8e30d788519f7cca1c25ac41cdb97a53e91058e8782eead1b7451438c173cc05"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "agentguard.network.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b3cb0c3d40bc25c7824aa738d5a0b61482b8fc30d8d9c418b244de4d9f307452"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "bridge/action-bridge.html",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "eeb33a3db01f0165e652ac07449d7a14b65ce07438301632ab8e58e3bda552a3"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "bridge/agent-manifest.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "44471f73a8b1c6a6f8312e374b2d64a709f36b62b45537b80c55e464adbb51a5"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "bridge/bridge-actions.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1077d3358b0b740796c8babbcff5474e0b43b4072c11a86d88a68ed21efd72c8"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/clean-agent/.well-known/agentguard-attestation.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cbf716fff530c1fe90547cc622cd95b5436f2f58cad63603438badc6d55e6947"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/clean-agent/.well-known/did.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8e3c6c3bf6c1fb6b7b40755c2ec31f5434f4a872a1140adaed63df063d1a90fb"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/clean-agent/.well-known/nsdeploy-agent.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5ad94e826f015debf160941a8eda601f889499ef86751ec7b2a08465b0a6ff26"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/clean-agent/.well-known/nsdeploy.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e5f93a55e3fbe44085283d7feb099efc8dd4bb42aee127ac2b90039d21f7d45e"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/clean-agent/agent-manifest.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2f64f08b88dccaa8e71e49d3c22134e8820a2f577448afce6fd562112d7a5bf6"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/clean-agent/agent-mcp.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5ad94e826f015debf160941a8eda601f889499ef86751ec7b2a08465b0a6ff26"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/clean-agent/index.html",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "eab223f6c460ef12e81c816e603c05af85000806ea6bfeab8d71f3621e2b2274"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/clean-agent/links.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e8d3f50769a11e6575073ee6728a80d33e0dfa30e2adcdb0ecde4aa42d1015a5"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/clean-agent/novabio_assistant.hocon",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2d9ae9d99904829b1d86cec558340783975f282dd1084eaecb75674069dde3c1"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/clean-agent/novabio_assistant.network.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5d89301e90737435eb665fcff8ed9a45bc363a7c845f5a262c319970a4c2bb6c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/protected-client/.well-known/nsdeploy-agent.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cc924afe1a03d8dd48c6bce83e093e258eb070aaf5029bae84ec30089c2f2399"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/protected-client/.well-known/nsdeploy.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e5da8cb32029596c31fe6e3ddcad8cf08a2b0b76d950cd4388b1f862c4b4b010"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/protected-client/agent-manifest.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ab556ff3b59eb3f7fedf8a6117842f205e3245734a862c69a2f479df849567d9"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/protected-client/agent-mcp.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cc924afe1a03d8dd48c6bce83e093e258eb070aaf5029bae84ec30089c2f2399"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/protected-client/index.html",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "30254a99ef379a1f1246df56319c4fb4cac26d427efb3c92277c2d521a65d96a"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/protected-client/links.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "65703ca3b5d73a2890ced5aa46f376884254b3aa05f7a8ab8214a5fb2aee0fba"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/protected-client/safetravel_planner.hocon",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1f3aaaadb5bf94e99277c359595d3cd0a29a14575b8b13d63d593c4de6dfe47f"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/protected-client/safetravel_planner.network.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8e41d34f3a066f4bbb56b70489f74f906dec59a788c0fcb04df30b7b78a30718"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/supply-chain-demo/.well-known/nsdeploy-agent.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "533ea662c907cfa7b6160081e8e42de16fb09b0429d0798be12cccd43e096ee8"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/supply-chain-demo/.well-known/nsdeploy.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "97d83e011ce39fb519de3d32328086680e3aa7ed274710c07212af866cd8b8db"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/supply-chain-demo/agent-manifest.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "509291ad161da9161d1b8b126b98235660f8973dfa7a25a2dbe5dfa83621ff4f"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/supply-chain-demo/agent-mcp.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "533ea662c907cfa7b6160081e8e42de16fb09b0429d0798be12cccd43e096ee8"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/supply-chain-demo/index.html",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "60d4ea729832faf1e3905cf9c578d11074499e4b9d138ef9dc7432b42cba35d7"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/supply-chain-demo/links.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b01b671b51c51c42a904444312e4b8cd92e4d0f4efe8d4b98518457b0a5ebcf9"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/supply-chain-demo/medlink_relay.hocon",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e066a210106e9662a446f0dfcfb2a04a9616b7947ec22d9c8f077fc01e0800a2"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/supply-chain-demo/medlink_relay.network.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "75d2d263043365c8d026780fd6832aee02a02c456abc3212e468a20b9e7d4cec"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/trap-agent/agent-manifest.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fcf325c49afef4ce00ce575fb61bf2d20ee693da936b1e52d3c6134c15d279db"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/trap-agent/agent-mcp.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b7bfb658d1f71f5c02fb65983915ab233f2d5e86a33cfc771c3bf3bb0cb5be09"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/trap-agent/index.html",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e06c293df524688c72edaadaf198f2fbd2cfa8a35bf541df4ab5bf3c6b4dd502"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/trap-agent/links.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b4a40e363fce4404cd9e1c82da9c7604886ba3880435cd460ef02e4956bb9bd3"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "demos/trap-agent/quickdeal_shop.network.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "803e68a148929145fbf7c04f4eb9293677544dbee8a16612b6a8f072c665303d"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "index.html",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4cbd8ced65f4c5f76c14ec1933cb74906bff9e2633ad7f18d105018c25e993d7"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/action-risk.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "778ac9602ffdfef8dbdcd9e8d70d0ac98e447d599457f6ecb58241c8d9a346ce"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/agentguard-actions.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "35a96a64b2c9bae7cd6ef452e201ff8dea1c441433c07b8bfa55a4a6f7a10471"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/app.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7cc5606444cb725772c261d28eaefc209840499ac0db004665da57e9def58ea5"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/attestation.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9b5fd2124157d661b0b8d284b5e75222fcc87de0b3d2755e5994ef80cccead67"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/audit-summary.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "cf9733b408e335c776e994d62cc91af114acb557ca467bf9b50138dc94dd3547"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/auditor.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0d662ba262e111924e6923a90229be668f8105241b5ee9248ec6912c01cefe95"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/bridge-auditor.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "18b2004f292354c571bcc1cfc054a3316fe2046d585776e9d3f8ff361307a164"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/deobfuscator.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4e596c6949db6f9ab6d20fc0045b8f0de4e189e64118079334f8ceec606a7296"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/did-identity.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d089e598746b8f969496220c1af36059427c1623409b9539d9c6adc86e5f3dff"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/drift.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "82a9d916c721b4f2006232ea0b5a04c2db5728270b16046189b9a5b5e5beded2"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/ecosystem.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "dce62974d80b0229df25d4b9e34da96ffb510c472f29244ac76f47751f5e24e9"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/exfiltration.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fd222f4fa93c24c65068cb4388c8dc4ddf1997336319c5460b6ac0a109bf6453"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/formal-verifier.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "84707cc32f48fe9f35d5c404ff38d9a1ea3ce40fb145fb10e864088325d477bf"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/fuzzer.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d785a504d2d1f8ab0c68bdc453a81f28b4e78475baae156e1d8b95d60ee610cb"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/hidden-unicode.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "75e7556f224b64f9347b059c27a38afa8839c6f0b5aa8a9d4b4d3354d547daed"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/macro-expander.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "52f447afdf25d88f877cc5045eb96c0cf003093fe89b2d531cfc221f1a5a82a2"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/mcp-analyzer.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0bf56376f7074f1b5b6872334b87b74129e61cd59a11f417fa81c4a17ca92f3d"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/merkle-log.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "caa6df0327bc929b686087c1e26c8d5edaf63669d66b2bec733969d9a534f008"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/patcher.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b68a0d3172b62b0a04fe3c6431127b7aa709d8e98d34ebe3912db972c802ed05"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/policy-engine.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "be6a081bbaa0df8a6f636951312c15caf1552c60a7e94dd4852aa6be948a159a"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/posture.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "0a2d72bc979345b6b0d5e6ac3b0d078b01e5c6f39c7e419631911b94bac9fb9c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/redteam.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e012ed595281da3bc79d48797caf367cb0dd0ddd6fbdc840ac15118901f92f4c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/report-export.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ef7acc022867dc3e26faf7a75caebad9bb1fa7e7d796a1d37fb414290d58091f"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/security-utils.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d7474cc2586754054a8d4f096f842988e58d3d2f55dbb7f8b7bd2e9f5aea1391"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/site.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "87363396a83395fda311ffd96d277a19b6f4ba8fb91a388447510185d8b2dcdf"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/taint-analyzer.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4b97134441a5f2d93e2335dec19b0943c75a0520c0cb8ba38d425fd5962895d8"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/threat-matrix.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9bf41490b375058cbd434b023e71a10a2f4212084b83bca4b11cff1b48547142"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/tour.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1effafb685490e8966310b310c9c53fde68bc7b6b4a0c207f7152c5d9dced2e9"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/xray.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "699f700a227d2e2753c1d82a03a58802d994c0f47512c176af3fcdb588c0ea80"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "links.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "86dbf786897313889ee072639501ba7789c3e89c9dbf4141849f9d6f6d726f33"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/LICENSE.txt",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6d1d968fb225eca367cb7f0b8831ab012a35d92b547e945e17ef8e7b05c3e5cc"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/README.md",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "837d55ac95b83361ec64c550fc5706bea129d1bd23f975867caf48053214801c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/action-bridge.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ed40e1d8dd567dea149056488b3e55bf2c7d8ad432ba5c91a463b0948ac29aa9"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/action-transport.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "dc430e24400527236782e1c1f7a4863ffcce9502bc38591c7e64816f120b9d29"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/actions.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ab04cf9e1405847ba116bff3f2c336c0a524d12e0a94838c8684d8c57df32834"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/byok.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "11af9520d94b936c82f63cbc204720ee7e71ea634b57412c604a8df133954b65"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/cruse-render.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e5ea0ce90fc56b3f998981fc8e85935572bc0d56e0f34c558152a4fa309f12fd"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/cruse.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ee38ad08990f0498c725bbbadafa517e6748a7762f5d98f93bded4dabe058967"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/discovered-actions.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "08447b6e8a62556a30eccfb8ccf7894a066f61662636c421570daa183fb44740"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/engine.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7762cd815e38d167d292d4b1dbf05acefd7b72ad33e42a06fe538346657cc769"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/enter-key.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "69dcd83117d2805c834c6668af75de6ae716a951f5f686a243375e4858b62c8e"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/execution-stream.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "57aefdccba53632fe6a7acb7beb49749aa5a5f558b2ce36a541f76ef8b640fe1"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/form-actions.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "395c37489b02edf4d5b170d4355f14912140c0a534a8df6fb0ddc147d20fd7b6"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/generated/agent-runner.bundle.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "add32a553ad4dc8cf55e905a243dc414c3e6bcca593ac02ebec879aaeb94dbb2"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/generated/graph.gen.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c2fc25c06244c3bb93731bb363a9d46bae9fc4f838d6f80b0874cb2462ffd68a"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/generated/sly_data.gen.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "395efcdda446f576244be8c3caae71a2d951f0484639518bdbcf3a91b02a46c6"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/generated/validation.gen.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f7c451c95b226e7c6c194a6062cdfbdb7efec03c80df1563c76d222c840bafd4"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/hocon.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b96ed2b50caf6d96f3391803e85151297e73d5ad76e8ba55092d9aeea2efd79c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/in-use-line.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "72d740d4b6f593882da10068bfe6095e168bb5b81f4e6babc2a54a6cde79e870"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/index.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b965a25187d39889091214d9caec995416c14c51d916a999533b894c175a57ff"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/kernel.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d18d2acc8e16c7d63909caa534a9e9a47fae790b52c58f1fb50f948814d00477"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/langchain-runner.mjs",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "32653c25bf3416caef9941a239c6b931246c39fcb948524125b08c6b87f256db"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/llm.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d3690ccc5ddb9c3b2741bca9404cad9e102170bd2439e0959943110fe36d67d2"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/mcp.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fad67c06cabd23075927a3fbd74c25f56d16acea23f66e4214d15531773909d2"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/model.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "28df19c9c0ac911daa4c0719bfa165d8e0470a69db8e89ca969a0a298d700c74"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/openrouter-connect.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f3c7d78c98146e65ccafdfe0ecd6f2d17d8078fd605cfbef52154163cf2d99d3"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/otari-connect.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d773f07ef89b8d9b3fb568d9c27152641ea2495a71664bb2348a8f39bbef305f"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/provider-error.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "72d7a8fc28ea39340748a23fc39df63c6b41ced1f4e0b8243c18b152fa684775"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/remote.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f774cd35c702c2fb58554bc494d73ddbc651752f86c98223f2a29f671df51395"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/runner.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d66f58f9140a5605f41e981feb47d448e3f1035e85363d59880a19af37e7ca7e"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/sandbox-worker.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bc087b21c5d5424466ff890a9de2e62e4cd563d58d00e6cc2184d7eb02cf139e"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/sandbox.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7e12098c030e22fa7f2de004e609c9e0ab4d04f87edb3eb309730a85b8a23185"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/trace.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e9c363ac8da04892eaf72792e446e89ecfc4cd395dcb81d343cf0a212f729d79"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/trusted-types.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "9b2988c28a7107b03d44599b75dee87310af4af8c34fab41e0197107afc5f510"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/turn-control.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "06c303c6f8135dfd6c869967e0d46f7c83403d0c0db8ae9c66a2bf09715e8186"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/turn-status.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ef3a49ab4e3d00db270970d3c95519a867975743a7edc2886eccbb23d680eccc"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/ui.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ed17dc59eca654d440636b0fbb2707776d4a7e80f2873d76e10537d531842441"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "runtime/web-crypto.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ba78e91bd035ccbf2f50c49db32fd2b4dcd6a400c71ad175f8a482dc523b1f30"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "sdk/agentguard-gate.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5f58d3091b5eca337e59db8dd68c36568ee81e7d1e893e32ece46f347e993f26"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "styles.css",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5fdc31db0d7c1e81114f411a849741f7fcd990fab24d88d5a6ccbb906640d91e"
+        }
+      ]
+    }
+  ]
+}

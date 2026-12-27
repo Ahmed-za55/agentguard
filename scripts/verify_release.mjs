@@ -5,6 +5,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { generateSbom } from "./generate_sbom.mjs";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const npmCli = process.env.npm_execpath;
@@ -62,7 +63,7 @@ async function filesUnder(root, relative = "") {
   return nested.flat();
 }
 
-async function hashParity(sourceRoot, outputRoot) {
+async function hashParity(sourceRoot, outputRoot, includeExtra = false) {
   const sourceFiles = (await filesUnder(sourceRoot)).sort();
   const outputFiles = new Set(await filesUnder(outputRoot));
   const mismatches = [];
@@ -77,6 +78,12 @@ async function hashParity(sourceRoot, outputRoot) {
     ]);
     const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
     if (digest(source) !== digest(output)) mismatches.push(`${relative}: SHA-256 differs`);
+  }
+  if (includeExtra) {
+    const sourceFileSet = new Set(sourceFiles);
+    for (const relative of outputFiles) {
+      if (!sourceFileSet.has(relative)) mismatches.push(`${relative}: unexpected in output`);
+    }
   }
   return { files: sourceFiles.length, mismatches };
 }
@@ -143,6 +150,24 @@ await check("site/dist SHA-256 parity", async () => {
   const result = await hashParity(path.join(PROJECT_ROOT, "site"), path.join(PROJECT_ROOT, "dist"));
   if (result.mismatches.length) throw new Error(result.mismatches.join("\n"));
   return `${result.files} files, ${result.mismatches.length} mismatches`;
+});
+
+await check("Reproducible distribution", async () => {
+  if (!buildDirectory) throw new Error("temporary distribution build was not created");
+  const result = await hashParity(
+    path.join(buildDirectory, "dist"),
+    path.join(PROJECT_ROOT, "dist"),
+    true
+  );
+  if (result.mismatches.length) throw new Error(result.mismatches.join("\n"));
+  return `${result.files} files, ${result.mismatches.length} SHA-256 mismatches`;
+});
+
+await check("CycloneDX SBOM drift", async () => {
+  const checkedIn = await readFile(path.join(PROJECT_ROOT, "docs", "sbom.cdx.json"), "utf8");
+  const generated = await generateSbom(PROJECT_ROOT);
+  if (checkedIn !== generated) throw new Error("docs/sbom.cdx.json differs from generated SBOM");
+  return "0 drift";
 });
 
 if (buildDirectory) await rm(buildDirectory, { recursive: true, force: true });

@@ -36,6 +36,8 @@ function parseArgs(argv) {
       opts.minScore = Number(argv[++i]);
     } else if (arg === "--policy") {
       opts.policy = argv[++i];
+    } else if (arg === "--strict") {
+      opts.policy = "strict";
     } else if (arg === "--redteam") {
       opts.redteam = true;
     } else if (arg === "--json") {
@@ -46,7 +48,7 @@ function parseArgs(argv) {
       opts.target = arg;
     } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "Usage: agentguard <url-or-dir> [--depth 0|1|2] [--min-score 80] [--redteam] [--json] [--sarif out.sarif]"
+        "Usage: agentguard <url-or-dir> [--depth 0|1|2] [--min-score 80] [--strict] [--policy standard|strict|research] [--redteam] [--json] [--sarif out.sarif]"
       );
       process.exit(0);
     } else {
