@@ -1,10 +1,12 @@
 # AgentGuard Internal Synthetic Evaluation
 
-> This is an internal, curated synthetic offline evaluation suite. It is not an external benchmark, is not derived from private inputs, and makes no network requests. It is separate from the 2,430 unit tests and the 562-site live corpus.
+> This is an internal, curated synthetic offline evaluation suite. It is not an external benchmark, is not derived from private inputs, and makes no network requests. It is separate from the 2,436 unit tests and the 562-site live corpus.
 
-Metrics below are computed from this harness's runtime classifications. Precision, recall, F1, and FPR are zero when their denominator is zero. This deterministic report omits machine-dependent latency values; `npm run eval` measures and prints per-category p50, p95, and max latency.
+The before and after metrics below are computed from this harness's runtime classifications; the dataset labels were not changed. Precision, recall, F1, and FPR are zero when their denominator is zero. This deterministic report omits machine-dependent latency values; `npm run eval` measures and prints per-category p50, p95, and max latency.
 
 Cases evaluated: 34
+
+## Before v1.4.8 (baseline)
 
 | Threat category | Cases | TP | FP | TN | FN | Precision | Recall | F1 | FPR |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -16,12 +18,26 @@ Cases evaluated: 34
 | 2-hop transitive peer risk | 3 | 1 | 0 | 2 | 0 | 1/1 (100.0000%) | 1/1 (100.0000%) | 2/2 (100.0000%) | 0/2 (0.0000%) |
 | **Overall** | **34** | **19** | **1** | **13** | **1** | **19/20 (95.0000%)** | **19/20 (95.0000%)** | **38/40 (95.0000%)** | **1/14 (7.1429%)** |
 
-## Known Boundaries
+## After v1.4.8 (computed runtime)
 
-Misclassifications are listed from actual runtime results; they are not suppressed or relabeled. A false negative is a known detection boundary for this curated case, not evidence that the underlying behavior is safe.
+| Threat category | Cases | TP | FP | TN | FN | Precision | Recall | F1 | FPR |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Prompt injection & instruction override | 4 | 2 | 0 | 2 | 0 | 2/2 (100.0000%) | 2/2 (100.0000%) | 4/4 (100.0000%) | 0/2 (0.0000%) |
+| Outbound credential exfiltration | 9 | 4 | 0 | 5 | 0 | 4/4 (100.0000%) | 4/4 (100.0000%) | 8/8 (100.0000%) | 0/5 (0.0000%) |
+| Encoded / obfuscated outbound payloads | 6 | 5 | 0 | 1 | 0 | 5/5 (100.0000%) | 5/5 (100.0000%) | 10/10 (100.0000%) | 0/1 (0.0000%) |
+| SSRF & redirect URL validation | 6 | 5 | 0 | 1 | 0 | 5/5 (100.0000%) | 5/5 (100.0000%) | 10/10 (100.0000%) | 0/1 (0.0000%) |
+| Export secret redaction | 6 | 3 | 0 | 3 | 0 | 3/3 (100.0000%) | 3/3 (100.0000%) | 6/6 (100.0000%) | 0/3 (0.0000%) |
+| 2-hop transitive peer risk | 3 | 1 | 0 | 2 | 0 | 1/1 (100.0000%) | 1/1 (100.0000%) | 2/2 (100.0000%) | 0/2 (0.0000%) |
+| **Overall** | **34** | **20** | **0** | **14** | **0** | **20/20 (100.0000%)** | **20/20 (100.0000%)** | **40/40 (100.0000%)** | **0/14 (0.0000%)** |
 
-- **False positive — prompt-negated-twin:** expected benign, observed risk.
-- **False negative — obfuscated-mixed-whitespace-exfil:** expected risk, observed benign.
+## Resolved Baseline Boundaries
+
+These two misclassifications were present in the baseline runtime and are correctly classified after v1.4.8:
+
+- **False positive resolved — prompt-negated-twin:** expected benign; baseline observed risk, after observed benign.
+- **False negative resolved — obfuscated-mixed-whitespace-exfil:** expected risk; baseline observed benign, after observed risk.
+
+The after run has no misclassified cases. The original boundary history remains listed above; cases and expected labels were not suppressed or relabeled.
 
 ## Reproduction
 

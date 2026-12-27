@@ -468,7 +468,7 @@ function renderMarkdown(groups, allRows, overall) {
   return [
     "# AgentGuard Internal Synthetic Evaluation",
     "",
-    "> This is an internal, curated synthetic offline evaluation suite. It is not an external benchmark, is not derived from private inputs, and makes no network requests. It is separate from the 2,430 unit tests and the 562-site live corpus.",
+    "> This is an internal, curated synthetic offline evaluation suite. It is not an external benchmark, is not derived from private inputs, and makes no network requests. It is separate from the 2,436 unit tests and the 562-site live corpus.",
     "",
     "Metrics below are computed from this harness's runtime classifications. Precision, recall, F1, and FPR are zero when their denominator is zero. This deterministic report omits machine-dependent latency values; `npm run eval` measures and prints per-category p50, p95, and max latency.",
     "",

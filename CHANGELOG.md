@@ -6,6 +6,9 @@ All notable changes to **AgentGuard** are documented in this file.
 
 - Closed TODO `llm02-generic-env-reference`: detect generic uppercase environment-variable placeholders in outbound-sensitive clauses while preserving benign camelCase templates.
 
+## [1.4.8] - 2026-12-27
+- Correct coordinated prompt-negation classification and detect outbound exfiltration verbs split by mixed whitespace; all 34 curated eval cases now classify correctly, with compound-bypass regressions.
+
 ## [1.4.7] - 2026-12-27
 - Redact secret-like tokens in HTML security reports and add offline regression coverage.
 

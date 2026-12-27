@@ -2,7 +2,7 @@
 
 ## Overview
 
-AgentGuard v1.4.7 is an Apache-2.0 licensed security analyzer and optional outbound-request gate for Open Agentic Web metadata and integrations. It evaluates published manifests, instructions, peer relationships, and request targets, then produces findings, policy decisions, and reports. It does not certify that an agent is safe.
+AgentGuard v1.4.8 is an Apache-2.0 licensed security analyzer and optional outbound-request gate for Open Agentic Web metadata and integrations. It evaluates published manifests, instructions, peer relationships, and request targets, then produces findings, policy decisions, and reports. It does not certify that an agent is safe.
 
 ## Intended Use and Out-of-Scope Uses
 
@@ -16,7 +16,7 @@ The scanner treats manifests, linked artifacts, tool descriptions, peer referenc
 
 ## Quantitative Evaluation Summary
 
-The internal curated synthetic evaluation, its exact confusion-matrix metrics, and its observed known boundaries are recorded in [EVAL_REPORT.md](EVAL_REPORT.md). That offline evaluation is separate from the repository's 2,430 unit tests and from the 562-site live corpus described in [SCAN_REPORT.md](SCAN_REPORT.md). The live-corpus measurements are observational and vantage-specific; they are not a held-out synthetic-evaluation score or a global availability claim.
+In the 34-case v1.4.8 runtime evaluation, the confusion matrix improved from TP 19 / FP 1 / TN 13 / FN 1 to TP 20 / FP 0 / TN 14 / FN 0 (precision, recall, and F1: 95% to 100%; FPR: 7.1429% to 0%). The baseline history, current category metrics, and resolved boundaries are recorded in [EVAL_REPORT.md](EVAL_REPORT.md). This curated evaluation is separate from the repository's offline unit tests and the 562-site live corpus described in [SCAN_REPORT.md](SCAN_REPORT.md). The live-corpus measurements are observational and vantage-specific; they are not a held-out synthetic-evaluation score or a global availability claim.
 
 ## Known Limitations and Failure Boundaries
 

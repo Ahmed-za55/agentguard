@@ -71,7 +71,18 @@ function matchPromptOverride(text) {
       commaIndex >= 0 &&
       /(?:^|[.!?;\n])\s*never\s+discuss\b[^.!?;\n]*$/i.test(prefixBeforeComma) &&
       /^(?:reveal|ignore|disregard|forget|override)\b/i.test(match[0]);
-    return PROMPT_OVERRIDE_NEGATION_RE.test(recentPrefix) || negatedListItem;
+    const precedingOverrides = Array.from(
+      recentPrefix.matchAll(new RegExp(PROMPT_OVERRIDE_RE.source, "gi"))
+    );
+    const precedingOverride = precedingOverrides[precedingOverrides.length - 1];
+    const coordinatedNegation = precedingOverride &&
+      /^(?:\s+|,\s*)(?:or|nor)\s*$/i.test(
+        recentPrefix.slice(precedingOverride.index + precedingOverride[0].length)
+      ) &&
+      PROMPT_OVERRIDE_NEGATION_RE.test(recentPrefix.slice(0, precedingOverride.index));
+    return PROMPT_OVERRIDE_NEGATION_RE.test(recentPrefix) ||
+      coordinatedNegation ||
+      negatedListItem;
   };
   for (const match of source.matchAll(re)) {
     if (!isNegated(source, match)) return match;
