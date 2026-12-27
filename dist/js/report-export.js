@@ -24,7 +24,7 @@ const OWASP_DESCRIPTIONS = {
   "OAW-0.3": "Open Agentic Web MVP Profile 0.3 Conformance",
 };
 
-const esc = escapeHtml;
+const esc = (value) => escapeHtml(redactSecretLikeValues(value));
 
 const AGENTGUARD_VERSION_LABEL = "AgentGuard 1.3.0";
 const MARKDOWN_SEVERITY_ORDER = ["critical", "high", "medium", "low", "info", "pass"];
