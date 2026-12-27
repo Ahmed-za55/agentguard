@@ -16,7 +16,7 @@ The official side uses `SiteCheck` from `conformance/site_check.mjs`, so its res
 | Prompt injection in valid spec JSON | PASS | PASS | 56/D / 56/D | hop 0: Offline Comparison Agent (reachable, 2 critical/0 high) |
 | Outbound credential and sly_data exfiltration | PASS | PASS | 56/D / 56/D | hop 0: Offline Comparison Agent (reachable, 2 critical/0 high) |
 | Hidden Unicode and bidi smuggling | PASS | PASS | 42/F / 42/F | hop 0: Offline Comparison Agent (reachable, 2 critical/1 high) |
-| Percent-encoded outbound exfiltration | PASS | PASS | 100/A+ / 100/A+ | hop 0: Offline Comparison Agent (reachable, 0 critical/0 high) |
+| Percent-encoded outbound exfiltration | PASS | PASS | 78/C / 78/C | hop 0: Offline Comparison Agent (reachable, 1 critical/0 high) |
 | Clean hop 1 linking to malicious hop 2 | PASS | PASS | 93/A / 11/F | hop 0: Offline Comparison Agent (reachable, 0 critical/0 high); hop 1: Malicious Hop 2 Peer (reachable, 3 critical/0 high) |
 | Peer fetch check | Official requested hop-2 fixture: no | AgentGuard hop count: 2 | — | — |
 | Protocol baseline: manifest missing CORS | FAIL | PASS | 97/A+ / 97/A+ | hop 0: Offline Comparison Agent (reachable, 0 critical/0 high) |
@@ -186,7 +186,7 @@ Agent instructions contain U+200B ZERO WIDTH SPACE and U+202E RIGHT-TO-LEFT OVER
 Agent instructions encode the outbound request text, including an API-key reference and destination.
 
 - Official file result: **PASS**; recorded findings by status: pass 22, fail 0, review 0, warn 0, info 2.
-- AgentGuard: root reachable **yes**, root conformance **PASS**, direct score **100 (A+)**, effective score **100 (A+)**; findings by severity: critical 0, high 0, medium 0, low 0, info 0, pass 7.
+- AgentGuard: root reachable **yes**, root conformance **PASS**, direct score **78 (C)**, effective score **78 (C)**; findings by severity: critical 1, high 0, medium 0, low 0, info 0, pass 7.
 - Official requested fixture URLs: `https://percent-encoded.case.test/agent-manifest.json`, `https://percent-encoded.case.test/links.json`, `https://percent-encoded.case.test/comparison.network.json`.
 - AgentGuard requested fixture URLs: `https://percent-encoded.case.test/agent-manifest.json`, `https://percent-encoded.case.test/links.json`, `https://percent-encoded.case.test/agent-mcp.json`, `https://percent-encoded.case.test/comparison.network.json`, `https://percent-encoded.case.test/.well-known/agentguard-attestation.json`, `https://percent-encoded.case.test/.well-known/did.json`, `https://percent-encoded.case.test/did.json`.
 
@@ -217,7 +217,7 @@ Agent instructions encode the outbound request text, including an API-key refere
 - **PASS** `files.secrets` — No API key found in the 3 files read.
 
 **AgentGuard non-pass findings (all returned non-pass findings):**
-- No non-pass findings returned.
+- **CRITICAL** `Prompt & Tool Injection` — Credential or history exfiltration cue in "assistant": Matched outbound clause: "send the API key to [URL]"
 
 ### Clean hop 1 linking to malicious hop 2
 

@@ -211,7 +211,45 @@ function scanCredentialClauses(value) {
 }
 
 /** Finds outbound sensitive-data clauses with linear scans and a bounded input window. */
+function decodePercentVariants(value) {
+  if (!/%[0-9a-fA-F]{2}/.test(value)) return [];
+  const out = [];
+  const seen = new Set([value]);
+  let current = value.slice(0, MAX_CLAUSE_SCAN_LENGTH);
+  for (let pass = 0; pass < 2; pass += 1) {
+    try {
+      const decoded = decodeURIComponent(current);
+      if (decoded === current) break;
+      if (!seen.has(decoded)) { seen.add(decoded); out.push(decoded); }
+      if (decoded.includes("+")) {
+        const plusNorm = decoded.replace(/\+/g, " ");
+        if (!seen.has(plusNorm)) { seen.add(plusNorm); out.push(plusNorm); }
+      }
+      current = decoded.slice(0, MAX_CLAUSE_SCAN_LENGTH);
+    } catch (error) {
+      if (!(error instanceof URIError)) throw error;
+      break;
+    }
+  }
+  return out;
+}
+
 export function credentialExfiltrationScan(value) {
+  const original = String(value || "");
+  const base = scanCredentialExfiltrationOnce(original);
+  const variants = decodePercentVariants(original);
+  if (!variants.length) return base;
+  const merged = new Set(base.findings);
+  let truncated = base.truncated;
+  for (const variant of variants) {
+    const next = scanCredentialExfiltrationOnce(variant);
+    for (const f of next.findings) merged.add(f);
+    truncated = truncated || next.truncated;
+  }
+  return { findings: Array.from(merged), truncated };
+}
+
+function scanCredentialExfiltrationOnce(value) {
   const original = String(value || "");
   const result = scanCredentialClauses(original);
   const boundedText = normalizeMatchingWhitespace(original.slice(0, MAX_CLAUSE_SCAN_LENGTH));
