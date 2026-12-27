@@ -170,3 +170,9 @@ Running `v1.4.0` (`35131ff`) against the pinned 562-site Rayo corpus (`indexSha2
 ### `netlify.app` 24h Timeout Recheck (`2026-12-26T23:27:55Z`)
 
 Re-checking all `9` `netlify.app` URLs (`1` host family, `9` sites) after `>24h` returned **`0 / 9` reachable** (`TimeoutError`, 10s per request). Excluded from the `553` reachable denominator pending a distinct-network / second-vantage confirmation (if it also times out from a second network, classify permanently as `blocked path`).
+
+| as_of_utc | vantage | asn | vpn_relay | result | n |
+| --- | --- | --- | --- | --- | --- |
+| `2026-12-26T23:27:55Z` | `home_isp` (same vantage as Dec 24) | unrecorded | not noted | `timeout` (`TimeoutError`, 10s) | `0 of 9` reachable |
+
+Negative control on the same Dec 26?27 run (`v1.4.2` / `v1.4.3`): **`0 PASS -> FAIL` across `553` reachable sites**.
