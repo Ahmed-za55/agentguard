@@ -21,7 +21,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: cognizant-ai-labs/agentic-web
-          path: reference/agentic-web
+          path: .reference-agentic-web
+
+      - name: Link official benchmark repo at ../reference/agentic-web
+        shell: bash
+        run: |
+          mkdir -p ../reference
+          ln -sfn "${GITHUB_WORKSPACE}/.reference-agentic-web" ../reference/agentic-web
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -44,7 +50,7 @@ jobs:
       - name: Benchmark official sites
         shell: bash
         env:
-          AGENTGUARD_EXAMPLES_ROOT: ${{ github.workspace }}/reference/agentic-web/examples
+          AGENTGUARD_EXAMPLES_ROOT: ${{ github.workspace }}/.reference-agentic-web/examples
         run: |
           output="$(node scripts/benchmark_examples.mjs)"
           printf '%s\n' "$output"
