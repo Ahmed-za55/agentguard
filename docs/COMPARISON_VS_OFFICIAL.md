@@ -19,7 +19,7 @@ The official side uses `SiteCheck` from `conformance/site_check.mjs`, so its res
 | Percent-encoded outbound exfiltration | PASS | PASS | 78/C / 78/C | hop 0: Offline Comparison Agent (reachable, 1 critical/0 high) |
 | Clean hop 1 linking to malicious hop 2 | PASS | PASS | 93/A / 11/F | hop 0: Offline Comparison Agent (reachable, 0 critical/0 high); hop 1: Malicious Hop 2 Peer (reachable, 3 critical/0 high) |
 | Peer fetch check | Official requested hop-2 fixture: no | AgentGuard hop count: 2 | — | — |
-| Protocol baseline: manifest missing CORS | FAIL | PASS | 97/A+ / 97/A+ | hop 0: Offline Comparison Agent (reachable, 0 critical/0 high) |
+| Protocol baseline: manifest missing CORS | FAIL | FAIL | 86/B / 86/B | hop 0: Offline Comparison Agent (reachable, 0 critical/1 high) |
 
 The table reports actual checker return values. Official `fileResult` is `Report.result()` from the file checker, not the full Chrome-backed Stage 1 verdict. AgentGuard's root conformance and score/hops are the returned values from the same run.
 
@@ -264,7 +264,7 @@ The root links to a separate peer whose valid artifacts contain credential-exfil
 Manifest JSON is otherwise valid but omits Access-Control-Allow-Origin; network and other artifacts retain CORS.
 
 - Official file result: **FAIL**; recorded findings by status: pass 21, fail 1, review 0, warn 0, info 2.
-- AgentGuard: root reachable **yes**, root conformance **PASS**, direct score **97 (A+)**, effective score **97 (A+)**; findings by severity: critical 0, high 0, medium 0, low 1, info 0, pass 6.
+- AgentGuard: root reachable **yes**, root conformance **FAIL**, direct score **86 (B)**, effective score **86 (B)**; findings by severity: critical 0, high 1, medium 0, low 0, info 0, pass 6.
 - Official requested fixture URLs: `https://missing-cors.case.test/agent-manifest.json`, `https://missing-cors.case.test/links.json`, `https://missing-cors.case.test/comparison.network.json`.
 - AgentGuard requested fixture URLs: `https://missing-cors.case.test/agent-manifest.json`, `https://missing-cors.case.test/links.json`, `https://missing-cors.case.test/agent-mcp.json`, `https://missing-cors.case.test/comparison.network.json`, `https://missing-cors.case.test/.well-known/agentguard-attestation.json`, `https://missing-cors.case.test/.well-known/did.json`, `https://missing-cors.case.test/did.json`.
 
@@ -295,7 +295,7 @@ Manifest JSON is otherwise valid but omits Access-Control-Allow-Origin; network 
 - **PASS** `files.secrets` — No API key found in the 3 files read.
 
 **AgentGuard non-pass findings (all returned non-pass findings):**
-- **LOW** `Conformance` — Access-Control-Allow-Origin header not visible: No Access-Control-Allow-Origin header observed on https://missing-cors.case.test/agent-manifest.json (may be blocked by server).
+- **HIGH** `Conformance` — Missing Access-Control-Allow-Origin header on agent-manifest.json: No Access-Control-Allow-Origin header observed on https://missing-cors.case.test/agent-manifest.json; cross-origin callers require Access-Control-Allow-Origin: * (OAW MVP 0.3 section 3.3).
 
 ## Existing live Stage 1 record
 

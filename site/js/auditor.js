@@ -535,13 +535,14 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
       "No action required."
     );
   } else if (!browserCrossOriginFetchSucceeded) {
+    conformancePassed = false;
     addFinding(
-      "low",
+      "high",
       "Conformance",
       "OAW-0.3",
-      "Access-Control-Allow-Origin header not visible",
-      `No Access-Control-Allow-Origin header observed on ${manifestUrl} (may be blocked by server).`,
-      "Ensure cross-origin callers receive Access-Control-Allow-Origin: * on public agent artifacts."
+      "Missing Access-Control-Allow-Origin header on agent-manifest.json",
+      `No Access-Control-Allow-Origin header observed on ${manifestUrl}; cross-origin callers require Access-Control-Allow-Origin: * (OAW MVP 0.3 section 3.3).`,
+      "Send Access-Control-Allow-Origin: * on agent-manifest.json and every public network artifact."
     );
   }
 
@@ -749,6 +750,27 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         "Verify the hocon path in agent-manifest.json points to a valid .network.json file."
       );
       continue;
+    }
+
+    const netSameOrigin =
+      typeof globalThis.location?.origin === "string" &&
+      new URL(netUrl).origin === globalThis.location.origin;
+    const netBrowserCrossOriginOk =
+      typeof window !== "undefined" &&
+      netRes.status >= 200 &&
+      netRes.status < 300 &&
+      !netSameOrigin &&
+      !netRes.acao;
+    if (!netRes.acao && !netSameOrigin && !netBrowserCrossOriginOk) {
+      conformancePassed = false;
+      addFinding(
+        "high",
+        "Conformance",
+        "OAW-0.3",
+        `Missing Access-Control-Allow-Origin header on ${netName}.network.json`,
+        `No Access-Control-Allow-Origin header observed on ${netUrl}; cross-origin callers require Access-Control-Allow-Origin: * (OAW MVP 0.3 section 3.3).`,
+        "Send Access-Control-Allow-Origin: * on all public network definition files."
+      );
     }
 
     const netData = netRes.data;
