@@ -6,6 +6,9 @@ All notable changes to **AgentGuard** are documented in this file.
 
 - Closed TODO `llm02-generic-env-reference`: detect generic uppercase environment-variable placeholders in outbound-sensitive clauses while preserving benign camelCase templates.
 
+## [1.4.4] - 2026-12-27
+- Block SDK outbound requests matching credential-exfiltration cues with a critical reason code.
+
 ## [1.4.3] - 2026-12-27
 - Detect unbraced shell-style environment-variable exfiltration while excluding currency codes and escaped references.
 

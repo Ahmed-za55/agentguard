@@ -7,6 +7,7 @@ import { auditSupplyChain } from "../js/auditor.js";
 import { evaluatePolicy } from "../js/policy-engine.js";
 import { analyzeConsentCardPayload } from "../js/xray.js";
 import { validateTargetUrl } from "../js/security-utils.js";
+import { credentialExfiltrationScan } from "../js/exfiltration.js";
 
 /**
  * Create a reusable AgentGuard Runtime Firewall Gate instance.
@@ -95,6 +96,18 @@ export function createAgentGuardGate(config = {}) {
             actual: consentAnalysis.hiddenRiskSignals.join("; "),
             severity: "critical",
             message: "Outbound peer request contains hidden post-140-char prompt injection or obfuscation.",
+          });
+        }
+
+        const exfiltrationAnalysis = credentialExfiltrationScan(outboundRequestText);
+        if (exfiltrationAnalysis.findings.length > 0) {
+          decision = "DENY";
+          policyViolations.unshift({
+            rule: "OUTBOUND_CREDENTIAL_EXFILTRATION",
+            expected: "no credentials or sensitive data in outbound request",
+            actual: `${exfiltrationAnalysis.findings.length} credential-exfiltration cue(s) detected`,
+            severity: "critical",
+            message: "Outbound peer request contains a credential or sensitive-data exfiltration instruction.",
           });
         }
       }
