@@ -26,7 +26,7 @@ const OWASP_DESCRIPTIONS = {
 
 const esc = (value) => escapeHtml(redactSecretLikeValues(value));
 
-const AGENTGUARD_VERSION_LABEL = "AgentGuard 1.3.0";
+const AGENTGUARD_VERSION_LABEL = "AgentGuard 1.4.7";
 const MARKDOWN_SEVERITY_ORDER = ["critical", "high", "medium", "low", "info", "pass"];
 
 export function redactSecretLikeValues(value) {
