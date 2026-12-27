@@ -1752,7 +1752,7 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
       category: "Information Flow & Taint",
       owaspId: "LLM06",
       owaspLabel: OWASP_LABELS.LLM06,
-      title: "Lethal Trifecta Information-Flow Path Detected",
+      title: "Potential Lethal Trifecta (Static Indicator)",
       evidence: `Toxic path: ${firstPath}. ${informationFlow.summary}`,
       remediation:
         "Break the Lethal Trifecta by isolating untrusted visitor inputs from private data (sly_data/secrets) or gating privileged sinks behind deterministic human confirmation.",

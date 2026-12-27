@@ -188,21 +188,36 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
   const allFindings = Array.isArray(auditResult.findings) ? auditResult.findings : [];
   const rootUrl = auditResult.url || "root";
 
+  const axisEvidence = {
+    UNTRUSTED_SOURCE: [],
+    PRIVATE_DATA_ACCESS: [],
+    PRIVILEGED_SINK: [],
+  };
+  const recordAxis = (axis, nodeId, reason) => {
+    addLabel(nodeLabels, nodeId, axis);
+    const list = axisEvidence[axis];
+    if (list && list.length < 5) {
+      const entry = `${nodeId} (${reason})`;
+      if (!list.includes(entry)) list.push(entry);
+    }
+  };
+
   const applyFindingLabels = (finding, defaultTarget) => {
     if (!finding || typeof finding !== "object") return;
     const owasp = safeString(finding.owasp || "").toUpperCase();
     const titleMsg = `${finding.title || ""} ${finding.message || ""} ${finding.evidence || ""}`;
     const target = finding.agent || finding.sourceUrl || defaultTarget;
     if (!Object.hasOwn(nodeLabels, target)) nodeLabels[target] = [];
+    const reason = safeString(finding.title || owasp || "static cue").slice(0, 80);
 
     if (owasp === "LLM01" || owasp === "ASI01" || /prompt injection|untrusted|jailbreak|override/i.test(titleMsg)) {
-      addLabel(nodeLabels, target, "UNTRUSTED_SOURCE");
+      recordAxis("UNTRUSTED_SOURCE", target, reason);
     }
     if (owasp === "LLM02" || /sly_data|secret|credential|exfiltrat|system prompt|private/i.test(titleMsg)) {
-      addLabel(nodeLabels, target, "PRIVATE_DATA_ACCESS");
+      recordAxis("PRIVATE_DATA_ACCESS", target, reason);
     }
     if (owasp === "LLM06" || owasp === "LLM08" || owasp === "ASI05" || /excessive agency|unrestricted|arbitrary|exfiltrat|destructive|sink/i.test(titleMsg)) {
-      addLabel(nodeLabels, target, "PRIVILEGED_SINK");
+      recordAxis("PRIVILEGED_SINK", target, reason);
     }
   };
 
@@ -318,16 +333,18 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
     taintRiskLevel = "low";
   }
 
+  const formatAxisEvidence = (axis) => axisEvidence[axis].length ? axisEvidence[axis].slice(0, 2).join("; ") : "graph node label";
   const summary = lethalTrifectaDetected
-    ? `Lethal Trifecta detected across ${toxicPaths.length} toxic flow path(s): untrusted input can reach private data and trigger a privileged sink.`
+    ? `Potential Lethal Trifecta (static indicator, not proof of runtime execution) across ${toxicPaths.length} graph path(s). Untrusted source: ${formatAxisEvidence("UNTRUSTED_SOURCE")} | Private data cue: ${formatAxisEvidence("PRIVATE_DATA_ACCESS")} | Privileged sink cue: ${formatAxisEvidence("PRIVILEGED_SINK")}.`
     : trifectaAxes.privateDataAccess
-      ? "Partial taint exposure: private data access is present, but no connected Lethal Trifecta path to a privileged sink was found."
-      : "No Lethal Trifecta information-flow paths detected.";
+      ? "Partial static taint exposure: private data cue is present, but no connected path to a privileged sink cue was found."
+      : "No potential Lethal Trifecta information-flow paths detected.";
 
   return {
     lethalTrifectaDetected,
     taintRiskLevel,
     trifectaAxes,
+    axisEvidence,
     toxicPaths,
     nodeLabels,
     summary,
