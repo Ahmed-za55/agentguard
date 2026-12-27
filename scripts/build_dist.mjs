@@ -1,4 +1,5 @@
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -6,7 +7,19 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.resolve(__dirname, "..");
 const SITE_DIR = path.join(PROJECT_ROOT, "site");
 const DEMOS_DIR = path.join(PROJECT_ROOT, "demos");
-const DIST_DIR = path.join(PROJECT_ROOT, "dist");
+const DIST_DIR = process.argv[2]
+  ? path.resolve(process.argv[2])
+  : path.join(PROJECT_ROOT, "dist");
+if (process.argv[2]) {
+  const relativeToTemp = path.relative(tmpdir(), DIST_DIR);
+  if (
+    relativeToTemp === ".." ||
+    relativeToTemp.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativeToTemp)
+  ) {
+    throw new Error("A custom distribution output path must be inside the OS temporary directory.");
+  }
+}
 
 async function buildDist() {
   await rm(DIST_DIR, { recursive: true, force: true });
