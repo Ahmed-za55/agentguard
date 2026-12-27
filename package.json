@@ -13,9 +13,10 @@
     "check:todos": "node scripts/check_todo_guard.mjs",
     "audit:self": "node cli/agentguard-cli.mjs ./dist --depth 0 --min-score 95 --redteam",
     "benchmark:official": "node scripts/benchmark_examples.mjs",
+    "sbom": "node scripts/generate_sbom.mjs",
     "verify:release": "node scripts/verify_release.mjs"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": "22.20.0"
   }
 }
