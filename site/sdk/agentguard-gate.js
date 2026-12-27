@@ -68,7 +68,7 @@ function parseIpv6Address(host) {
     : null;
 }
 
-function isUnsafeIpAddress(rawHost) {
+export function isUnsafeIpAddress(rawHost) {
   const host = String(rawHost).replace(/^\[|\]$/g, "").toLowerCase();
   const ipv4 = parseIpv4Address(host);
   if (ipv4) return isUnsafeIpv4Address(ipv4);
@@ -103,15 +103,21 @@ function isUnsafeIpAddress(rawHost) {
   );
 }
 
-function validatePeerTarget(rawUrl, { allowUnsafeTargets = false } = {}) {
+export function validatePublicTarget(
+  rawUrl,
+  { allowHttp = true, allowUnsafeTargets = false, allowLocalOrigin = null } = {}
+) {
   const normalizedUrl = validateTargetUrl(rawUrl);
   const parsed = new URL(normalizedUrl);
   if (allowUnsafeTargets) return parsed.href;
-  if (parsed.protocol !== "https:") {
-    throw new Error("Peer targets must use HTTPS.");
-  }
   if (parsed.username || parsed.password) {
-    throw new Error("Peer target URLs must not contain credentials.");
+    throw new Error("Target URLs must not contain credentials.");
+  }
+  if (allowLocalOrigin && parsed.origin === allowLocalOrigin) {
+    return parsed.href;
+  }
+  if (!allowHttp && parsed.protocol !== "https:") {
+    throw new Error("Peer targets must use HTTPS.");
   }
 
   const hostname = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.$/, "");
@@ -121,17 +127,23 @@ function validatePeerTarget(rawUrl, { allowUnsafeTargets = false } = {}) {
     hostname === "metadata" ||
     hostname === "metadata.google" ||
     hostname === "metadata.google.internal" ||
+    hostname === "metadata.azure.internal" ||
+    hostname === "instance-data.ec2.internal" ||
     hostname.endsWith(".localhost") ||
     hostname.endsWith(".local") ||
     hostname.endsWith(".internal") ||
     isUnsafeIpAddress(hostname)
   ) {
-    throw new Error("Peer target resolves to a local, private, or reserved address.");
+    throw new Error("Target resolves to a local, private, or reserved address.");
   }
   return parsed.href;
 }
 
-async function validateResolvedHost(parsedUrl, resolveHost) {
+function validatePeerTarget(rawUrl, { allowUnsafeTargets = false } = {}) {
+  return validatePublicTarget(rawUrl, { allowHttp: false, allowUnsafeTargets });
+}
+
+export async function validateResolvedHost(parsedUrl, resolveHost) {
   if (typeof resolveHost !== "function") return;
   const hostname = parsedUrl.hostname.replace(/^\[|\]$/g, "");
   const resolved = await resolveHost(hostname);

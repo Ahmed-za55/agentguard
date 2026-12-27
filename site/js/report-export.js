@@ -29,7 +29,7 @@ const esc = escapeHtml;
 const AGENTGUARD_VERSION_LABEL = "AgentGuard 1.3.0";
 const MARKDOWN_SEVERITY_ORDER = ["critical", "high", "medium", "low", "info", "pass"];
 
-function redactSecretLikeValues(value) {
+export function redactSecretLikeValues(value) {
   return String(value ?? "")
     .replace(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/gi, "[REDACTED]")
     .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]")
