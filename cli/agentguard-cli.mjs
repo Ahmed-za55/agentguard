@@ -2,6 +2,9 @@
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createCliGuardedFetch } from "./safe-fetch.mjs";
+import { resolveContainedPath } from "./local-files.mjs";
+import { buildSarifReport } from "./sarif.mjs";
 import { auditSupplyChain } from "../site/js/auditor.js";
 import { runRedTeamSuite } from "../site/js/redteam.js";
 import { BUILTIN_POLICIES, evaluatePolicy } from "../site/js/policy-engine.js";
@@ -56,28 +59,52 @@ function parseArgs(argv) {
   return opts;
 }
 
+function isOutsideRoot(rootPath, candidatePath) {
+  const relativePath = path.relative(rootPath, candidatePath);
+  return (
+    relativePath === ".." ||
+    relativePath.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativePath)
+  );
+}
+
 function startLocalCorsServer(serveRoot) {
   return new Promise((resolve) => {
     const server = http.createServer(async (req, res) => {
       const reqPath = new URL(req.url, "http://127.0.0.1").pathname;
-      const safeRel = reqPath.endsWith("/") ? `${reqPath}index.html` : reqPath;
-      const filePath = path.join(serveRoot, safeRel);
-      if (!filePath.startsWith(serveRoot)) {
+      let decodedPath;
+      try {
+        decodedPath = decodeURIComponent(reqPath);
+      } catch {
+        res.writeHead(400);
+        res.end("Invalid path");
+        return;
+      }
+      const safeRel = decodedPath.endsWith("/")
+        ? `${decodedPath}index.html`
+        : decodedPath;
+      const filePath = path.resolve(
+        serveRoot,
+        `.${path.sep}${safeRel.replace(/^[/\\]+/, "")}`
+      );
+      if (isOutsideRoot(serveRoot, filePath)) {
         res.writeHead(403);
         res.end("Forbidden");
         return;
       }
       try {
-        const data = await fs.readFile(filePath);
+        const containedPath = await resolveContainedPath(serveRoot, filePath);
+        const data = await fs.readFile(containedPath);
         const ext = path.extname(filePath);
         res.writeHead(200, {
           "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
           "Access-Control-Allow-Origin": "*",
         });
         res.end(data);
-      } catch {
-        res.writeHead(404, { "Access-Control-Allow-Origin": "*" });
-        res.end("Not found");
+      } catch (error) {
+        const status = error.code === "ERR_OUTSIDE_ROOT" ? 403 : 404;
+        res.writeHead(status, { "Access-Control-Allow-Origin": "*" });
+        res.end(status === 403 ? "Forbidden" : "Not found");
       }
     });
     server.listen(0, "127.0.0.1", () => {
@@ -85,59 +112,6 @@ function startLocalCorsServer(serveRoot) {
       resolve({ server, origin: `http://127.0.0.1:${port}` });
     });
   });
-}
-
-function sarifLevel(severity) {
-  if (severity === "critical" || severity === "high") return "error";
-  if (severity === "medium") return "warning";
-  return "note";
-}
-
-function buildSarifReport(result, targetLabel) {
-  const nonPass = result.findings.filter((f) => f.severity !== "pass");
-  const rulesMap = new Map();
-  for (const f of nonPass) {
-    if (!rulesMap.has(f.owaspId)) {
-      rulesMap.set(f.owaspId, {
-        id: f.owaspId,
-        name: f.owaspLabel || f.owaspId,
-        shortDescription: { text: f.owaspLabel || f.owaspId },
-      });
-    }
-  }
-
-  return {
-    $schema: "https://json.schemastore.org/sarif-2.1.0.json",
-    version: "2.1.0",
-    runs: [
-      {
-        tool: {
-          driver: {
-            name: "AgentGuard",
-            version: "2.0.0",
-            informationUri: "https://github.com/cognizant-ai-labs/agentic-web",
-            rules: Array.from(rulesMap.values()),
-          },
-        },
-        results: nonPass.map((f) => ({
-          ruleId: f.owaspId,
-          level: sarifLevel(f.severity),
-          message: {
-            text: `[${f.severity.toUpperCase()}] ${f.title} — ${f.evidence} | Remediation: ${f.remediation}`,
-          },
-          locations: [
-            {
-              physicalLocation: {
-                artifactLocation: {
-                  uri: targetLabel,
-                },
-              },
-            },
-          ],
-        })),
-      },
-    ],
-  };
 }
 
 async function main() {
@@ -168,7 +142,14 @@ async function main() {
       }
     }
 
-    const result = await auditSupplyChain(targetUrl, { maxDepth: opts.depth });
+    // DNS answers are checked, but global fetch resolves the hostname again; this adapter does not pin the checked address.
+    const guardedFetch = createCliGuardedFetch({
+      allowLocalOrigin: isRemote ? null : new URL(targetUrl).origin,
+    });
+    const result = await auditSupplyChain(targetUrl, {
+      maxDepth: opts.depth,
+      fetch: guardedFetch,
+    });
     let redTeamReport = null;
     if (opts.redteam) {
       redTeamReport = await runRedTeamSuite(result, { mode: "simulate" });
