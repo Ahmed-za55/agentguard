@@ -2,9 +2,9 @@
 
 0 open, 0 overdue by target, 0 renewed
 
-**2,336 total offline tests: 2,336 passed, 0 failed, 0 TODOs**.
+**Current v1.4.8 offline suite: 2,436 passed, 0 failed, 0 TODOs**.
 
-The seven nested `tests/corpus/` suites contain 904 entries across Batches 1 and 2. Fixtures use in-memory `fetch`, synthetic policy results, and local CLI runs against the checked-in `dist/`; no external sites are contacted. Assertions cover distinct input classes, boundaries, and expected findings rather than repeating identical data through loops without changing the tested condition. The current suite includes v1.3.0 (commit `3890e5e`) and `tests/fuzz-scanner.test.mjs`, a deterministic fuzzer that exercises 600 generated cases.
+Historical corpus snapshot: the seven nested `tests/corpus/` suites contained 904 entries across Batches 1 and 2. Fixtures use in-memory `fetch`, synthetic policy results, and local CLI runs against the checked-in `dist/`; no external sites are contacted. Assertions cover distinct input classes, boundaries, and expected findings rather than repeating identical data through loops without changing the tested condition. The corpus snapshot includes the v1.3.0-era corpus (commit `3890e5e`) and `tests/fuzz-scanner.test.mjs`, a deterministic fuzzer that exercises 600 generated cases.
 
 ## Suites
 
@@ -25,13 +25,13 @@ The seven nested `tests/corpus/` suites contain 904 entries across Batches 1 and
 | `tests/corpus-v2-mcp-formal-and-crawl.test.mjs` | 173 | MCP schema prompt/exfil/Unicode findings across four networks, `default`/`const` checks, INV-2/INV-5 witnesses, maxNodes truncation, and hardened allowlists. |
 | `tests/fuzz-scanner.test.mjs` | 1 test entry; 600 generated cases | Seeded deterministic stress coverage for scanner, Unicode, macros, bridge, malformed inputs, and benign-text controls. |
 
-The suite counts include their parent tests. Batch 1 contributes 449 entries and Batch 2 contributes 455. `tests/corpus.test.mjs` imports all seven nested suites; the six v2 files are discovered directly by the existing `tests/*.test.mjs` glob. Run the complete existing suite and corpus together with:
+The historical batch counts include their parent tests: Batch 1 contributed 449 entries and Batch 2 contributed 455. `tests/corpus.test.mjs` imports all seven nested suites; the six v2 files are discovered directly by the existing `tests/*.test.mjs` glob. Run the complete existing suite and corpus together with:
 
 ```sh
 npm test
 ```
 
-The verified `npm test` status is **2,336 total: 2,336 passed, 0 failed, and 0 TODOs**. The separate adversarial probe reports **12/12 caught, 0/12 blind spots**.
+The current v1.4.8 `npm test` status is **2,436 passed, 0 failed, and 0 TODOs**. The separate adversarial probe reports **12/12 caught, 0/12 blind spots**.
 
 ## False-positive controls
 

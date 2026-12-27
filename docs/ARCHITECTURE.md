@@ -1,6 +1,6 @@
 # AgentGuard Architecture & Complete Technical Reference
 
-AgentGuard (`v1.0.0`) is a zero-dependency, browser-native security, conformance, and trust platform for **Open Agentic Websites (MVP Profile 0.3)**, backed by **25 engineering sprints** and **109 automated tests**.
+AgentGuard (`v1.4.8`) is a zero-dependency, browser-native security, conformance, and trust platform for **Open Agentic Websites (MVP Profile 0.3)**. The current offline suite has **2,436 passed, 0 failed, and 0 TODOs**.
 
 ---
 
@@ -74,12 +74,19 @@ MVP 0.3 +       Static Directed     5 Safety Invariants  Action Bridge       str
 
 ---
 
-## Automated Test Suite (109 Tests)
+## Automated Test Suite (v1.4.8)
 
-Run all suites with `npm test` (`node --test "tests/*.test.mjs"`):
+Run all suites with `npm test` (`node --test "tests/*.test.mjs"`). Current result: **2,436 passed, 0 failed, and 0 TODOs**.
 - Core auditor, multi-hop BFS, cycle safety, CLI & SARIF 2.1.0
 - De-obfuscation (`homoglyph`, Bidi, Base64, HTML, multilingual), MCP & LLM10 schema analyzer, X-Ray & LCS patcher
 - Self-hardening security primitives (XSS, Prototype Pollution, URL allowlist, 2MB/8s DoS caps)
 - Policy-as-Code engine, 4-Axis Security Posture, Drift Monitor, Threat Matrix, Ecosystem Scanner, Drop-In Firewall SDK
 - Static Information-Flow Taint Analyzer, Multi-Turn Escalation Fuzzer, RFC 6962-Style SHA-256 Merkle Log
 - Static Safety Invariant Verifier (`INV-1`–`INV-5`), W3C `did:web` & Verifiable Credentials, Cross-Origin Action Bridge Auditor, 4-Tab Console & CSP, and Judge Tour
+
+## Security and Evaluation References
+
+- [Security policy](../SECURITY.md)
+- [Threat model](THREAT_MODEL.md)
+- [Internal evaluation report](EVAL_REPORT.md)
+- [System card](SYSTEM_CARD.md)
