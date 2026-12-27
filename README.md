@@ -1,7 +1,7 @@
 # AgentGuard
 
 [![CI](https://github.com/Ahmed-za55/agentguard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ahmed-za55/agentguard/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.4.8-blue)](https://github.com/Ahmed-za55/agentguard/releases/tag/v1.4.8) [![Offline tests](https://img.shields.io/badge/offline%20tests-2%2C436%2F2%2C436-brightgreen)](#offline-verification-v148-ac595c4) [![TODOs](https://img.shields.io/badge/TODOs-0-brightgreen)](#offline-verification-v148-ac595c4) [![Adversarial cases](https://img.shields.io/badge/adversarial%20cases-12%2F12%20detected-brightgreen)](#offline-verification-v148-ac595c4) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Release](https://img.shields.io/badge/release-v1.4.9-blue)](https://github.com/Ahmed-za55/agentguard/releases/tag/v1.4.9) [![Offline tests](https://img.shields.io/badge/offline%20tests-2%2C436%2F2%2C436-brightgreen)](#offline-verification-v149-c18cf56) [![TODOs](https://img.shields.io/badge/TODOs-0-brightgreen)](#offline-verification-v149-c18cf56) [![Adversarial cases](https://img.shields.io/badge/adversarial%20cases-12%2F12%20detected-brightgreen)](#offline-verification-v149-c18cf56) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 **Pre-execution security auditing, policy enforcement, and cryptographic trust verification for the Open Agentic Web (MVP Profile 0.3).**
 
@@ -58,7 +58,7 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 | --- | --- |
 | `cognizant-ai-labs/agentic-web` `0.2.3` · `check_site.mjs` · Chrome 159 · Dec 27, 2026 | **PASS** — `22/22` file checks (`S1–S2, M1–M5, L1, N1–N12, F1, R1`) and `P1/P3/P4/P5/P6 PASS`; `P2` skipped without `CONFORMANCE_OTARI_API_KEY`. |
 
-## Offline Verification (v1.4.8, `ac595c4`)
+## Offline Verification (v1.4.9, `c18cf56`)
 
 `npm test` runs **2,436 offline tests: 2,436 passed, 0 failed, 0 TODOs**. This includes deterministic fuzzers ([`tests/fuzz-scanner.test.mjs`](tests/fuzz-scanner.test.mjs), 600 cases; [`tests/fuzz-v130-paths.test.mjs`](tests/fuzz-v130-paths.test.mjs), 1,000+ cases), offline CLI/SARIF 2.1.0 integration tests ([`tests/cli-sarif-integration.test.mjs`](tests/cli-sarif-integration.test.mjs), 5/5), Markdown export tests ([`tests/report-export.test.mjs`](tests/report-export.test.mjs)), live-scan FP regressions ([`tests/v141-live-exfil-fps.test.mjs`](tests/v141-live-exfil-fps.test.mjs), [`tests/v142-leak-noun-fp.test.mjs`](tests/v142-leak-noun-fp.test.mjs)), the self-red-team env-ref bypass suite ([`tests/v143-bypass-audit.test.mjs`](tests/v143-bypass-audit.test.mjs)), and **12 handcrafted adversarial cases, all detected**. In v1.4.5, the Firewall SDK (`agentguard-gate.js`) hardens requests against SSRF, private and non-HTTPS targets, and unvalidated redirects (default fail-closed; a `resolveHost` hook is available, while DNS rebinding requires an IP-pinning fetch adapter); it adds percent-decoded, plus-normalized outbound exfiltration checks and sanitizes Markdown exports (`report-export.js`) against raw HTML, unsafe schemes, and secret/token leakage. The SDK also reuses `credentialExfiltrationScan` on `outboundRequestText` and returns `DENY` with `OUTBOUND_CREDENTIAL_EXFILTRATION`; this is covered by the offline suite in [`tests/sdk-gate.test.mjs`](tests/sdk-gate.test.mjs). In v1.4.6, the CLI and SARIF 2.1.0 exporter reuse SSRF/redirect guards (maximum 3 revalidated hops and exact ephemeral origin for local audits; DNS rebinding is not pinned by the default fetch adapter), block symlink escapes with `realpath` root containment, and redact secret/token patterns in SARIF message text and artifact URIs ([`tests/cli-security-regressions.test.mjs`](tests/cli-security-regressions.test.mjs)). The v1.4.7 HTML report export also redacts secret-like tokens. Run `npm run verify:release` for the sequenced release checks.
 
@@ -75,7 +75,7 @@ Rates were measured after calibration on this same corpus, so they are not held-
 
 ## Curated Internal Evaluation (34 cases)
 
-This synthetic offline evaluation is separate from both the **2,436 offline tests** and the **562-URL live pinned corpus**. At v1.4.8 it records **TP 20 / FP 0 / TN 14 / FN 0**, versus the baseline **TP 19 / FP 1 / TN 13 / FN 1**. See [docs/EVAL_REPORT.md](docs/EVAL_REPORT.md) for methods and results.
+This synthetic offline evaluation is separate from both the **2,436 offline tests** and the **562-URL live pinned corpus**. At v1.4.8-v1.4.9 it records **TP 20 / FP 0 / TN 14 / FN 0**, versus the baseline **TP 19 / FP 1 / TN 13 / FN 1**. See [docs/EVAL_REPORT.md](docs/EVAL_REPORT.md) for methods and results.
 
 
 ---

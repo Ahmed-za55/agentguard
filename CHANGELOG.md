@@ -6,6 +6,11 @@ All notable changes to **AgentGuard** are documented in this file.
 
 - Closed TODO `llm02-generic-env-reference`: detect generic uppercase environment-variable placeholders in outbound-sensitive clauses while preserving benign camelCase templates.
 
+## [1.4.9] - 2026-12-27
+- Decode percent-encoded outbound exfiltration cues in `site/js/exfiltration.js` and `dist/js/exfiltration.js` (bounded decoding with `+` normalization), closing a real gap surfaced by the official checker comparison (`100/A+` -> `78/C`, 1 critical).
+- Add reproducible offline head-to-head comparison harness (`scripts/compare_vs_official.mjs`) and report (`docs/COMPARISON_VS_OFFICIAL.md`) against Cognizant `agentic-web` v0.2.3 `SiteCheck` across 7 shared JSON fixtures.
+- Bump package metadata and refresh CycloneDX 1.5 SBOM (`docs/sbom.cdx.json`) for `v1.4.9`.
+
 ## [1.4.8] - 2026-12-27
 - Correct coordinated prompt-negation classification and detect outbound exfiltration verbs split by mixed whitespace; all 34 curated eval cases now classify correctly, with compound-bypass regressions.
 
