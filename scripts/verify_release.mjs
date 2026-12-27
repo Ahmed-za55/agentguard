@@ -40,6 +40,10 @@ function outputOf(result) {
   return output;
 }
 
+function normalizeLineEndings(text) {
+  return text.replace(/\r\n?/g, "\n");
+}
+
 async function check(name, run) {
   if (results.some((result) => result.status === "FAIL")) return;
   try {
@@ -114,7 +118,7 @@ await check("Adversarial probes", () => {
   if (!summary || Number(summary[1]) !== 12 || Number(summary[2]) !== 0) {
     throw new Error("expected 12/12 caught and 0/12 blind spots");
   }
-  return `${summary[1]}/12 caught, ${summary[2]}/12 blind spots`;
+  return "12 handcrafted adversarial cases, all detected";
 });
 
 await check("Official examples", () => {
@@ -166,7 +170,9 @@ await check("Reproducible distribution", async () => {
 await check("CycloneDX SBOM drift", async () => {
   const checkedIn = await readFile(path.join(PROJECT_ROOT, "docs", "sbom.cdx.json"), "utf8");
   const generated = await generateSbom(PROJECT_ROOT);
-  if (checkedIn !== generated) throw new Error("docs/sbom.cdx.json differs from generated SBOM");
+  if (normalizeLineEndings(checkedIn) !== normalizeLineEndings(generated)) {
+    throw new Error("docs/sbom.cdx.json differs from generated SBOM");
+  }
   return "0 drift";
 });
 

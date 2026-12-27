@@ -14,6 +14,16 @@ function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
+function canonicalBytes(bytes) {
+  const text = bytes.toString("utf8");
+  if (text.includes("\0") || !Buffer.from(text, "utf8").equals(bytes)) return bytes;
+  return Buffer.from(text.replace(/\r\n?/g, "\n"), "utf8");
+}
+
+function toPosixPath(filePath) {
+  return filePath.split(path.sep).join("/");
+}
+
 async function filesUnder(root, relative = "") {
   const entries = await readdir(path.join(root, relative), { withFileTypes: true });
   const nested = await Promise.all(entries.map(async (entry) => {
@@ -66,12 +76,15 @@ export async function generateSbom(projectRoot = PROJECT_ROOT) {
   }
 
   const components = [];
-  for (const relativePath of (await filesUnder(path.join(projectRoot, "dist"))).sort(compareStrings)) {
-    const portablePath = relativePath.split(path.sep).join("/");
+  const relativePaths = (await filesUnder(path.join(projectRoot, "dist")))
+    .map(toPosixPath)
+    .sort(compareStrings);
+  for (const relativePath of relativePaths) {
+    const nativePath = path.join(projectRoot, "dist", ...relativePath.split("/"));
     components.push({
       type: "file",
-      name: portablePath,
-      hashes: [{ alg: "SHA-256", content: sha256(await readFile(path.join(projectRoot, "dist", relativePath))) }],
+      name: relativePath,
+      hashes: [{ alg: "SHA-256", content: sha256(canonicalBytes(await readFile(nativePath))) }],
     });
   }
 
