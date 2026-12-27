@@ -90,6 +90,40 @@ test("Markdown table cells escape pipes, backticks, and line breaks", () => {
   assert.ok(!markdown.includes(longEvidence));
 });
 
+test("Markdown export neutralizes HTML, unsafe links, and secret-like evidence", () => {
+  const markdown = generateMarkdownReport({
+    url: "javascript:alert(1)",
+    findings: [
+      {
+        severity: "high",
+        title: "<script>alert(1)</script> [click](javascript:alert(1))",
+        evidence: [
+          "AKIA1234567890ABCDEF",
+          "AWS_SECRET_ACCESS_KEY=abcd1234secretvalue",
+          "api_key=sk_live_1234567890abcdefgh",
+          "Bearer eyJhbGciOiJIUzI1NiJ9",
+          "token=top-secret-value",
+        ].join(" "),
+        remediation: "Inspect [details](data:text/html,unsafe) and <img src=x onerror=alert(1)>.",
+      },
+    ],
+  });
+
+  assert.ok(markdown.includes("&lt;script&gt;alert\\(1\\)&lt;/script&gt;"));
+  assert.ok(markdown.includes("\\[click\\]\\(javascript&#58;alert\\(1\\)\\)"));
+  assert.match(markdown, /data&#58;text\/html/);
+  assert.ok(markdown.includes("javascript&#58;alert\\(1\\)"));
+  assert.ok(markdown.includes("\\[REDACTED\\]"));
+  assert.doesNotMatch(markdown, /AKIA1234567890ABCDEF/);
+  assert.ok(markdown.includes("AWS\\_SECRET\\_ACCESS\\_KEY=\\[REDACTED\\]"));
+  assert.ok(markdown.includes("api\\_key=\\[REDACTED\\]"));
+  assert.ok(markdown.includes("Bearer \\[REDACTED\\]"));
+  assert.ok(markdown.includes("token=\\[REDACTED\\]"));
+  assert.doesNotMatch(markdown, /<script|<img/i);
+  assert.doesNotMatch(markdown, /abcd1234secretvalue|sk_live_1234567890abcdefgh|eyJhbGciOiJIUzI1NiJ9|top-secret-value/);
+  assert.doesNotMatch(markdown, /\]\(javascript:|\]\(data:/i);
+});
+
 test("Markdown report handles empty and null-safe audit inputs", () => {
   for (const input of [null, undefined, {}]) {
     const markdown = generateMarkdownReport(input);

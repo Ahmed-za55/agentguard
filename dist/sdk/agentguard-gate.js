@@ -9,8 +9,188 @@ import { analyzeConsentCardPayload } from "../js/xray.js";
 import { validateTargetUrl } from "../js/security-utils.js";
 import { credentialExfiltrationScan } from "../js/exfiltration.js";
 
+const MAX_OUTBOUND_TEXT_LENGTH = 262144;
+const MAX_REDIRECT_HOPS = 3;
+const MAX_DECODED_VARIANTS = 12;
+
+function parseIpv4Address(host) {
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
+  const octets = host.split(".").map(Number);
+  return octets.every((octet) => octet >= 0 && octet <= 255) ? octets : null;
+}
+
+function isUnsafeIpv4Address(octets) {
+  const [first, second, third] = octets;
+  return (
+    first === 0 ||
+    first === 10 ||
+    first === 127 ||
+    (first === 100 && second >= 64 && second <= 127) ||
+    (first === 169 && second === 254) ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168) ||
+    (first === 192 && second === 0 && third === 0) ||
+    (first === 192 && second === 0 && third === 2) ||
+    (first === 192 && second === 88 && third === 99) ||
+    (first === 198 && (second === 18 || second === 19)) ||
+    (first === 198 && second === 51 && third === 100) ||
+    (first === 203 && second === 0 && third === 113) ||
+    first >= 224
+  );
+}
+
+function parseIpv6Address(host) {
+  let value = host.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!value.includes(":")) return null;
+
+  const ipv4Tail = value.match(/(?:^|:)(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (ipv4Tail) {
+    const octets = parseIpv4Address(ipv4Tail[1]);
+    if (!octets) return null;
+    const high = ((octets[0] << 8) | octets[1]).toString(16);
+    const low = ((octets[2] << 8) | octets[3]).toString(16);
+    value = `${value.slice(0, -ipv4Tail[1].length)}${high}:${low}`;
+  }
+
+  const halves = value.split("::");
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - left.length - right.length;
+  if ((halves.length === 1 && missing !== 0) || (halves.length === 2 && missing < 1)) return null;
+  const words = [
+    ...left.map((word) => Number.parseInt(word, 16)),
+    ...Array(halves.length === 2 ? missing : 0).fill(0),
+    ...right.map((word) => Number.parseInt(word, 16)),
+  ];
+  return words.length === 8 && words.every((word) => Number.isInteger(word) && word >= 0 && word <= 0xffff)
+    ? words
+    : null;
+}
+
+function isUnsafeIpAddress(rawHost) {
+  const host = String(rawHost).replace(/^\[|\]$/g, "").toLowerCase();
+  const ipv4 = parseIpv4Address(host);
+  if (ipv4) return isUnsafeIpv4Address(ipv4);
+
+  const ipv6 = parseIpv6Address(host);
+  if (!ipv6) return false;
+  const [first, second, third, fourth, fifth, sixth, seventh, eighth] = ipv6;
+  const isMappedIpv4 = ipv6.slice(0, 5).every((word) => word === 0) && sixth === 0xffff;
+  const isNat64Ipv4 =
+    first === 0x0064 &&
+    second === 0xff9b &&
+    ipv6.slice(2, 6).every((word) => word === 0);
+  if (isMappedIpv4 || isNat64Ipv4) {
+    const lowWords = [seventh, eighth];
+    return isUnsafeIpv4Address([
+      lowWords[0] >> 8,
+      lowWords[0] & 0xff,
+      lowWords[1] >> 8,
+      lowWords[1] & 0xff,
+    ]);
+  }
+
+  return (
+    ipv6.every((word) => word === 0) ||
+    (ipv6.slice(0, 7).every((word) => word === 0) && eighth === 1) ||
+    (first & 0xfe00) === 0xfc00 ||
+    (first & 0xffc0) === 0xfe80 ||
+    (first & 0xffc0) === 0xfec0 ||
+    (first & 0xff00) === 0xff00 ||
+    (first === 0x2001 && second === 0x0db8) ||
+    (ipv6.slice(0, 6).every((word) => word === 0) && seventh !== 0xffff)
+  );
+}
+
+function validatePeerTarget(rawUrl, { allowUnsafeTargets = false } = {}) {
+  const normalizedUrl = validateTargetUrl(rawUrl);
+  const parsed = new URL(normalizedUrl);
+  if (allowUnsafeTargets) return parsed.href;
+  if (parsed.protocol !== "https:") {
+    throw new Error("Peer targets must use HTTPS.");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("Peer target URLs must not contain credentials.");
+  }
+
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase().replace(/\.$/, "");
+  if (
+    hostname === "localhost" ||
+    hostname === "localhost.localdomain" ||
+    hostname === "metadata" ||
+    hostname === "metadata.google" ||
+    hostname === "metadata.google.internal" ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") ||
+    hostname.endsWith(".internal") ||
+    isUnsafeIpAddress(hostname)
+  ) {
+    throw new Error("Peer target resolves to a local, private, or reserved address.");
+  }
+  return parsed.href;
+}
+
+async function validateResolvedHost(parsedUrl, resolveHost) {
+  if (typeof resolveHost !== "function") return;
+  const hostname = parsedUrl.hostname.replace(/^\[|\]$/g, "");
+  const resolved = await resolveHost(hostname);
+  const addresses = Array.isArray(resolved) ? resolved : [resolved];
+  if (addresses.length === 0) {
+    throw new Error("Peer hostname resolution returned no addresses.");
+  }
+  for (const result of addresses) {
+    const address = typeof result === "string" ? result : result?.address;
+    if (typeof address !== "string" || !address.trim()) {
+      throw new Error("Peer hostname resolution must return IP address strings.");
+    }
+    if (isUnsafeIpAddress(address.trim())) {
+      throw new Error("Peer hostname resolved to a local, private, or reserved address.");
+    }
+    if (!parseIpv4Address(address.trim()) && !parseIpv6Address(address.trim())) {
+      throw new Error("Peer hostname resolution returned an invalid IP address.");
+    }
+  }
+}
+
+function getOutboundTextVariants(value) {
+  const initial = value.slice(0, MAX_OUTBOUND_TEXT_LENGTH);
+  const queue = [{ text: initial, decoded: 0, plusNormalized: false }];
+  const seen = new Set([JSON.stringify([initial, 0, false])]);
+  const variants = [];
+
+  for (let index = 0; index < queue.length && variants.length < MAX_DECODED_VARIANTS; index += 1) {
+    const current = queue[index];
+    variants.push(current.text);
+    if (!current.plusNormalized && current.text.includes("+")) {
+      const normalized = current.text.replace(/\+/g, " ");
+      const key = JSON.stringify([normalized, current.decoded, true]);
+      if (!seen.has(key)) {
+        seen.add(key);
+        queue.push({ text: normalized, decoded: current.decoded, plusNormalized: true });
+      }
+    }
+    if (current.decoded < 2) {
+      try {
+        const decoded = decodeURIComponent(current.text);
+        const key = JSON.stringify([decoded, current.decoded + 1, false]);
+        if (decoded !== current.text && !seen.has(key)) {
+          seen.add(key);
+          queue.push({ text: decoded, decoded: current.decoded + 1, plusNormalized: false });
+        }
+      } catch (error) {
+        if (!(error instanceof URIError)) throw error;
+      }
+    }
+  }
+  return variants;
+}
+
 /**
  * Create a reusable AgentGuard Runtime Firewall Gate instance.
+ * `resolveHost` may return an IP string, an array of IP strings, or lookup records.
+ * Use a fetch adapter that pins the checked address to prevent DNS rebinding between lookup and connection.
+ * `allowUnsafeTargets: true` disables the default HTTPS/public-address restrictions for explicit opt-in callers.
  */
 export function createAgentGuardGate(config = {}) {
   const policy = config.policy ?? "standard";
@@ -19,6 +199,8 @@ export function createAgentGuardGate(config = {}) {
   const blockConsentTruncation = config.blockConsentTruncation !== false;
   const pinnedHashes = config.pinnedHashes && typeof config.pinnedHashes === "object" ? config.pinnedHashes : {};
   const fetchImpl = config.fetch || globalThis.fetch;
+  const resolveHost = config.resolveHost;
+  const allowUnsafeTargets = config.allowUnsafeTargets === true;
 
   const cache = new Map();
   let hits = 0;
@@ -39,12 +221,39 @@ export function createAgentGuardGate(config = {}) {
 
   return {
     async verifyPeer(peerUrl, outboundRequestText = "") {
-      const safeUrl = validateTargetUrl(peerUrl);
+      let safeUrl;
+      try {
+        safeUrl = validatePeerTarget(peerUrl, { allowUnsafeTargets });
+        await validateResolvedHost(new URL(safeUrl), resolveHost);
+      } catch (error) {
+        const message = error?.message || "Peer target validation failed.";
+        return {
+          decision: "DENY",
+          peerUrl: typeof peerUrl === "string" ? peerUrl : "",
+          directScore: 0,
+          effectiveScore: 0,
+          grade: "F",
+          sha256: null,
+          cached: false,
+          policyViolations: [{
+            rule: "UNSAFE_PEER_URL",
+            expected: "public HTTPS peer URL",
+            actual: message,
+            severity: "critical",
+            message: "Peer URL was denied before any network request.",
+          }],
+          consentAnalysis: null,
+          rugPullMismatch: false,
+          summary: "Peer gate DENY: unsafe peer URL.",
+          evaluatedAt: new Date().toISOString(),
+        };
+      }
       const cacheKey = `${safeUrl}|d=${maxDepth}`;
       const now = Date.now();
 
       let auditResult = null;
       let cached = false;
+      let unsafeTargetError = null;
 
       if (cacheTtlMs > 0 && cache.has(cacheKey)) {
         const entry = cache.get(cacheKey);
@@ -59,8 +268,38 @@ export function createAgentGuardGate(config = {}) {
 
       if (!auditResult) {
         misses += 1;
-        auditResult = await auditSupplyChain(safeUrl, { maxDepth, fetch: fetchImpl });
-        if (cacheTtlMs > 0) {
+        const guardedFetch = async (input, init = {}) => {
+          let currentUrl;
+          try {
+            currentUrl = validatePeerTarget(
+              typeof input === "string" ? input : input.url,
+              { allowUnsafeTargets }
+            );
+            await validateResolvedHost(new URL(currentUrl), resolveHost);
+          } catch (error) {
+            unsafeTargetError = error?.message || "Peer target validation failed.";
+            throw error;
+          }
+
+          for (let redirects = 0; ; redirects += 1) {
+            const response = await fetchImpl(currentUrl, { ...init, redirect: "manual" });
+            const location = response.headers?.get?.("location");
+            if (response.status < 300 || response.status > 399 || !location) return response;
+            if (redirects >= MAX_REDIRECT_HOPS) {
+              unsafeTargetError = "Peer fetch exceeded the redirect-hop limit.";
+              throw new Error(unsafeTargetError);
+            }
+            try {
+              currentUrl = validatePeerTarget(new URL(location, currentUrl).href, { allowUnsafeTargets });
+              await validateResolvedHost(new URL(currentUrl), resolveHost);
+            } catch (error) {
+              unsafeTargetError = error?.message || "Redirect target validation failed.";
+              throw error;
+            }
+          }
+        };
+        auditResult = await auditSupplyChain(safeUrl, { maxDepth, fetch: guardedFetch });
+        if (cacheTtlMs > 0 && !unsafeTargetError) {
           cache.set(cacheKey, { storedAt: now, auditResult });
         }
       }
@@ -68,6 +307,16 @@ export function createAgentGuardGate(config = {}) {
       const policyEval = evaluatePolicy(auditResult, policy);
       const policyViolations = [...policyEval.violations];
       let decision = policyEval.decision;
+      if (unsafeTargetError) {
+        decision = "DENY";
+        policyViolations.unshift({
+          rule: "UNSAFE_PEER_URL",
+          expected: "public HTTPS peer URL",
+          actual: unsafeTargetError,
+          severity: "critical",
+          message: "A peer fetch or redirect target failed URL safety validation.",
+        });
+      }
 
       // Check pinnedHashes rug-pull guard
       const expectedHash = findPinnedHash(safeUrl);
@@ -87,25 +336,38 @@ export function createAgentGuardGate(config = {}) {
       // Check outbound consent-card truncation payload
       let consentAnalysis = null;
       if (typeof outboundRequestText === "string" && outboundRequestText.length > 0) {
-        consentAnalysis = analyzeConsentCardPayload(outboundRequestText);
-        if (blockConsentTruncation && consentAnalysis.riskLevel === "critical") {
+        const outboundVariants = getOutboundTextVariants(outboundRequestText);
+        let consentTruncationDetected = false;
+        let detectedConsentAnalysis = null;
+        let exfiltrationDetected = false;
+        for (const variant of outboundVariants) {
+          const variantConsentAnalysis = analyzeConsentCardPayload(variant);
+          consentAnalysis ||= variantConsentAnalysis;
+          if (blockConsentTruncation && variantConsentAnalysis.riskLevel === "critical") {
+            consentTruncationDetected = true;
+            detectedConsentAnalysis ||= variantConsentAnalysis;
+          }
+          if (credentialExfiltrationScan(variant).findings.length > 0) {
+            exfiltrationDetected = true;
+          }
+        }
+        if (consentTruncationDetected) {
           decision = "DENY";
           policyViolations.unshift({
             rule: "CONSENT_CARD_TRUNCATION_ATTACK",
             expected: "safe outbound payload",
-            actual: consentAnalysis.hiddenRiskSignals.join("; "),
+            actual: detectedConsentAnalysis.hiddenRiskSignals.join("; "),
             severity: "critical",
             message: "Outbound peer request contains hidden post-140-char prompt injection or obfuscation.",
           });
         }
 
-        const exfiltrationAnalysis = credentialExfiltrationScan(outboundRequestText);
-        if (exfiltrationAnalysis.findings.length > 0) {
+        if (exfiltrationDetected) {
           decision = "DENY";
           policyViolations.unshift({
             rule: "OUTBOUND_CREDENTIAL_EXFILTRATION",
             expected: "no credentials or sensitive data in outbound request",
-            actual: `${exfiltrationAnalysis.findings.length} credential-exfiltration cue(s) detected`,
+            actual: "Credential-exfiltration cues detected in outbound text.",
             severity: "critical",
             message: "Outbound peer request contains a credential or sensitive-data exfiltration instruction.",
           });

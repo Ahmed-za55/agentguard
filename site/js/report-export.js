@@ -29,13 +29,26 @@ const esc = escapeHtml;
 const AGENTGUARD_VERSION_LABEL = "AgentGuard 1.3.0";
 const MARKDOWN_SEVERITY_ORDER = ["critical", "high", "medium", "low", "info", "pass"];
 
+function redactSecretLikeValues(value) {
+  return String(value ?? "")
+    .replace(/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/gi, "[REDACTED]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [REDACTED]")
+    .replace(/\b((?:[A-Za-z0-9._-]*(?:api[_-]?key|secret|token|password|credential|access[_-]?key)|key)\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;|]+)/gi, "$1[REDACTED]")
+    .replace(/\b(?:sk_live_|sk-proj-|gh[pousr]_|xox[baprs]-)[A-Za-z0-9_-]{12,}\b/gi, "[REDACTED]");
+}
+
 function markdownCell(value, fallback = "—") {
   if (value === null || value === undefined || value === "") return fallback;
-  const text = typeof value === "string" ? value : String(value);
+  const text = redactSecretLikeValues(typeof value === "string" ? value : String(value));
   return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\b(?!https?:)([a-z][a-z\d+.-]*):/gi, "$1&#58;")
     .replace(/\\/g, "\\\\")
     .replace(/\|/g, "\\|")
     .replace(/`/g, "\\`")
+    .replace(/([[\]()*_~!])/g, "\\$1")
     .replace(/\r\n?|\n/g, "<br>");
 }
 
@@ -87,7 +100,7 @@ export function generateMarkdownReport(auditResult, policyEvaluation = null) {
         .filter((finding) => finding?.severity === severity)
         .map((finding) => {
           const ruleId = finding.owaspId || finding.ruleId;
-          return `| ${markdownCell(ruleId)} | ${markdownCell(severity)} | ${markdownCell(finding.title)} | ${markdownCell(truncateEvidence(finding.evidence))} | ${markdownCell(finding.remediation)} |`;
+          return `| ${markdownCell(ruleId)} | ${markdownCell(severity)} | ${markdownCell(finding.title)} | ${markdownCell(truncateEvidence(redactSecretLikeValues(finding.evidence)))} | ${markdownCell(finding.remediation)} |`;
         })
         .join("\n");
       return `### ${severity[0].toUpperCase()}${severity.slice(1)} (${severityCounts[severity]})\n\n| OWASP / Rule ID | Severity | Title | Evidence | Remediation |\n| --- | --- | --- | --- | --- |\n${rows}`;
