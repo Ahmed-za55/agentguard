@@ -15,12 +15,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out AgentGuard
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Check out official benchmark examples
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: cognizant-ai-labs/agentic-web
           path: .reference-agentic-web
