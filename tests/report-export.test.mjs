@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { generateMarkdownReport } from "../site/js/report-export.js";
+import {
+  generateExecutiveReportHtml,
+  generateMarkdownReport,
+} from "../site/js/report-export.js";
 
 test("Markdown report formats a clean-agent audit summary", () => {
   const markdown = generateMarkdownReport(
@@ -132,4 +135,27 @@ test("Markdown report handles empty and null-safe audit inputs", () => {
     assert.match(markdown, /\*\*critical:\*\* 0/);
     assert.match(markdown, /No findings\./);
   }
+});
+
+test("HTML report escapes untrusted content and redacts secret-like values", () => {
+  const html = generateExecutiveReportHtml({
+    brand: "Clean & Safe",
+    findings: [
+      {
+        severity: "high",
+        title: "<img src=x onerror=alert(1)> clean finding",
+        evidence:
+          "ghp_1234567890abcdefgh AKIA1234567890ABCDEF Bearer abcdef123456 api_key=secret-value Clean benign evidence.",
+        remediation: "Use safe defaults.",
+      },
+    ],
+  });
+
+  assert.ok(html.includes("Clean &amp; Safe"));
+  assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt; clean finding"));
+  assert.ok(html.includes("Clean benign evidence."));
+  assert.equal((html.match(/\[REDACTED\]/g) || []).length, 4);
+  assert.doesNotMatch(html, /ghp_1234567890abcdefgh|AKIA1234567890ABCDEF/);
+  assert.doesNotMatch(html, /Bearer abcdef123456|api_key=secret-value/);
+  assert.doesNotMatch(html, /<img src=x onerror=alert\(1\)>/);
 });
