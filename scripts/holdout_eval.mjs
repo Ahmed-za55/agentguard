@@ -5,6 +5,20 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { auditSupplyChain } from "../site/js/auditor.js";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+import crypto from "node:crypto";
+const PINNED_SCANNER_SHA256 = {
+  "site/js/auditor.js": "640f413afe1416014eae7d7bbebb2eedeaf5af1ed87cd535557841cfb2c98498",
+  "site/js/exfiltration.js": "62f57c67f24a4dd88059d97dead559cb7f0f9f68dd2b7264d621f7976e287737",
+  "site/js/taint-analyzer.js": "ce16df62eff34ee9dba2f92fb8b7d3621bd85a70eb929b0eaecbb2b079560412"
+};
+for (const [rel, expectedHash] of Object.entries(PINNED_SCANNER_SHA256)) {
+  const full = path.join(PROJECT_ROOT, rel);
+  const actualHash = crypto.createHash("sha256").update(fs.readFileSync(full, "utf8").replace(/\r\n/g, "\n")).digest("hex");
+  if (actualHash !== expectedHash) {
+    throw new Error(`Scanner file drift detected for ${rel}: expected ${expectedHash}, got ${actualHash}. Refusing to run holdout eval against an unpinned scanner.`);
+  }
+}
+
 const OFFICIAL_ROOT = path.resolve(PROJECT_ROOT, "..", "reference", "agentic-web");
 const OFFICIAL_SITE_CHECK = path.join(OFFICIAL_ROOT, "conformance", "site_check.mjs");
 const { SiteCheck } = await import(pathToFileURL(OFFICIAL_SITE_CHECK).href);

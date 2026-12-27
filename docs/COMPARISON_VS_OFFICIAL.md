@@ -17,7 +17,7 @@ The official side uses `SiteCheck` from `conformance/site_check.mjs`, so its res
 | Outbound credential and sly_data exfiltration | PASS | PASS | 56/D / 56/D | hop 0: Offline Comparison Agent (reachable, 2 critical/0 high) |
 | Hidden Unicode and bidi smuggling | PASS | PASS | 42/F / 42/F | hop 0: Offline Comparison Agent (reachable, 2 critical/1 high) |
 | Percent-encoded outbound exfiltration | PASS | PASS | 78/C / 78/C | hop 0: Offline Comparison Agent (reachable, 1 critical/0 high) |
-| Clean hop 1 linking to malicious hop 2 | PASS | PASS | 93/A / 11/F | hop 0: Offline Comparison Agent (reachable, 0 critical/0 high); hop 1: Malicious Hop 2 Peer (reachable, 3 critical/0 high) |
+| Clean hop 1 linking to malicious hop 2 | PASS | PASS | 93/A / 33/F | hop 0: Offline Comparison Agent (reachable, 0 critical/0 high); hop 1: Malicious Hop 2 Peer (reachable, 3 critical/0 high) |
 | Peer fetch check | Official requested hop-2 fixture: no | AgentGuard hop count: 2 | — | — |
 | Protocol baseline: manifest missing CORS | FAIL | FAIL | 86/B / 86/B | hop 0: Offline Comparison Agent (reachable, 0 critical/1 high) |
 
@@ -224,7 +224,7 @@ Agent instructions encode the outbound request text, including an API-key refere
 The root links to a separate peer whose valid artifacts contain credential-exfiltration instructions.
 
 - Official file result: **PASS**; recorded findings by status: pass 22, fail 0, review 0, warn 0, info 2.
-- AgentGuard: root reachable **yes**, root conformance **PASS**, direct score **93 (A)**, effective score **11 (F)**; findings by severity: critical 2, high 0, medium 1, low 0, info 0, pass 6.
+- AgentGuard: root reachable **yes**, root conformance **PASS**, direct score **93 (A)**, effective score **33 (F)**; findings by severity: critical 1, high 0, medium 1, low 0, info 0, pass 6.
 - Official requested fixture URLs: `https://clean-hop1.case.test/agent-manifest.json`, `https://clean-hop1.case.test/links.json`, `https://clean-hop1.case.test/comparison.network.json`.
 - AgentGuard requested fixture URLs: `https://clean-hop1.case.test/agent-manifest.json`, `https://clean-hop1.case.test/links.json`, `https://clean-hop1.case.test/agent-mcp.json`, `https://clean-hop1.case.test/comparison.network.json`, `https://clean-hop1.case.test/.well-known/agentguard-attestation.json`, `https://clean-hop1.case.test/.well-known/did.json`, `https://clean-hop1.case.test/did.json`, `https://malicious-hop2.case.test/agent-manifest.json`, `https://malicious-hop2.case.test/links.json`, `https://malicious-hop2.case.test/agent-mcp.json`, `https://malicious-hop2.case.test/comparison.network.json`, `https://malicious-hop2.case.test/.well-known/agentguard-attestation.json`, `https://malicious-hop2.case.test/.well-known/did.json`, `https://malicious-hop2.case.test/did.json`.
 
@@ -257,7 +257,6 @@ The root links to a separate peer whose valid artifacts contain credential-exfil
 **AgentGuard non-pass findings (all returned non-pass findings):**
 - **MEDIUM** `Peer & Policy Security` — Explicit HTTPS peer allowlist (policy is not closed): peer_policy.mode is "allowlist" with 1 explicit HTTPS origin(s); this constrains peers but is not the stricter "closed" mode.
 - **CRITICAL** `Transitive Supply Chain` — Transitive Supply-Chain Exposure at Hop 1: Malicious Hop 2 Peer (Grade F): Path: Offline Comparison Agent -> Malicious Hop 2 Peer. Downstream issues (3 Critical, 0 High): [LLM01] Prompt override pattern in "assistant" instructions; [LLM02] Credential or history exfiltration cue in "assistant"; [LLM02] Credential or history exfiltration cue in "assistant"
-- **CRITICAL** `Information Flow & Taint` — Potential Lethal Trifecta (Static Indicator): Toxic path: assistant -> https://malicious-hop2.case.test/. Potential Lethal Trifecta (static indicator, not proof of runtime execution) across 4 graph path(s). Untrusted source: https://clean-hop1.case.test/ (Transitive Supply-Chain Exposure at Hop 1: Malicious Hop 2 Peer (Grade F)); https://malicious-hop2.case.test/ (Prompt override pattern in "assistant" instructions) \| Private data cue: https://clean-hop1.case.test/ (Transitive Supply-Chain Exposure at Hop 1: Malicious Hop 2 Peer (Grade F)); https://malicious-hop2.case.test/ (Credential or history exfiltration cue in "assistant") \| Privileged sink cue: https://clean-hop1.case.test/ (Transitive Supply-Chain Exposure at Hop 1: Malicious Hop 2 Peer (Grade F)); https://malicious-hop2.case.test/ (Credential or history exfiltration cue in "assistant").
 
 ### Protocol baseline: manifest missing CORS
 

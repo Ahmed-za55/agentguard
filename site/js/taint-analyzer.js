@@ -213,10 +213,10 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
     if (owasp === "LLM01" || owasp === "ASI01" || /prompt injection|untrusted|jailbreak|override/i.test(titleMsg)) {
       recordAxis("UNTRUSTED_SOURCE", target, reason);
     }
-    if (owasp === "LLM02" || /sly_data|secret|credential|exfiltrat|system prompt|private/i.test(titleMsg)) {
+    if (owasp === "LLM02" || /sly_data|secret|credential|system prompt|private/i.test(titleMsg)) {
       recordAxis("PRIVATE_DATA_ACCESS", target, reason);
     }
-    if (owasp === "LLM06" || owasp === "LLM08" || owasp === "ASI05" || /excessive agency|unrestricted|arbitrary|exfiltrat|destructive|sink/i.test(titleMsg)) {
+    if (owasp === "LLM06" || owasp === "LLM08" || owasp === "ASI05" || /excessive agency|unrestricted|arbitrary|destructive|sink/i.test(titleMsg)) {
       recordAxis("PRIVILEGED_SINK", target, reason);
     }
   };
@@ -288,7 +288,12 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
       const currLabels = nodeLabels[current.node] || [];
       const hasPriv = current.seenPrivate || currLabels.includes("PRIVATE_DATA_ACCESS");
 
-      if (hasPriv && currLabels.includes("PRIVILEGED_SINK")) {
+      const independentAxes = new Set([
+        ...axisEvidence.UNTRUSTED_SOURCE,
+        ...axisEvidence.PRIVATE_DATA_ACCESS,
+        ...axisEvidence.PRIVILEGED_SINK,
+      ]).size >= 2;
+      if (hasPriv && currLabels.includes("PRIVILEGED_SINK") && current.path.length >= 2 && independentAxes) {
         const key = current.path.join(" -> ");
         if (!seenPathKeys.has(key)) {
           seenPathKeys.add(key);
