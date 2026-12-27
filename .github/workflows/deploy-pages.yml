@@ -33,7 +33,7 @@ jobs:
         run: node cli/agentguard-cli.mjs ./dist --depth 0 --min-score 95 --redteam
 
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
