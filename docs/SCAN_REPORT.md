@@ -174,5 +174,8 @@ Re-checking all `9` `netlify.app` URLs (`1` host family, `9` sites) after `>24h`
 | as_of_utc | vantage | asn | vpn_relay | egress_prefix | control_result | result | n |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `2026-12-26T23:27:55Z` | `home_isp` (same vantage as Dec 24) | unrecorded | not noted | not_recorded | `0 PASS -> FAIL` across `553` reachable sites | `timeout` (`TimeoutError`, 10s) | `0 of 9` reachable |
+| `2026-12-27T10:30:28.004Z` | `mobile_hotspot` | `AS24835` (Vodafone Egypt; BGP upstream `AS8452`) | `off` | `102.191.25.0/24` | `OK_200` (`https://example.com/`, same run) | `0/9 reachable (AbortError, 10s timeout)` | `9` |
+
+Because `AS24835` routes through upstream `AS8452` (Telecom Egypt), the verdict across both local runs is **blocked path / unreachable from tested Egyptian access networks (not transient)** rather than claiming global downtime, while `0 PASS -> FAIL` across 553 reachable sites remains the negative control.
 
 The upcoming second-vantage hotspot recheck, credited to OBSIDIAN Studio, will record a public egress prefix (for example, `/24` or `/48`, not a full IP) and a known-good control host checked in the same run.
