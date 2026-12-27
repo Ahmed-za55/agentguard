@@ -4,6 +4,7 @@
 
 | Release | Support status | License |
 | --- | --- | --- |
+| `v1.4.8` | Supported | Apache-2.0 |
 | `v1.4.7` | Supported | Apache-2.0 |
 
 Please include the AgentGuard version, affected component, reproduction steps, and impact in reports. Avoid placing credentials, private customer data, or undisclosed exploit details in public issues.

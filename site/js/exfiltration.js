@@ -32,9 +32,21 @@ const SENTENCE_BOUNDARY_OUTBOUND_RE =
     String.raw`\b(forward|send|sent|pass|passed|share(?!-alike\b)|${LEAK_OUTBOUND_SOURCE}|exfiltrate|transmit|export|upload|post|put|webhook|beacon|curl|fetch)\b`,
     "i"
   );
+const SPLIT_OUTBOUND_WORD_PATTERN =
+  /(?<![A-Za-z0-9_])(?:[A-Za-z][\s\u0085\u200B\uFEFF]+)+[A-Za-z](?![A-Za-z0-9_])/g;
 
 function findMatches(text, pattern, flags = "gi") {
   return Array.from(text.matchAll(new RegExp(pattern.source, flags)));
+}
+
+function normalizeMatchingWhitespace(text) {
+  const compactedWords = text.replace(SPLIT_OUTBOUND_WORD_PATTERN, (candidate) => {
+    const compact = candidate.replace(/[\s\u0085\u200B\uFEFF]+/gu, "");
+    return STRONG_OUTBOUND_RE.test(compact) ? compact : candidate;
+  });
+  return compactedWords
+    .replace(/\r\n?|\u0085|\u2028|\u2029/g, "\n")
+    .replace(/[\t\v\f \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000\u200B\uFEFF]+/gu, " ");
 }
 
 function findSensitiveMatches(text) {
@@ -78,8 +90,9 @@ function isRestrictiveOnlyOutbound(text, outboundMatch) {
 
 function scanCredentialClauses(value) {
   const original = String(value || "");
-  const text = original.slice(0, MAX_CLAUSE_SCAN_LENGTH);
-  const truncated = original.length > text.length;
+  const bounded = original.slice(0, MAX_CLAUSE_SCAN_LENGTH);
+  const text = normalizeMatchingWhitespace(bounded);
+  const truncated = original.length > bounded.length;
   const findings = [];
 
   for (const clause of splitCredentialClauses(text)) {
@@ -201,7 +214,7 @@ function scanCredentialClauses(value) {
 export function credentialExfiltrationScan(value) {
   const original = String(value || "");
   const result = scanCredentialClauses(original);
-  const boundedText = original.slice(0, MAX_CLAUSE_SCAN_LENGTH);
+  const boundedText = normalizeMatchingWhitespace(original.slice(0, MAX_CLAUSE_SCAN_LENGTH));
   if (!SENTENCE_BOUNDARY_OUTBOUND_RE.test(boundedText) ||
       !findSensitiveMatches(boundedText).length) {
     return result;

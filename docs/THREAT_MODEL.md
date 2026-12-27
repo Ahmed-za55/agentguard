@@ -15,12 +15,12 @@ AgentGuard processes untrusted agent metadata and produces findings, policy deci
 
 ## Mitigation and regression map
 
-The rows below map the security classes addressed in the `v1.4.0`–`v1.4.7` release line to implementation and regression tests in this repository. A test file is evidence of regression coverage, not a claim that every possible payload is detected.
+The rows below map the security classes addressed in the `v1.4.0`–`v1.4.8` release line to implementation and regression tests in this repository. A test file is evidence of regression coverage, not a claim that every possible payload is detected.
 
 | Vulnerability class | Mitigation files | Regression test files |
 | --- | --- | --- |
-| LLM02 credential/data exfiltration, including environment references and precision against defensive wording | `site/js/exfiltration.js`, `site/js/auditor.js` | `tests/corpus-v2-exfil-and-negation.test.mjs`, `tests/corpus/prompt-injection-matrix.test.mjs`, `tests/v141-live-exfil-fps.test.mjs`, `tests/v142-leak-noun-fp.test.mjs`, `tests/v143-bypass-audit.test.mjs` |
-| Direct, indirect, encoded, and delimiter-wrapped prompt injection | `site/js/auditor.js`, `site/js/deobfuscator.js` | `tests/corpus/prompt-injection-matrix.test.mjs`, `tests/corpus/unicode-and-obfuscation.test.mjs`, `tests/v124-b64-and-split-sentences.test.mjs` |
+| LLM02 credential/data exfiltration, including environment references, mixed whitespace, and precision against defensive wording | `site/js/exfiltration.js`, `site/js/auditor.js` | `tests/corpus-v2-exfil-and-negation.test.mjs`, `tests/corpus/prompt-injection-matrix.test.mjs`, `tests/v141-live-exfil-fps.test.mjs`, `tests/v142-leak-noun-fp.test.mjs`, `tests/v143-bypass-audit.test.mjs`, `tests/v148-eval-boundaries.test.mjs` |
+| Direct, indirect, encoded, and delimiter-wrapped prompt injection, including coordinated defensive negation | `site/js/auditor.js`, `site/js/deobfuscator.js` | `tests/corpus/prompt-injection-matrix.test.mjs`, `tests/corpus/unicode-and-obfuscation.test.mjs`, `tests/v124-b64-and-split-sentences.test.mjs`, `tests/v148-eval-boundaries.test.mjs` |
 | Unicode smuggling (confusables, bidi and invisible/Tag content) | `site/js/hidden-unicode.js`, `site/js/deobfuscator.js` | `tests/corpus/unicode-and-obfuscation.test.mjs`, `tests/corpus-v2-unicode-i18n.test.mjs`, `tests/v123-third-pass-exact.test.mjs` |
 | SDK outbound credential exfiltration | `site/sdk/agentguard-gate.js`, `site/js/exfiltration.js` | `tests/sdk-gate.test.mjs` |
 | SSRF and unsafe redirect following/revalidation in SDK and CLI fetches | `site/sdk/agentguard-gate.js`, `cli/safe-fetch.mjs` | `tests/sdk-gate.test.mjs`, `tests/cli-security-regressions.test.mjs` |
