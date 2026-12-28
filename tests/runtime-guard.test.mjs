@@ -6,6 +6,8 @@ import {
   detectCanaryLeak,
   inspectOutgoingRequest,
   evaluateToolAction,
+  verifyPinnedDigest,
+  checkPeerRecall,
   inspectPartnerResponse,
 } from "../site/sdk/agentguard-gate.js";
 
@@ -88,4 +90,39 @@ test("evaluateToolAction gates high-risk actions and blocks secrets in parameter
   const gate = createAgentGuardGate({ canaryToken: token });
   assert.equal(gate.inspectRequest(`body=${token}`).decision, "DENY");
   assert.equal(gate.evaluateAction("db.delete_user", { id: "42" }).decision, "REQUIRE_APPROVAL");
+});
+
+test("verifyPinnedDigest allows exact SHA-256 matches and blocks mismatches or invalid pins", () => {
+  const hashA = "a".repeat(64);
+  const hashB = "b".repeat(64);
+  assert.equal(verifyPinnedDigest(hashA, `sha256:${hashA.toUpperCase()}`).decision, "ALLOW");
+  assert.equal(verifyPinnedDigest(hashA, hashA).matched, true);
+
+  const mismatch = verifyPinnedDigest(hashB, hashA);
+  assert.equal(mismatch.decision, "DENY");
+  assert.ok(mismatch.violations.some((v) => v.rule === "PINNED_DIGEST_MISMATCH"));
+
+  const invalid = verifyPinnedDigest(hashA, "not-a-hash");
+  assert.equal(invalid.decision, "REVIEW");
+  assert.ok(invalid.violations.some((v) => v.rule === "INVALID_PINNED_DIGEST"));
+});
+
+test("checkPeerRecall blocks recalled peers and subpaths while allowing clean peers", () => {
+  const recallList = [
+    { id: "REC-001", url: "https://evil.example/agent", reason: "Confirmed credential leak" },
+    "https://legacy-bad.example/",
+  ];
+
+  assert.equal(checkPeerRecall("https://clean.example/agent", recallList).decision, "ALLOW");
+  const hit = checkPeerRecall("https://evil.example/agent/v2", recallList);
+  assert.equal(hit.decision, "DENY");
+  assert.equal(hit.recalled, true);
+  assert.ok(hit.violations[0].detail.includes("REC-001"));
+
+  const strHit = checkPeerRecall("https://legacy-bad.example", recallList);
+  assert.equal(strHit.decision, "DENY");
+
+  const gate = createAgentGuardGate({ recallList });
+  assert.equal(gate.checkRecall("https://evil.example/agent").decision, "DENY");
+  assert.equal(gate.verifyDigest("c".repeat(64), "c".repeat(64)).decision, "ALLOW");
 });

@@ -426,6 +426,14 @@ export function createAgentGuardGate(config = {}) {
       });
     },
 
+    checkRecall(peerUrl, recallList = config.recallList ?? []) {
+      return checkPeerRecall(peerUrl, recallList);
+    },
+
+    verifyDigest(actualSha256, pinnedSha256) {
+      return verifyPinnedDigest(actualSha256, pinnedSha256);
+    },
+
     clearCache() {
       cache.clear();
       hits = 0;
@@ -664,6 +672,101 @@ export function evaluateToolAction(actionName, params = {}, options = {}) {
   return {
     action: name,
     decision,
+    violations,
+    runtimeScope: "inspected_payload_only",
+    evaluatedAt: new Date().toISOString(),
+  };
+}
+
+function normalizeSha256(value) {
+  const s = String(value ?? "").trim().toLowerCase().replace(/^sha256:/, "");
+  return /^[0-9a-f]{64}$/.test(s) ? s : null;
+}
+
+export function verifyPinnedDigest(actualSha256, pinnedSha256) {
+  const actual = normalizeSha256(actualSha256);
+  const pinned = normalizeSha256(pinnedSha256);
+  if (!pinned) {
+    return {
+      decision: "REVIEW",
+      matched: false,
+      violations: [
+        {
+          rule: "INVALID_PINNED_DIGEST",
+          severity: "high",
+          detail: "Pinned SHA-256 digest is missing or malformed.",
+        },
+      ],
+      runtimeScope: "inspected_payload_only",
+      evaluatedAt: new Date().toISOString(),
+    };
+  }
+  if (!actual || actual !== pinned) {
+    return {
+      decision: "DENY",
+      matched: false,
+      violations: [
+        {
+          rule: "PINNED_DIGEST_MISMATCH",
+          severity: "critical",
+          detail: actual
+            ? `Peer SHA-256 digest changed (expected ${pinned.slice(0, 12)}..., got ${actual.slice(0, 12)}...).`
+            : "Current peer SHA-256 digest is missing or malformed.",
+        },
+      ],
+      runtimeScope: "inspected_payload_only",
+      evaluatedAt: new Date().toISOString(),
+    };
+  }
+  return {
+    decision: "ALLOW",
+    matched: true,
+    violations: [],
+    runtimeScope: "inspected_payload_only",
+    evaluatedAt: new Date().toISOString(),
+  };
+}
+
+function normalizeOriginKey(raw) {
+  const str = String(raw ?? "").trim().toLowerCase();
+  if (!str) return "";
+  try {
+    const u = new URL(str);
+    return `${u.origin}${u.pathname}`.replace(/\/+$/, "");
+  } catch {
+    return str.replace(/\/+$/, "");
+  }
+}
+
+export function checkPeerRecall(peerUrl, recallList = []) {
+  const target = normalizeOriginKey(peerUrl);
+  const entries = Array.isArray(recallList) ? recallList : [];
+  const violations = [];
+
+  if (target) {
+    for (const entry of entries) {
+      const entryUrl = typeof entry === "string" ? entry : entry?.url || entry?.peerUrl || "";
+      const key = normalizeOriginKey(entryUrl);
+      if (!key) continue;
+      if (target === key || target.startsWith(`${key}/`)) {
+        const reason = typeof entry === "object" && entry?.reason
+          ? String(entry.reason)
+          : "Listed on recall list.";
+        const ref = typeof entry === "object" && entry?.id ? ` [${entry.id}]` : "";
+        violations.push({
+          rule: "PEER_RECALLED",
+          severity: "critical",
+          detail: `Peer blocked by recall list${ref}: ${reason}`,
+        });
+        break;
+      }
+    }
+  }
+
+  return {
+    peerUrl: String(peerUrl ?? ""),
+    recalled: violations.length > 0,
+    decision: violations.length > 0 ? "DENY" : "ALLOW",
     violations,
     runtimeScope: "inspected_payload_only",
     evaluatedAt: new Date().toISOString(),
