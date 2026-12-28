@@ -46,22 +46,35 @@ function addLabel(nodeLabels, nodeId, label, nodeAxisEvidence = null, reason = n
   }
 }
 
-function expandAgentText(text, commondefs, nodeLabels, nodeId) {
+function expandAgentText(text, commondefs, nodeLabels, nodeId, diagnostics = null) {
   try {
     return expandCommonDefsText(text, commondefs).text;
   } catch {
     // Preserve original text on macro expansion error without fabricating taint labels.
+    if (Array.isArray(diagnostics)) {
+      diagnostics.push({
+        code: "MACRO_EXPANSION_FAILED",
+        nodeId,
+        message: "Common definitions macro expansion failed; original text preserved without adding taint labels.",
+      });
+    }
     return safeString(text || "");
   }
 }
 
-function addEdge(adj, from, to) {
+function addEdge(adj, from, to, edgeType = "dependency", edgeTypes = null) {
   if (!from || !to || from === to) return;
   if (!adj.has(from)) adj.set(from, new Set());
   adj.get(from).add(to);
+  if (edgeTypes && edgeType) {
+    const key = `${from}\0${to}`;
+    if (!edgeTypes.has(key)) {
+      edgeTypes.set(key, edgeType);
+    }
+  }
 }
 
-function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActions = {}, nodeAxisEvidence = null) {
+function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActions = {}, nodeAxisEvidence = null, edgeTypes = null, diagnostics = null) {
   if (!networkJson || typeof networkJson !== "object") return;
   const agents = Array.isArray(networkJson.tools)
     ? networkJson.tools
@@ -81,11 +94,11 @@ function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActi
 
     const commondefs = networkJson.commondefs || {};
     const rawInstructions = safeString(agent.instructions || "");
-    const expandedInstr = expandAgentText(rawInstructions, commondefs, nodeLabels, nodeId);
+    const expandedInstr = expandAgentText(rawInstructions, commondefs, nodeLabels, nodeId, diagnostics);
     const cleanedInstr = stripNegatedSecretMentions(`${rawInstructions}\n${expandedInstr}`);
     const fnName = safeString(agent?.function?.name || agent.name || "");
     const rawDescription = safeString(agent?.function?.description || "");
-    const expandedDesc = expandAgentText(rawDescription, commondefs, nodeLabels, nodeId);
+    const expandedDesc = expandAgentText(rawDescription, commondefs, nodeLabels, nodeId, diagnostics);
     const fnDesc = stripNegatedSecretMentions(`${rawDescription}\n${expandedDesc}`);
 
     // 1. UNTRUSTED_SOURCE labeling
@@ -115,11 +128,11 @@ function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActi
       if (typeof toolRef !== "string" || !toolRef.trim()) continue;
       const trimmed = toolRef.trim();
       if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("./") || trimmed.startsWith("../")) {
-        addEdge(adj, nodeId, trimmed);
+        addEdge(adj, nodeId, trimmed, "supply_chain", edgeTypes);
         addLabel(nodeLabels, trimmed, "PRIVILEGED_SINK", nodeAxisEvidence, peerPolicyMode === "open" ? "graph external sink (open policy)" : "graph external tool endpoint");
       } else {
         const targetId = qualify(trimmed);
-        addEdge(adj, nodeId, targetId);
+        addEdge(adj, nodeId, targetId, "capability", edgeTypes);
         if (!Object.hasOwn(nodeLabels, targetId)) nodeLabels[targetId] = [];
 
         if (PRIV_SINK_NAME_RE.test(trimmed)) {
@@ -165,13 +178,17 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
       },
       toxicPaths: [],
       nodeLabels: {},
+      typedEdges: [],
+      diagnostics: [],
       summary: "No audit data available for information-flow analysis.",
     };
   }
 
   const localActions = auditResult?.rawManifest?.actions?.agentTools || {};
   const nodeAxisEvidence = new Map();
-  collectNodesFromNetwork(auditResult.rawPrimaryNetwork, "", nodeLabels, adj, localActions, nodeAxisEvidence);
+  const edgeTypes = new Map();
+  const diagnostics = [];
+  collectNodesFromNetwork(auditResult.rawPrimaryNetwork, "", nodeLabels, adj, localActions, nodeAxisEvidence, edgeTypes, diagnostics);
 
   // Merge graph edges from auditResult.supplyChainGraph or auditResult.graph
   const graphEdges = Array.isArray(auditResult?.supplyChainGraph?.edges)
@@ -180,11 +197,15 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
       ? auditResult.graph.edges
       : [];
 
+  const defaultGraphEdgeType = Array.isArray(auditResult?.supplyChainGraph?.edges) ? "supply_chain" : "dependency";
   for (const edge of graphEdges) {
     const from = edge?.from || edge?.source;
     const to = edge?.to || edge?.target;
     if (from && to) {
-      addEdge(adj, from, to);
+      const explicitType = typeof edge?.edgeType === "string" && edge.edgeType.trim()
+        ? edge.edgeType.trim()
+        : (typeof edge?.type === "string" && edge.type.trim() ? edge.type.trim() : defaultGraphEdgeType);
+      addEdge(adj, from, to, explicitType, edgeTypes);
       if (!Object.hasOwn(nodeLabels, from)) nodeLabels[from] = [];
       if (!Object.hasOwn(nodeLabels, to)) nodeLabels[to] = [];
     }
@@ -242,11 +263,11 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
     const hopId = hop.url || `hop-${hop.depth || 1}`;
     if (!Object.hasOwn(nodeLabels, hopId)) nodeLabels[hopId] = [];
     if (hop.rawPrimaryNetwork) {
-      collectNodesFromNetwork(hop.rawPrimaryNetwork, hopId, nodeLabels, adj, hop.rawManifest?.actions?.agentTools || {}, nodeAxisEvidence);
+      collectNodesFromNetwork(hop.rawPrimaryNetwork, hopId, nodeLabels, adj, hop.rawManifest?.actions?.agentTools || {}, nodeAxisEvidence, edgeTypes, diagnostics);
       const hopAgents = Array.isArray(hop.rawPrimaryNetwork.tools) ? hop.rawPrimaryNetwork.tools : [];
       for (const a of hopAgents) {
         if (a?.front_man === true && a?.name) {
-          addEdge(adj, hopId, `${hopId}:${a.name}`);
+          addEdge(adj, hopId, `${hopId}:${a.name}`, "capability", edgeTypes);
         }
       }
     }
@@ -256,11 +277,11 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
     }
     // Connect root front_man / rootUrl to hop if not already connected
     if (hop.parentUrl) {
-      addEdge(adj, hop.parentUrl, hopId);
+      addEdge(adj, hop.parentUrl, hopId, "supply_chain", edgeTypes);
     }
     for (const [nId, labels] of Object.entries(nodeLabels)) {
       if (!nId.includes(":") && !nId.startsWith("http") && labels.includes("UNTRUSTED_SOURCE")) {
-        addEdge(adj, nId, hopId);
+        addEdge(adj, nId, hopId, "supply_chain", edgeTypes);
       }
     }
   }
@@ -317,9 +338,15 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
           const collectedLabels = Array.from(
             new Set(current.path.flatMap((n) => nodeLabels[n] || []))
           );
+          const pathEdgeTypes = [];
+          for (let i = 0; i < current.path.length - 1; i++) {
+            pathEdgeTypes.push(edgeTypes.get(`${current.path[i]}\0${current.path[i + 1]}`) || "dependency");
+          }
           toxicPaths.push({
             path: current.path,
             labels: collectedLabels,
+            edgeTypes: pathEdgeTypes,
+            flowStatus: "potential_static",
             severity: "critical",
             summary: `Untrusted input enters at ${current.path[0]}, reaches private data access, and flows to privileged sink ${current.path[current.path.length - 1]}.`,
           });
@@ -362,6 +389,11 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
       ? "Partial static taint exposure: private data cue is present, but no connected path to a privileged sink cue was found."
       : "No potential Lethal Trifecta information-flow paths detected.";
 
+  const typedEdges = Array.from(edgeTypes.entries()).map(([k, edgeType]) => {
+    const sep = k.indexOf("\0");
+    return { from: k.slice(0, sep), to: k.slice(sep + 1), edgeType };
+  });
+
   return {
     lethalTrifectaDetected,
     taintRiskLevel,
@@ -369,6 +401,8 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
     axisEvidence,
     toxicPaths,
     nodeLabels,
+    typedEdges,
+    diagnostics,
     summary,
   };
 }

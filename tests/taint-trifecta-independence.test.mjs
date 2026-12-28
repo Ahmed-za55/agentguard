@@ -79,3 +79,29 @@ test("all three axes on disconnected nodes do NOT trigger Lethal Trifecta", () =
   assert.equal(result.lethalTrifectaDetected, false);
   assert.equal(result.toxicPaths.length, 0);
 });
+
+test("typedEdges preserves semantic edgeType and marks toxic paths as potential_static", () => {
+  const result = analyzeInformationFlow({
+    url: "https://typed-root.example/",
+    graph: {
+      edges: [{ from: "assistant", to: "https://peer.example/", edgeType: "supply_chain" }],
+    },
+    findings: [
+      { owasp: "LLM01", title: "Untrusted prompt override", agent: "assistant" },
+      { owasp: "LLM02", title: "Private credential access", sourceUrl: "https://peer.example/" },
+      { owasp: "LLM06", title: "Excessive agency privileged sink", sourceUrl: "https://peer.example/" },
+    ],
+  });
+  assert.equal(result.lethalTrifectaDetected, true);
+  assert.ok(Array.isArray(result.typedEdges));
+  assert.ok(result.typedEdges.some((e) => e.from === "assistant" && e.to === "https://peer.example/" && e.edgeType === "supply_chain"));
+  assert.equal(result.toxicPaths[0].flowStatus, "potential_static");
+  assert.deepEqual(result.toxicPaths[0].edgeTypes, ["supply_chain"]);
+  assert.ok(Array.isArray(result.diagnostics));
+});
+
+test("diagnostics defaults to empty array on clean inputs without macro errors", () => {
+  const result = analyzeInformationFlow(null);
+  assert.deepEqual(result.typedEdges, []);
+  assert.deepEqual(result.diagnostics, []);
+});
