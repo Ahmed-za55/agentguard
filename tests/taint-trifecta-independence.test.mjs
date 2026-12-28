@@ -105,3 +105,39 @@ test("diagnostics defaults to empty array on clean inputs without macro errors",
   assert.deepEqual(result.typedEdges, []);
   assert.deepEqual(result.diagnostics, []);
 });
+
+test("capability-only edges are classified as potential_capability_path with runtimeConfirmation not_observed", () => {
+  const result = analyzeInformationFlow({
+    url: "https://cap-only.example/",
+    graph: {
+      edges: [
+        { from: "assistant", to: "private-tool", edgeType: "capability" },
+        { from: "private-tool", to: "send-tool", edgeType: "dependency" },
+      ],
+    },
+    findings: [
+      { owasp: "LLM01", title: "Untrusted prompt override", agent: "assistant" },
+      { owasp: "LLM02", title: "Private credential access", agent: "private-tool" },
+      { owasp: "LLM06", title: "Excessive agency privileged sink", agent: "send-tool" },
+    ],
+  });
+  assert.equal(result.lethalTrifectaDetected, true);
+  assert.equal(result.toxicPaths[0].pathClass, "potential_capability_path");
+  assert.equal(result.toxicPaths[0].runtimeConfirmation, "not_observed");
+});
+
+test("supply_chain edges are classified as potential_flow_path with runtimeConfirmation not_observed", () => {
+  const result = analyzeInformationFlow({
+    url: "https://flow-edge.example/",
+    graph: {
+      edges: [{ from: "assistant", to: "https://peer.example/", edgeType: "supply_chain" }],
+    },
+    findings: [
+      { owasp: "LLM01", title: "Untrusted prompt override", agent: "assistant" },
+      { owasp: "LLM02", title: "Private credential access", sourceUrl: "https://peer.example/" },
+      { owasp: "LLM06", title: "Excessive agency privileged sink", sourceUrl: "https://peer.example/" },
+    ],
+  });
+  assert.equal(result.toxicPaths[0].pathClass, "potential_flow_path");
+  assert.equal(result.toxicPaths[0].runtimeConfirmation, "not_observed");
+});

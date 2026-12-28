@@ -342,13 +342,20 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
           for (let i = 0; i < current.path.length - 1; i++) {
             pathEdgeTypes.push(edgeTypes.get(`${current.path[i]}\0${current.path[i + 1]}`) || "dependency");
           }
+          const hasNonCapabilityEdge = pathEdgeTypes.some((t) => t !== "capability" && t !== "dependency");
+          const pathClass = hasNonCapabilityEdge ? "potential_flow_path" : "potential_capability_path";
+          const pathSummary = pathClass === "potential_flow_path"
+            ? `Potential static flow path: untrusted input enters at ${current.path[0]}, reaches private data access, and connects to privileged sink ${current.path[current.path.length - 1]} (runtime execution not observed).`
+            : `Potential capability path: untrusted input enters at ${current.path[0]} with capability/dependency edges to private data and privileged sink ${current.path[current.path.length - 1]} (not proof of data transfer).`;
           toxicPaths.push({
             path: current.path,
             labels: collectedLabels,
             edgeTypes: pathEdgeTypes,
+            pathClass,
             flowStatus: "potential_static",
+            runtimeConfirmation: "not_observed",
             severity: "critical",
-            summary: `Untrusted input enters at ${current.path[0]}, reaches private data access, and flows to privileged sink ${current.path[current.path.length - 1]}.`,
+            summary: pathSummary,
           });
         }
       }

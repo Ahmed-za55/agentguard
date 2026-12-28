@@ -20,7 +20,7 @@ const PINNED_SCANNER_SHA256 = {
   "site/js/macro-expander.js": "52f447afdf25d88f877cc5045eb96c0cf003093fe89b2d531cfc221f1a5a82a2",
   "site/js/mcp-analyzer.js": "0bf56376f7074f1b5b6872334b87b74129e61cd59a11f417fa81c4a17ca92f3d",
   "site/js/security-utils.js": "d7474cc2586754054a8d4f096f842988e58d3d2f55dbb7f8b7bd2e9f5aea1391",
-  "site/js/taint-analyzer.js": "5b95c4e67747b4231279962ca4fe667dc7191d7bd4bde86995d10b877747811f"
+  "site/js/taint-analyzer.js": "f88a3d1a531d78fae0ca95eda843b3849ce1f945cabc9b372dc5307bbdeed058"
 };
 for (const [rel, expectedHash] of Object.entries(PINNED_SCANNER_SHA256)) {
   const full = path.join(PROJECT_ROOT, rel);
