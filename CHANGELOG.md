@@ -6,6 +6,22 @@ All notable changes to **AgentGuard** are documented in this file.
 
 - Closed TODO `llm02-generic-env-reference`: detect generic uppercase environment-variable placeholders in outbound-sensitive clauses while preserving benign camelCase templates.
 
+## [1.5.1] - 2026-12-29
+
+### Added
+- **3-Lock SDK Runtime Guards** (`site/sdk/agentguard-gate.js`, `a508cef`, `6c79f98`): Zero-dependency, browser + Node compatible payload guards (`runtimeScope: "inspected_payload_only"`): `inspectOutgoingRequest()`, `inspectPartnerResponse()`, `evaluateToolAction()`, `createCanaryToken()`, and `detectCanaryLeak()` (plaintext, percent-encoded, and Base64).
+- **Version Pinning & Peer Recall Engine** (`487054c`): `verifyPinnedDigest()` for strict SHA-256 peer digest validation and `checkPeerRecall()` for recall-list enforcement.
+- **Unified 3-Lock Runtime Benchmark** (`01bce54`): `scripts/runtime_benchmark.mjs` and `docs/RUNTIME_BENCHMARK.md` covering 36 controlled cases (`36/36` exact match, `TP 24 / FP 0 / TN 12 / FN 0`, `0.055 ms` median / `0.484 ms` p95).
+- **Semantic Graph Edges & Path Classification** (`f7a8c67`, `f282e53`): Additive `typedEdges`, `pathClass` (`potential_capability_path` vs `potential_flow_path`), `runtimeConfirmation: "not_observed"`, and `MACRO_EXPANSION_FAILED` diagnostics.
+- **Untuned 30-Case Synthetic Holdout** (`9e4fd91`): `scripts/holdout_eval.mjs` and `docs/HOLDOUT_EVAL_REPORT.md` frozen at `68af474` (`TP 13 / FP 0 / TN 15 / FN 2`, F1 `92.9%`, FPR `0.0%`, 14-file SHA-256 closure pinned).
+
+### Changed
+- **CORS Conformance Alignment** (`b3c7930`): Missing observable `Access-Control-Allow-Origin` fails root conformance (`high`, OAW MVP 0.3 section 3.3).
+- **Taint Independence & Macro Safety** (`68af474`, `c589a94`, `8ed1b52`, `a1ae817`): Strict per-path, per-axis independent Trifecta evidence and removal of fabricated macro-expansion fallback labels.
+
+### Verification
+- `npm run verify:release`: `9/9 PASS` (`2,456/2,456` offline tests, `0` TODOs, `0` parity mismatches, `0` SBOM drift).
+
 ## [1.4.9] - 2026-12-27
 - Decode percent-encoded outbound exfiltration cues in `site/js/exfiltration.js` and `dist/js/exfiltration.js` (bounded decoding with `+` normalization), closing a real gap surfaced by the official checker comparison (`100/A+` -> `78/C`, 1 critical).
 - Add reproducible offline head-to-head comparison harness (`scripts/compare_vs_official.mjs`) and report (`docs/COMPARISON_VS_OFFICIAL.md`) against Cognizant `agentic-web` v0.2.3 `SiteCheck` across 7 shared JSON fixtures.
