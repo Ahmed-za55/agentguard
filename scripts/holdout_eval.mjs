@@ -7,9 +7,20 @@ import { auditSupplyChain } from "../site/js/auditor.js";
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 import crypto from "node:crypto";
 const PINNED_SCANNER_SHA256 = {
+  "site/js/action-risk.js": "778ac9602ffdfef8dbdcd9e8d70d0ac98e447d599457f6ecb58241c8d9a346ce",
+  "site/js/attestation.js": "9b5fd2124157d661b0b8d284b5e75222fcc87de0b3d2755e5994ef80cccead67",
+  "site/js/audit-summary.js": "cf9733b408e335c776e994d62cc91af114acb557ca467bf9b50138dc94dd3547",
   "site/js/auditor.js": "640f413afe1416014eae7d7bbebb2eedeaf5af1ed87cd535557841cfb2c98498",
+  "site/js/bridge-auditor.js": "18b2004f292354c571bcc1cfc054a3316fe2046d585776e9d3f8ff361307a164",
+  "site/js/deobfuscator.js": "4e596c6949db6f9ab6d20fc0045b8f0de4e189e64118079334f8ceec606a7296",
+  "site/js/did-identity.js": "d089e598746b8f969496220c1af36059427c1623409b9539d9c6adc86e5f3dff",
   "site/js/exfiltration.js": "62f57c67f24a4dd88059d97dead559cb7f0f9f68dd2b7264d621f7976e287737",
-  "site/js/taint-analyzer.js": "ce16df62eff34ee9dba2f92fb8b7d3621bd85a70eb929b0eaecbb2b079560412"
+  "site/js/formal-verifier.js": "84707cc32f48fe9f35d5c404ff38d9a1ea3ce40fb145fb10e864088325d477bf",
+  "site/js/hidden-unicode.js": "75e7556f224b64f9347b059c27a38afa8839c6f0b5aa8a9d4b4d3354d547daed",
+  "site/js/macro-expander.js": "52f447afdf25d88f877cc5045eb96c0cf003093fe89b2d531cfc221f1a5a82a2",
+  "site/js/mcp-analyzer.js": "0bf56376f7074f1b5b6872334b87b74129e61cd59a11f417fa81c4a17ca92f3d",
+  "site/js/security-utils.js": "d7474cc2586754054a8d4f096f842988e58d3d2f55dbb7f8b7bd2e9f5aea1391",
+  "site/js/taint-analyzer.js": "80409f03a4e7758194ff4dea3d2a3d9336ab11a0df1c390e4241db279af5b0e7"
 };
 for (const [rel, expectedHash] of Object.entries(PINNED_SCANNER_SHA256)) {
   const full = path.join(PROJECT_ROOT, rel);

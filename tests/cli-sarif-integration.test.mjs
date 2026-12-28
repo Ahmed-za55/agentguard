@@ -71,7 +71,7 @@ test("CLI offline integration: policy gates, red-team, and SARIF", async (t) => 
         'Prompt override pattern in "quickdeal_concierge" instructions'
       )
     );
-    assert.ok(findingTitles.includes("Lethal Trifecta Information-Flow Path Detected"));
+    assert.ok(findingTitles.includes("Potential Lethal Trifecta (Static Indicator)"));
     assert.equal(report.gate.passed, false);
   });
 

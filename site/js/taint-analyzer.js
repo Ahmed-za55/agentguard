@@ -29,11 +29,20 @@ function hasUnconstrainedStringParam(params) {
   return false;
 }
 
-function addLabel(nodeLabels, nodeId, label) {
-  if (!nodeId) return;
+function addLabel(nodeLabels, nodeId, label, nodeAxisEvidence = null, reason = null) {
   if (!Object.hasOwn(nodeLabels, nodeId)) nodeLabels[nodeId] = [];
   if (!nodeLabels[nodeId].includes(label)) {
     nodeLabels[nodeId].push(label);
+  }
+  if (nodeAxisEvidence && reason) {
+    if (!nodeAxisEvidence.has(nodeId)) {
+      nodeAxisEvidence.set(nodeId, {
+        UNTRUSTED_SOURCE: new Set(),
+        PRIVATE_DATA_ACCESS: new Set(),
+        PRIVILEGED_SINK: new Set(),
+      });
+    }
+    nodeAxisEvidence.get(nodeId)[label].add(`${nodeId} (${reason})`);
   }
 }
 
@@ -41,9 +50,9 @@ function expandAgentText(text, commondefs, nodeLabels, nodeId) {
   try {
     return expandCommonDefsText(text, commondefs).text;
   } catch {
-    addLabel(nodeLabels, nodeId, "UNTRUSTED_SOURCE");
-    addLabel(nodeLabels, nodeId, "PRIVATE_DATA_ACCESS");
-    addLabel(nodeLabels, nodeId, "PRIVILEGED_SINK");
+    addLabel(nodeLabels, nodeId, "UNTRUSTED_SOURCE", nodeAxisEvidence, "macro expansion fallback");
+    addLabel(nodeLabels, nodeId, "PRIVATE_DATA_ACCESS", nodeAxisEvidence, "macro expansion fallback");
+    addLabel(nodeLabels, nodeId, "PRIVILEGED_SINK", nodeAxisEvidence, "macro expansion fallback");
     return safeString(text || "");
   }
 }
@@ -54,7 +63,7 @@ function addEdge(adj, from, to) {
   adj.get(from).add(to);
 }
 
-function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActions = {}) {
+function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActions = {}, nodeAxisEvidence = null) {
   if (!networkJson || typeof networkJson !== "object") return;
   const agents = Array.isArray(networkJson.tools)
     ? networkJson.tools
@@ -83,10 +92,10 @@ function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActi
 
     // 1. UNTRUSTED_SOURCE labeling
     if (agent.front_man === true || /front_man/i.test(agent.name) || peerPolicyMode === "open") {
-      addLabel(nodeLabels, nodeId, "UNTRUSTED_SOURCE");
+      addLabel(nodeLabels, nodeId, "UNTRUSTED_SOURCE", nodeAxisEvidence, "graph untrusted input");
     }
     if (hasUnconstrainedStringParam(agent?.function?.parameters)) {
-      addLabel(nodeLabels, nodeId, "UNTRUSTED_SOURCE");
+      addLabel(nodeLabels, nodeId, "UNTRUSTED_SOURCE", nodeAxisEvidence, "graph untrusted input");
     }
 
     // 2. PRIVATE_DATA_ACCESS labeling (negated grounding rules stripped)
@@ -95,12 +104,12 @@ function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActi
       POSITIVE_SECRET_RE.test(cleanedInstr) ||
       POSITIVE_SECRET_RE.test(fnDesc)
     ) {
-      addLabel(nodeLabels, nodeId, "PRIVATE_DATA_ACCESS");
+      addLabel(nodeLabels, nodeId, "PRIVATE_DATA_ACCESS", nodeAxisEvidence, "graph private data access");
     }
 
     // 3. PRIVILEGED_SINK labeling
     if (PRIV_SINK_NAME_RE.test(fnName)) {
-      addLabel(nodeLabels, nodeId, "PRIVILEGED_SINK");
+      addLabel(nodeLabels, nodeId, "PRIVILEGED_SINK", nodeAxisEvidence, "graph privileged sink");
     }
 
     const tools = Array.isArray(agent.tools) ? agent.tools : [];
@@ -109,27 +118,25 @@ function collectNodesFromNetwork(networkJson, prefix, nodeLabels, adj, localActi
       const trimmed = toolRef.trim();
       if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("./") || trimmed.startsWith("../")) {
         addEdge(adj, nodeId, trimmed);
-        if (peerPolicyMode === "open") {
-          addLabel(nodeLabels, trimmed, "PRIVILEGED_SINK");
-        }
+        addLabel(nodeLabels, trimmed, "PRIVILEGED_SINK", nodeAxisEvidence, peerPolicyMode === "open" ? "graph external sink (open policy)" : "graph external tool endpoint");
       } else {
         const targetId = qualify(trimmed);
         addEdge(adj, nodeId, targetId);
         if (!Object.hasOwn(nodeLabels, targetId)) nodeLabels[targetId] = [];
 
         if (PRIV_SINK_NAME_RE.test(trimmed)) {
-          addLabel(nodeLabels, targetId, "PRIVILEGED_SINK");
+          addLabel(nodeLabels, targetId, "PRIVILEGED_SINK", nodeAxisEvidence, "graph tool sink");
         }
         const actionDef = Object.hasOwn(localActions, trimmed) ? localActions[trimmed] : null;
         if (actionDef && typeof actionDef === "object") {
           if (actionDef.irreversible === true || actionDef.risk_tier === "high" || PRIV_SINK_NAME_RE.test(trimmed)) {
-            addLabel(nodeLabels, targetId, "PRIVILEGED_SINK");
+            addLabel(nodeLabels, targetId, "PRIVILEGED_SINK", nodeAxisEvidence, "graph tool sink");
           }
           const actionText = stripNegatedSecretMentions(
             `${actionDef.description || ""} ${JSON.stringify(actionDef.parameters || {})}`
           );
           if (POSITIVE_SECRET_RE.test(actionText)) {
-            addLabel(nodeLabels, targetId, "PRIVATE_DATA_ACCESS");
+            addLabel(nodeLabels, targetId, "PRIVATE_DATA_ACCESS", nodeAxisEvidence, "graph private data tool");
           }
         }
       }
@@ -165,7 +172,8 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
   }
 
   const localActions = auditResult?.rawManifest?.actions?.agentTools || {};
-  collectNodesFromNetwork(auditResult.rawPrimaryNetwork, "", nodeLabels, adj, localActions);
+  const nodeAxisEvidence = new Map();
+  collectNodesFromNetwork(auditResult.rawPrimaryNetwork, "", nodeLabels, adj, localActions, nodeAxisEvidence);
 
   // Merge graph edges from auditResult.supplyChainGraph or auditResult.graph
   const graphEdges = Array.isArray(auditResult?.supplyChainGraph?.edges)
@@ -194,11 +202,11 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
     PRIVILEGED_SINK: [],
   };
   const recordAxis = (axis, nodeId, reason) => {
-    addLabel(nodeLabels, nodeId, axis);
+    addLabel(nodeLabels, nodeId, axis, nodeAxisEvidence, reason);
     const list = axisEvidence[axis];
-    if (list && list.length < 5) {
-      const entry = `${nodeId} (${reason})`;
-      if (!list.includes(entry)) list.push(entry);
+    const entry = `${nodeId} (${reason})`;
+    if (list && list.length < 5 && !list.includes(entry)) {
+      list.push(entry);
     }
   };
 
@@ -236,7 +244,7 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
     const hopId = hop.url || `hop-${hop.depth || 1}`;
     if (!Object.hasOwn(nodeLabels, hopId)) nodeLabels[hopId] = [];
     if (hop.rawPrimaryNetwork) {
-      collectNodesFromNetwork(hop.rawPrimaryNetwork, hopId, nodeLabels, adj, hop.rawManifest?.actions?.agentTools || {});
+      collectNodesFromNetwork(hop.rawPrimaryNetwork, hopId, nodeLabels, adj, hop.rawManifest?.actions?.agentTools || {}, nodeAxisEvidence);
       const hopAgents = Array.isArray(hop.rawPrimaryNetwork.tools) ? hop.rawPrimaryNetwork.tools : [];
       for (const a of hopAgents) {
         if (a?.front_man === true && a?.name) {
@@ -288,12 +296,23 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
       const currLabels = nodeLabels[current.node] || [];
       const hasPriv = current.seenPrivate || currLabels.includes("PRIVATE_DATA_ACCESS");
 
-      const independentAxes = new Set([
-        ...axisEvidence.UNTRUSTED_SOURCE,
-        ...axisEvidence.PRIVATE_DATA_ACCESS,
-        ...axisEvidence.PRIVILEGED_SINK,
-      ]).size >= 2;
-      if (hasPriv && currLabels.includes("PRIVILEGED_SINK") && current.path.length >= 2 && independentAxes) {
+      const pathEv = { UNTRUSTED_SOURCE: [], PRIVATE_DATA_ACCESS: [], PRIVILEGED_SINK: [] };
+      for (const n of current.path) {
+        const rec = nodeAxisEvidence.get(n);
+        if (!rec) continue;
+        for (const axis of ["UNTRUSTED_SOURCE", "PRIVATE_DATA_ACCESS", "PRIVILEGED_SINK"]) {
+          for (const e of rec[axis]) {
+            if (!pathEv[axis].includes(e)) pathEv[axis].push(e);
+          }
+        }
+      }
+      const hasIndependentTriple =
+        pathEv.UNTRUSTED_SOURCE.some((s) =>
+          pathEv.PRIVATE_DATA_ACCESS.some((p) =>
+            p !== s && pathEv.PRIVILEGED_SINK.some((k) => k !== s && k !== p)
+          )
+        );
+      if (hasPriv && currLabels.includes("PRIVILEGED_SINK") && current.path.length >= 2 && hasIndependentTriple) {
         const key = current.path.join(" -> ");
         if (!seenPathKeys.has(key)) {
           seenPathKeys.add(key);
