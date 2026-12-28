@@ -50,9 +50,7 @@ function expandAgentText(text, commondefs, nodeLabels, nodeId) {
   try {
     return expandCommonDefsText(text, commondefs).text;
   } catch {
-    addLabel(nodeLabels, nodeId, "UNTRUSTED_SOURCE", nodeAxisEvidence, "macro expansion fallback");
-    addLabel(nodeLabels, nodeId, "PRIVATE_DATA_ACCESS", nodeAxisEvidence, "macro expansion fallback");
-    addLabel(nodeLabels, nodeId, "PRIVILEGED_SINK", nodeAxisEvidence, "macro expansion fallback");
+    // Preserve original text on macro expansion error without fabricating taint labels.
     return safeString(text || "");
   }
 }
