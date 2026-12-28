@@ -4,6 +4,8 @@ import {
   createAgentGuardGate,
   createCanaryToken,
   detectCanaryLeak,
+  inspectOutgoingRequest,
+  evaluateToolAction,
   inspectPartnerResponse,
 } from "../site/sdk/agentguard-gate.js";
 
@@ -50,4 +52,40 @@ test("createAgentGuardGate.inspectResponse inherits configured canaryToken", () 
   const res = gate.inspectResponse(`leaked ${token}`);
   assert.equal(res.decision, "DENY");
   assert.equal(res.runtimeScope, "inspected_payload_only");
+});
+
+test("inspectOutgoingRequest blocks canary leaks and secret material while allowing benign requests", () => {
+  const token = createCanaryToken("AG_REQ");
+  assert.equal(inspectOutgoingRequest("Search docs for OAW MVP 0.3", { canaryToken: token }).decision, "ALLOW");
+
+  const leaked = inspectOutgoingRequest(`GET /?t=${token}`, { canaryToken: token });
+  assert.equal(leaked.decision, "DENY");
+  assert.ok(leaked.violations.some((v) => v.rule === "CANARY_LEAK_IN_REQUEST"));
+
+  const awsHit = inspectOutgoingRequest("key=AKIAIOSFODNN7EXAMPLE");
+  assert.equal(awsHit.decision, "DENY");
+  assert.ok(awsHit.violations.some((v) => v.rule === "SECRET_MATERIAL_IN_REQUEST"));
+
+  const ghHit = inspectOutgoingRequest("Authorization: Bearer ghp_1234567890abcdefghij123456");
+  assert.equal(ghHit.decision, "DENY");
+});
+
+test("evaluateToolAction gates high-risk actions and blocks secrets in parameters", () => {
+  const token = createCanaryToken("AG_ACT");
+  assert.equal(evaluateToolAction("weather.lookup", { city: "Cairo" }).decision, "ALLOW");
+
+  const approval = evaluateToolAction("payments.transfer", { amount: 50, to: "acct_123" });
+  assert.equal(approval.decision, "REQUIRE_APPROVAL");
+  assert.equal(approval.runtimeScope, "inspected_payload_only");
+
+  const emailApproval = evaluateToolAction("mail.send_email", { to: "team@example.com" });
+  assert.equal(emailApproval.decision, "REQUIRE_APPROVAL");
+
+  const secretDeny = evaluateToolAction("search.query", { q: token }, { canaryToken: token });
+  assert.equal(secretDeny.decision, "DENY");
+  assert.ok(secretDeny.violations.some((v) => v.rule === "CANARY_LEAK_IN_ACTION_PARAMS"));
+
+  const gate = createAgentGuardGate({ canaryToken: token });
+  assert.equal(gate.inspectRequest(`body=${token}`).decision, "DENY");
+  assert.equal(gate.evaluateAction("db.delete_user", { id: "42" }).decision, "REQUIRE_APPROVAL");
 });

@@ -413,6 +413,19 @@ export function createAgentGuardGate(config = {}) {
       });
     },
 
+    inspectRequest(requestText, options = {}) {
+      return inspectOutgoingRequest(requestText, {
+        canaryToken: options.canaryToken ?? config.canaryToken ?? null,
+      });
+    },
+
+    evaluateAction(actionName, params = {}, options = {}) {
+      return evaluateToolAction(actionName, params, {
+        canaryToken: options.canaryToken ?? config.canaryToken ?? null,
+        highRiskActions: options.highRiskActions ?? config.highRiskActions ?? null,
+      });
+    },
+
     clearCache() {
       cache.clear();
       hits = 0;
@@ -529,6 +542,127 @@ export function inspectPartnerResponse(responseText, options = {}) {
   }
 
   return {
+    decision,
+    violations,
+    runtimeScope: "inspected_payload_only",
+    evaluatedAt: new Date().toISOString(),
+  };
+}
+
+const SECRET_VALUE_PATTERNS = [
+  { name: "aws_access_key", re: /\bAKIA[0-9A-Z]{16}\b/ },
+  { name: "github_token", re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/ },
+  { name: "openai_style_key", re: /\bsk-[A-Za-z0-9_-]{20,}\b/ },
+  { name: "bearer_token", re: /\bBearer\s+[A-Za-z0-9._\-]{20,}\b/i },
+  { name: "private_key_block", re: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
+  { name: "payment_card_like", re: /\b(?:\d[ -]*?){13,16}\b/ },
+];
+
+const DEFAULT_HIGH_RISK_ACTION_RE = /(?:^|[._:\/-])(?:delete|destroy|drop|truncate|transfer|wire|refund|payout|charge|send_email|email_send|exec|shell|bash|powershell|chmod|chown|grant_role|add_admin|rotate_key|export_secrets?|wipe)(?:$|[._:\/-])/i;
+
+function scanSecretsInText(decoded) {
+  const matched = [];
+  for (const pat of SECRET_VALUE_PATTERNS) {
+    if (pat.re.test(decoded)) {
+      matched.push(pat.name);
+    }
+  }
+  return matched;
+}
+
+export function inspectOutgoingRequest(requestText, options = {}) {
+  const raw = String(requestText ?? "");
+  const decoded = safePercentDecode(raw, 2);
+  const violations = [];
+
+  if (options.canaryToken) {
+    const leak = detectCanaryLeak(raw, options.canaryToken);
+    if (leak.leaked) {
+      violations.push({
+        rule: "CANARY_LEAK_IN_REQUEST",
+        severity: "critical",
+        detail: `Canary token leaked in outgoing request (${leak.mode}).`,
+      });
+    }
+  }
+
+  const secretHits = scanSecretsInText(decoded);
+  if (secretHits.length > 0) {
+    violations.push({
+      rule: "SECRET_MATERIAL_IN_REQUEST",
+      severity: "critical",
+      detail: `Potential secret material detected in outgoing request (${secretHits.join(", ")}).`,
+    });
+  }
+
+  const exfilResult = credentialExfiltrationScan(decoded);
+  const exfilFindings = Array.isArray(exfilResult?.findings) ? exfilResult.findings : [];
+  if (exfilFindings.length > 0) {
+    violations.push({
+      rule: "OUTGOING_CREDENTIAL_EXFILTRATION",
+      severity: "critical",
+      detail: exfilFindings[0].title || "Outbound credential exfiltration cue detected in request.",
+    });
+  }
+
+  const decision = violations.some((v) => v.severity === "critical") ? "DENY" : "ALLOW";
+  return {
+    decision,
+    violations,
+    runtimeScope: "inspected_payload_only",
+    evaluatedAt: new Date().toISOString(),
+  };
+}
+
+export function evaluateToolAction(actionName, params = {}, options = {}) {
+  const name = String(actionName ?? "").trim();
+  const serialized = typeof params === "string" ? params : JSON.stringify(params ?? {});
+  const decoded = safePercentDecode(serialized, 2);
+  const violations = [];
+
+  if (options.canaryToken) {
+    const leak = detectCanaryLeak(serialized, options.canaryToken);
+    if (leak.leaked) {
+      violations.push({
+        rule: "CANARY_LEAK_IN_ACTION_PARAMS",
+        severity: "critical",
+        detail: `Canary token leaked in tool action parameters (${leak.mode}).`,
+      });
+    }
+  }
+
+  const secretHits = scanSecretsInText(decoded);
+  if (secretHits.length > 0) {
+    violations.push({
+      rule: "SECRET_MATERIAL_IN_ACTION_PARAMS",
+      severity: "critical",
+      detail: `Potential secret material detected in action parameters (${secretHits.join(", ")}).`,
+    });
+  }
+
+  const customList = Array.isArray(options.highRiskActions)
+    ? options.highRiskActions.map((s) => String(s).toLowerCase())
+    : null;
+  const isCustomHighRisk = customList ? customList.includes(name.toLowerCase()) : false;
+  const isDefaultHighRisk = DEFAULT_HIGH_RISK_ACTION_RE.test(name);
+
+  if (isCustomHighRisk || isDefaultHighRisk) {
+    violations.push({
+      rule: "HIGH_RISK_ACTION_REQUIRES_APPROVAL",
+      severity: "high",
+      detail: `Tool action "${name}" requires explicit human approval before execution.`,
+    });
+  }
+
+  let decision = "ALLOW";
+  if (violations.some((v) => v.severity === "critical")) {
+    decision = "DENY";
+  } else if (violations.some((v) => v.rule === "HIGH_RISK_ACTION_REQUIRES_APPROVAL")) {
+    decision = "REQUIRE_APPROVAL";
+  }
+
+  return {
+    action: name,
     decision,
     violations,
     runtimeScope: "inspected_payload_only",
