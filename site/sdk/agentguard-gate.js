@@ -919,3 +919,100 @@ export async function verifyAuditLogChain(entries) {
   }
   return { valid: true, brokenAt: null, length: entries.length, reason: null };
 }
+
+function normalizeToolSet(tools) {
+  if (!Array.isArray(tools)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const t of tools) {
+    const name = String(t || "").trim().toLowerCase();
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      out.push(name);
+    }
+  }
+  return out;
+}
+
+export function evaluateDelegation(request = {}, policy = {}) {
+  const maxDepth = Number.isFinite(policy.maxDepth) ? Math.max(0, Math.floor(policy.maxDepth)) : 3;
+  const depth = Number.isFinite(request.depth) ? Math.max(0, Math.floor(request.depth)) : 0;
+  const targetPeer = String(request.targetPeer || "").trim().toLowerCase();
+  const ancestors = Array.isArray(request.ancestors)
+    ? request.ancestors.map((a) => String(a || "").trim().toLowerCase()).filter(Boolean)
+    : [];
+  const parentTools = normalizeToolSet(request.parentTools);
+  const requestedTools = normalizeToolSet(request.requestedTools);
+  const parentSet = new Set(parentTools);
+  const violations = [];
+
+  if (targetPeer && ancestors.includes(targetPeer)) {
+    violations.push({
+      rule: "DELEGATION_CYCLE_DETECTED",
+      severity: "critical",
+      detail: `Target peer ${targetPeer} is already in delegation ancestry.`,
+    });
+  }
+  if (depth > maxDepth) {
+    violations.push({
+      rule: "DELEGATION_DEPTH_EXCEEDED",
+      severity: "high",
+      detail: `Delegation depth ${depth} exceeds maxDepth ${maxDepth}.`,
+    });
+  }
+  const escalated = requestedTools.filter((t) => !parentSet.has(t));
+  if (escalated.length > 0) {
+    violations.push({
+      rule: "CHILD_PRIVILEGE_ESCALATION",
+      severity: "critical",
+      detail: `Requested tools exceed parent grant: ${escalated.join(", ")}.`,
+    });
+  }
+
+  const decision = violations.length > 0 ? "DENY" : "ALLOW";
+  return {
+    decision,
+    depth,
+    maxDepth,
+    targetPeer: targetPeer || null,
+    grantedTools: decision === "ALLOW" ? requestedTools : [],
+    escalatedTools: escalated,
+    violations,
+    runtimeScope: "inspected_payload_only",
+  };
+}
+
+export function createDelegationTracker(policy = {}) {
+  const maxDepth = Number.isFinite(policy.maxDepth) ? Math.max(0, Math.floor(policy.maxDepth)) : 3;
+  const maxCalls = Number.isFinite(policy.maxCalls) ? Math.max(0, Math.floor(policy.maxCalls)) : 12;
+  let callsUsed = 0;
+
+  return {
+    delegate(request = {}) {
+      const res = evaluateDelegation(request, { maxDepth });
+      const violations = [...res.violations];
+      if (callsUsed >= maxCalls) {
+        violations.push({
+          rule: "DELEGATION_BUDGET_EXCEEDED",
+          severity: "high",
+          detail: `Delegation call budget ${maxCalls} exhausted.`,
+        });
+      }
+      const decision = violations.length > 0 ? "DENY" : "ALLOW";
+      if (decision === "ALLOW") {
+        callsUsed += 1;
+      }
+      return {
+        ...res,
+        decision,
+        grantedTools: decision === "ALLOW" ? res.grantedTools : [],
+        violations,
+        callsUsed,
+        remainingCalls: Math.max(0, maxCalls - callsUsed),
+      };
+    },
+    getStatus() {
+      return { callsUsed, maxCalls, maxDepth, remainingCalls: Math.max(0, maxCalls - callsUsed) };
+    },
+  };
+}
