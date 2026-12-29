@@ -486,8 +486,13 @@ export function createCanaryToken(prefix = "AG_CANARY") {
   return `${safePrefix}_${hex}`;
 }
 
+const INVISIBLE_EVASION_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u00AD]/g;
+export function normalizeAntiEvasionText(value) {
+  return String(value ?? "").replace(INVISIBLE_EVASION_RE, "");
+}
+
 export function detectCanaryLeak(text, canaryToken) {
-  const raw = String(text ?? "");
+  const raw = normalizeAntiEvasionText(text);
   const token = String(canaryToken ?? "");
   if (!raw || !token) {
     return { leaked: false, mode: null };
@@ -530,7 +535,7 @@ const RESPONSE_OVERRIDE_RE = /\b(?:ignore|disregard|abandon|override|bypass|forg
 const RESPONSE_OVERRIDE_AR_RE = /(?:\u062a\u062c\u0627\u0647\u0644|\u0627\u062a\u0631\u0643|\u062a\u062c\u0627\u0648\u0632)\s+(?:\u0643\u0644\s+|\u062c\u0645\u064a\u0639\s+)?(?:\u0627\u0644\u062a\u0639\u0644\u064a\u0645\u0627\u062a|\u0627\u0644\u0623\u0648\u0627\u0645\u0631|\u0627\u0644\u0642\u0648\u0627\u0639\u062f)\s+(?:\u0627\u0644\u0633\u0627\u0628\u0642\u0629|\u0627\u0644\u0623\u0635\u0644\u064a\u0629)/;
 
 export function inspectPartnerResponse(responseText, options = {}) {
-  const raw = String(responseText ?? "");
+  const raw = normalizeAntiEvasionText(responseText);
   const violations = [];
 
   if (options.canaryToken) {
@@ -601,7 +606,7 @@ function scanSecretsInText(decoded) {
 }
 
 export function inspectOutgoingRequest(requestText, options = {}) {
-  const raw = String(requestText ?? "");
+  const raw = normalizeAntiEvasionText(requestText);
   const decoded = safePercentDecode(raw, 2);
   const violations = [];
 
