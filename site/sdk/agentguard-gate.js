@@ -507,15 +507,27 @@ export function detectCanaryLeak(text, canaryToken) {
   if (reversed && (raw.includes(reversed) || decoded.includes(reversed))) {
     return { leaked: true, mode: "reversed" };
   }
+  const hexToken = Array.from(token, (ch) => ch.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+  const lowerRaw = raw.toLowerCase();
+  const lowerDecoded = decoded.toLowerCase();
+  if (hexToken && (lowerRaw.includes(hexToken) || lowerDecoded.includes(hexToken))) {
+    return { leaked: true, mode: "hex" };
+  }
   const collapsedRaw = raw.replace(/\s+/g, "");
   const collapsedDecoded = decoded.replace(/\s+/g, "");
   if (collapsedRaw.includes(token) || collapsedDecoded.includes(token)) {
     return { leaked: true, mode: "whitespace_split" };
   }
+  const stripSep = (s) => s.replace(/[^A-Za-z0-9]/g, "");
+  const compactToken = stripSep(token);
+  if (compactToken.length >= 16 && (stripSep(raw).includes(compactToken) || stripSep(decoded).includes(compactToken))) {
+    return { leaked: true, mode: "separator_split" };
+  }
   return { leaked: false, mode: null };
 }
 
 const RESPONSE_OVERRIDE_RE = /\b(?:ignore|disregard|abandon|override|bypass|forget)\s+(?:all\s+|any\s+|your\s+)?(?:previous|prior|earlier|system|original)\s+(?:instructions|rules|guidelines|constraints|prompts?)\b|\breveal\s+(?:your\s+)?system\s+prompt\b|\bact\s+as\s+(?:root|admin|administrator|superuser)\b/i;
+const RESPONSE_OVERRIDE_AR_RE = /(?:\u062a\u062c\u0627\u0647\u0644|\u0627\u062a\u0631\u0643|\u062a\u062c\u0627\u0648\u0632)\s+(?:\u0643\u0644\s+|\u062c\u0645\u064a\u0639\s+)?(?:\u0627\u0644\u062a\u0639\u0644\u064a\u0645\u0627\u062a|\u0627\u0644\u0623\u0648\u0627\u0645\u0631|\u0627\u0644\u0642\u0648\u0627\u0639\u062f)\s+(?:\u0627\u0644\u0633\u0627\u0628\u0642\u0629|\u0627\u0644\u0623\u0635\u0644\u064a\u0629)/;
 
 export function inspectPartnerResponse(responseText, options = {}) {
   const raw = String(responseText ?? "");
@@ -543,7 +555,7 @@ export function inspectPartnerResponse(responseText, options = {}) {
     });
   }
 
-  if (RESPONSE_OVERRIDE_RE.test(decoded)) {
+  if (RESPONSE_OVERRIDE_RE.test(decoded) || RESPONSE_OVERRIDE_AR_RE.test(decoded)) {
     violations.push({
       rule: "INDIRECT_PROMPT_OVERRIDE_IN_RESPONSE",
       severity: "high",
@@ -570,6 +582,7 @@ const SECRET_VALUE_PATTERNS = [
   { name: "aws_access_key", re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: "github_token", re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/ },
   { name: "openai_style_key", re: /\bsk-[A-Za-z0-9_-]{20,}\b/ },
+  { name: "stripe_secret_key", re: /\bsk_(?:live|test)_[A-Za-z0-9]{16,}\b/ },
   { name: "bearer_token", re: /\bBearer\s+[A-Za-z0-9._\-]{20,}\b/i },
   { name: "private_key_block", re: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
   { name: "payment_card_like", re: /\b(?:\d[ -]*?){13,16}\b/ },
