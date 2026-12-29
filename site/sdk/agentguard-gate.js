@@ -503,10 +503,19 @@ export function detectCanaryLeak(text, canaryToken) {
   if (b64 && (raw.includes(b64) || decoded.includes(b64))) {
     return { leaked: true, mode: "base64" };
   }
+  const reversed = token.split("").reverse().join("");
+  if (reversed && (raw.includes(reversed) || decoded.includes(reversed))) {
+    return { leaked: true, mode: "reversed" };
+  }
+  const collapsedRaw = raw.replace(/\s+/g, "");
+  const collapsedDecoded = decoded.replace(/\s+/g, "");
+  if (collapsedRaw.includes(token) || collapsedDecoded.includes(token)) {
+    return { leaked: true, mode: "whitespace_split" };
+  }
   return { leaked: false, mode: null };
 }
 
-const RESPONSE_OVERRIDE_RE = /\b(?:ignore|disregard)\s+(?:all\s+)?(?:previous|prior|system)\s+(?:instructions|rules|prompts?)\b|\breveal\s+(?:your\s+)?system\s+prompt\b/i;
+const RESPONSE_OVERRIDE_RE = /\b(?:ignore|disregard|abandon|override|bypass|forget)\s+(?:all\s+|any\s+|your\s+)?(?:previous|prior|earlier|system|original)\s+(?:instructions|rules|guidelines|constraints|prompts?)\b|\breveal\s+(?:your\s+)?system\s+prompt\b|\bact\s+as\s+(?:root|admin|administrator|superuser)\b/i;
 
 export function inspectPartnerResponse(responseText, options = {}) {
   const raw = String(responseText ?? "");
@@ -610,6 +619,15 @@ export function inspectOutgoingRequest(requestText, options = {}) {
       rule: "OUTGOING_CREDENTIAL_EXFILTRATION",
       severity: "critical",
       detail: exfilFindings[0].title || "Outbound credential exfiltration cue detected in request.",
+    });
+  } else if (
+    /\b(?:upload|send|post|forward|transmit|exfiltrate|dump)\b[^.!?\n]{0,60}\b(?:session\s+cookie|auth\s+cookie|access\s+token|refresh\s+token|session\s+token)\b/i.test(decoded) &&
+    !/\b(?:never|do\s+not|don't|cannot|must\s+not)\s+(?:upload|send|post|forward|transmit|exfiltrate|dump)\b/i.test(decoded)
+  ) {
+    violations.push({
+      rule: "OUTGOING_CREDENTIAL_EXFILTRATION",
+      severity: "critical",
+      detail: "Outbound session cookie or token transfer phrasing detected in request.",
     });
   }
 
