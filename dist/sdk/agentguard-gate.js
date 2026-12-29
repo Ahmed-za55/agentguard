@@ -876,3 +876,46 @@ export function createRuntimeAuditLog(options = {}) {
     },
   };
 }
+
+export const POLICY_PROFILES = Object.freeze({
+  strict: Object.freeze({ name: "strict", escalateReviewToDeny: true, allowWouldBlock: false }),
+  balanced: Object.freeze({ name: "balanced", escalateReviewToDeny: false, allowWouldBlock: false }),
+  audit_only: Object.freeze({ name: "audit_only", escalateReviewToDeny: false, allowWouldBlock: true }),
+});
+
+export function applyPolicyProfile(result = {}, profileName = "balanced") {
+  const profile = POLICY_PROFILES[profileName];
+  if (!profile) {
+    throw new Error(`Unknown policy profile: ${String(profileName)}`);
+  }
+  const originalDecision = String(result.decision || "UNKNOWN");
+  if (profile.name === "strict" && (originalDecision === "REVIEW" || originalDecision === "REQUIRE_APPROVAL")) {
+    return { ...result, decision: "DENY", originalDecision, policyProfile: "strict", escalatedByProfile: true };
+  }
+  if (profile.name === "audit_only" && (originalDecision === "DENY" || originalDecision === "REQUIRE_APPROVAL" || originalDecision === "REVIEW")) {
+    return { ...result, decision: "ALLOW", originalDecision, policyProfile: "audit_only", wouldBlock: true };
+  }
+  return { ...result, decision: originalDecision, originalDecision, policyProfile: profile.name };
+}
+
+export async function verifyAuditLogChain(entries) {
+  if (!Array.isArray(entries)) {
+    return { valid: false, brokenAt: 0, length: 0, reason: "invalid_entries_array" };
+  }
+  let expectedPrev = "GENESIS";
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    if (!e || typeof e !== "object") {
+      return { valid: false, brokenAt: i, length: entries.length, reason: "invalid_entry_object" };
+    }
+    if (e.seq !== i || e.prevHash !== expectedPrev) {
+      return { valid: false, brokenAt: i, length: entries.length, reason: "chain_linkage_mismatch" };
+    }
+    const expectedHash = await sha256Hex(serializeAuditPayload(e));
+    if (e.entryHash !== expectedHash) {
+      return { valid: false, brokenAt: i, length: entries.length, reason: "entry_hash_mismatch" };
+    }
+    expectedPrev = e.entryHash;
+  }
+  return { valid: true, brokenAt: null, length: entries.length, reason: null };
+}

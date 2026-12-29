@@ -6,6 +6,18 @@ All notable changes to **AgentGuard** are documented in this file.
 
 - Closed TODO `llm02-generic-env-reference`: detect generic uppercase environment-variable placeholders in outbound-sensitive clauses while preserving benign camelCase templates.
 
+## [1.5.2] - 2026-12-29
+
+### Added
+- **Tamper-Evident Runtime Audit Log** (`site/sdk/agentguard-gate.js`, `73de5bf`): `createRuntimeAuditLog()` with WebCrypto SHA-256 hash chaining and copy-safe entry returns, plus standalone `verifyAuditLogChain(entries)` for external JSON verification (`tests/runtime-audit-log.test.mjs`, `tests/v152-audit-and-policy.test.mjs`).
+- **Policy Profiles** (`site/sdk/agentguard-gate.js`): `POLICY_PROFILES` and `applyPolicyProfile(result, profileName)` supporting `strict`, `balanced` (default pass-through), and `audit_only` (`wouldBlock: true`) modes without altering default behavior.
+- **Security Mutation Testing & Property-Based Taint Tests** (`64a62a3`): `scripts/mutation_test.mjs` and `docs/MUTATION_REPORT.md` (`10/10` mutants killed, `100.0%`, `0` survived) plus `tests/property-taint.test.mjs` (`3/3` PASS).
+- **Adaptive Red-Team Generator** (`d844ac8`): `scripts/adaptive_redteam.mjs` and `docs/ADAPTIVE_REDTEAM_REPORT.md` (`60/60` generated variants detected, `0` bypasses).
+- **E2E Runtime Boundaries & Historical Unseen Holdout** (`008e1c8`): `tests/runtime-integration-e2e.test.mjs` and untouched baseline `docs/V151_UNSEEN_HOLDOUT.md` (`TP 6 / FP 0 / TN 10 / FN 4`).
+
+### Fixed
+- **Canary, Override & Secret Hardening** (`7228d42`, `5269d09`): Added reversed, whitespace-split, hex, and separator-split canary checks; broadened English override patterns and added Arabic override detection; added defensive-negation-aware session cookie upload check and Stripe-style secret key detection.
+
 ## [1.5.1] - 2026-12-29
 
 ### Added
