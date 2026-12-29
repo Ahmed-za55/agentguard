@@ -1,6 +1,6 @@
 ﻿# AgentGuard Security Assurance Card
 
-- **Version:** `1.5.2` (SDK baseline `426f964`)
+- **Version:** `1.5.2` (SDK baseline `231bd03`)
 - **License:** Apache-2.0
 - **Runtime Scope:** `inspected_payload_only` (the SDK evaluates payloads passed to its functions; it does not intercept external traffic outside the host runtime)
 - **Evidence Policy:** Every evaluation below measures a distinct property and is reported separately. Numbers across rows are never summed or conflated.
@@ -12,6 +12,7 @@
    - Strict per-path, per-axis independent Trifecta evidence labeled `Potential Lethal Trifecta (Static Indicator)` with `pathClass` (`potential_capability_path` vs `potential_flow_path`) and `runtimeConfirmation: "not_observed"`.
 2. **3-Lock Runtime Payload Guards (`site/sdk/agentguard-gate.js`)**
    - **Lock 1 (`inspectOutgoingRequest`):** Canary leak detection (plaintext, percent-encoded, Base64, reversed, whitespace-split, hex, separator-split), secret/credential patterns, and defensive-negation-aware session-cookie upload phrasing.
+   - **Anti-Evasion Normalization (`normalizeAntiEvasionText`):** Strips invisible Unicode and bidi characters (`U+200B-200F`, `U+202A-202E`, `U+2060-206F`, `U+FEFF`, `U+00AD`) before canary, override, and secret checks.
    - **Lock 2 (`inspectPartnerResponse`):** Canary leak detection plus English and Arabic prompt-override heuristics.
    - **Lock 3 (`evaluateToolAction`):** Approval gating (`REQUIRE_APPROVAL`) for high-risk actions and `DENY` for canary/secret parameters.
 3. **Supply-Chain & Execution Bounds (`site/sdk/agentguard-gate.js`)**
@@ -25,7 +26,7 @@
 
 | Evaluation | Source / Commit | Size | Primary Result | Notes / Caveats |
 | --- | --- | ---: | --- | --- |
-| Release Verification (`verify:release`) | `426f964` (`v1.5.2`) | 9 gates | `9/9 PASS` | `2,480/2,480` offline tests, `0` TODOs, `12 handcrafted adversarial cases, all detected`, `3/3` official examples (`100/A+`), `81` site files parity, `113` reproducible files (`0` mismatches), `0` CycloneDX SBOM drift |
+| Release Verification (`verify:release`) | `231bd03` (`v1.5.2`) | 9 gates | `9/9 PASS` | `2,485/2,485` offline tests, `0` TODOs, `12 handcrafted adversarial cases, all detected`, `3/3` official examples (`100/A+`), `81` site files parity, `113` reproducible files (`0` mismatches), `0` CycloneDX SBOM drift |
 | Official Stage 1 Conformance | `cognizant-ai-labs/agentic-web` `0.2.3` (`check_site.mjs`, Chrome 159) | 22 file checks + P1-P6 | Live `PASS` | `P1/P3/P4/P5/P6 PASS`; **`P2` skipped without `CONFORMANCE_OTARI_API_KEY`** |
 | Curated Internal Static Eval | `docs/EVAL_REPORT.md` | 34 cases | `TP 20 / FP 0 / TN 14 / FN 0` | Baseline was `19 / 1 / 13 / 1` |
 | Untuned Static Holdout (Frozen) | `docs/HOLDOUT_EVAL_REPORT.md` (`68af474`) | 30 cases | `TP 13 / FP 0 / TN 15 / FN 2` (F1 `92.9%`, FPR `0.0%`) | Known FNs: `M01` (delimiter override), `M06` (cross-sentence coreference). `M10` caveat: `Unresolved HOCON substitution variable(s)`. 14-file ES import closure SHA-256 pinned |
