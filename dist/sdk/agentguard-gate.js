@@ -803,3 +803,76 @@ export function checkPeerRecall(peerUrl, recallList = []) {
     evaluatedAt: new Date().toISOString(),
   };
 }
+
+async function sha256Hex(text) {
+  const enc = new TextEncoder().encode(String(text));
+  if (globalThis.crypto && globalThis.crypto.subtle && typeof globalThis.crypto.subtle.digest === "function") {
+    const buf = await globalThis.crypto.subtle.digest("SHA-256", enc);
+    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  throw new Error("WebCrypto SHA-256 unavailable for audit log hashing.");
+}
+
+function serializeAuditPayload(entry) {
+  return JSON.stringify({
+    seq: entry.seq,
+    timestamp: entry.timestamp,
+    sessionId: entry.sessionId,
+    agentId: entry.agentId,
+    policyVersion: entry.policyVersion,
+    stage: entry.stage,
+    decision: entry.decision,
+    violationRules: entry.violationRules,
+    prevHash: entry.prevHash,
+  });
+}
+
+export function createRuntimeAuditLog(options = {}) {
+  const sessionId = String(options.sessionId || "default-session");
+  const agentId = String(options.agentId || "unknown-agent");
+  const policyVersion = String(options.policyVersion || "v1.5.1");
+  const entries = [];
+
+  return {
+    async record(stage, result = {}) {
+      const prevHash = entries.length === 0 ? "GENESIS" : entries[entries.length - 1].entryHash;
+      const violationRules = Array.isArray(result.violations)
+        ? result.violations.map((v) => String(v?.rule || "UNKNOWN"))
+        : [];
+      const entry = {
+        seq: entries.length,
+        timestamp: result.evaluatedAt || new Date().toISOString(),
+        sessionId,
+        agentId,
+        policyVersion,
+        stage: String(stage || "unknown"),
+        decision: String(result.decision || "UNKNOWN"),
+        violationRules,
+        prevHash,
+      };
+      entry.entryHash = await sha256Hex(serializeAuditPayload(entry));
+      entries.push(entry);
+      return { ...entry, violationRules: [...entry.violationRules] };
+    },
+
+    getEntries() {
+      return entries.map((e) => ({ ...e, violationRules: [...e.violationRules] }));
+    },
+
+    async verifyIntegrity() {
+      let expectedPrev = "GENESIS";
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        if (e.seq !== i || e.prevHash !== expectedPrev) {
+          return { valid: false, brokenAt: i, length: entries.length, reason: "chain_linkage_mismatch" };
+        }
+        const expectedHash = await sha256Hex(serializeAuditPayload(e));
+        if (e.entryHash !== expectedHash) {
+          return { valid: false, brokenAt: i, length: entries.length, reason: "entry_hash_mismatch" };
+        }
+        expectedPrev = e.entryHash;
+      }
+      return { valid: true, brokenAt: null, length: entries.length, reason: null };
+    },
+  };
+}
