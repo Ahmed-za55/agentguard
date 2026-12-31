@@ -114,8 +114,9 @@ test("v1.2.5 honest informational transparency notes", async (t) => {
     assert.ok(note, "expected an informational visibility note");
     assert.match(note.evidence, /could not read 1 actions\.register/);
     assert.match(note.evidence, /zero parsed actions does not establish/);
-    assert.equal(importedDefinition.score, visibleDefinition.score);
-    assert.equal(importedDefinition.bridgeAudit.findings.some((finding) => finding.title.includes("BRIDGE-05")), false);
+    assert.equal(importedDefinition.bridgeAudit.analysisIncomplete, true);
+    assert.equal(importedDefinition.bridgeAudit.findings.some((finding) => finding.title.includes("BRIDGE-05")), true);
+    assert.ok(importedDefinition.score <= visibleDefinition.score);
   });
 
   await t.test("successful cross-origin browser fetch with hidden header is informational and non-penalizing", async () => {
@@ -179,7 +180,7 @@ test("v1.2.5 honest informational transparency notes", async (t) => {
 
     assert.equal(clean.score, 100);
     assert.equal(clean.findings.some((finding) => finding.severity === "critical" || finding.severity === "high"), false);
-    assert.equal(harbor.score, 100);
-    assert.equal(harbor.grade, "A+");
+    assert.equal(harbor.score, 56);
+    assert.equal(harbor.bridgeAudit.writeLeakDetected, true);
   });
 });

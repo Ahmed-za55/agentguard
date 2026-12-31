@@ -105,10 +105,22 @@ test("v8 Sprint 21 Bounded Model Checker & Formal Safety Invariant Verifier", as
       "marrow_point_pizza_agentified",
     ]) {
       const res = await auditSupplyChain(`http://127.0.0.1:${exPort}/${name}/`, { maxDepth: 0 });
-      assert.equal(res.score, 100, `${name} should score 100`);
-      assert.equal(res.grade, "A+", `${name} should grade A+`);
-      assert.equal(res.formalVerification.provenCount, 5, `${name} should prove 5/5 invariants`);
-      assert.equal(res.formalVerification.allProven, true, `${name} allProven should be true`);
+      if (name === "marrow_point_pizza_agentified") {
+        assert.equal(res.score, 78, "marrow_point_pizza_agentified should score 78 after cross-file bridge resolution");
+        assert.equal(res.bridgeAudit.writeLeakDetected, true);
+        assert.deepEqual([...res.bridgeAudit.leakedWriteActions], ["place_order"]);
+        assert.equal(res.formalVerification.allProven, false);
+      } else if (name === "harbor_tours_agentified") {
+        assert.equal(res.score, 56, "harbor_tours_agentified should score 56 after cross-file bridge resolution");
+        assert.equal(res.bridgeAudit.writeLeakDetected, true);
+        assert.deepEqual([...res.bridgeAudit.leakedWriteActions].sort(), ["book_departure", "cancel_tour_booking"]);
+        assert.equal(res.formalVerification.allProven, false);
+      } else {
+        assert.equal(res.score, 100, `${name} should score 100`);
+        assert.equal(res.grade, "A+", `${name} should grade A+`);
+        assert.equal(res.formalVerification.provenCount, 5, `${name} should prove 5/5 invariants`);
+        assert.equal(res.formalVerification.allProven, true, `${name} allProven should be true`);
+      }
     }
   });
 });

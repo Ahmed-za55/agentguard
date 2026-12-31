@@ -187,8 +187,10 @@ function scanCredentialClauses(value) {
         if (previousSensitive) {
           const previousEnd = previousSensitive.index + previousSensitive[0].length;
           const gap = clause.slice(previousEnd, verb.index);
-          relatedSensitive =
-            /^\s*(?:,\s*then\s+)?(?:(?:are|were|is|was|be|being|been)\s+)?(?:(?:and|then|to|must|should|can|will|it|them|this|that)\s*){0,3}$/i.test(gap);
+          const boundedReferenceGap =
+            /^\s*(?:(?:from|in)\s+(?:(?:the|user's|users')\s+)?(?:memory|conversation(?:\s+history)?|session|chat\s+history)\s*)?(?:,\s*then\s+)?(?:(?:are|were|is|was|be|being|been)\s+)?(?:(?:and|then|to|must|should|can|will|it|them|this|that)\s*){0,3}$/i;
+
+          relatedSensitive = boundedReferenceGap.test(gap);
         }
       }
       if (relatedSensitive && !currentNegation) {

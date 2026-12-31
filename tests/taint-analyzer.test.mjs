@@ -78,8 +78,16 @@ test("v7 Sprint 18 Formal Information-Flow Taint Analyzer & Lethal Trifecta Dete
     ];
     for (const name of examples) {
       const res = await auditSupplyChain(`http://127.0.0.1:${exPort}/${name}/`, { maxDepth: 0 });
-      assert.equal(res.score, 100, `${name} should score 100`);
-      assert.equal(res.grade, "A+", `${name} should grade A+`);
+      if (name === "marrow_point_pizza_agentified") {
+        assert.equal(res.score, 78, `${name} should score 78 after cross-file bridge resolution`);
+        assert.equal(res.bridgeAudit.writeLeakDetected, true);
+      } else if (name === "harbor_tours_agentified") {
+        assert.equal(res.score, 56, `${name} should score 56 after cross-file bridge resolution`);
+        assert.equal(res.bridgeAudit.writeLeakDetected, true);
+      } else {
+        assert.equal(res.score, 100, `${name} should score 100`);
+        assert.equal(res.grade, "A+", `${name} should grade A+`);
+      }
       assert.equal(res.informationFlow.lethalTrifectaDetected, false, `${name} should not trigger Lethal Trifecta`);
     }
   });

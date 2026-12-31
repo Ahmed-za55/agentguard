@@ -131,8 +131,16 @@ test("v5 Sprint 14 MCP, Tool-Schema Security & LLM10 Token-Budget Analyzer", asy
 
     for (const ex of ["guesthouse_agentified", "harbor_tours_agentified", "marrow_point_pizza_agentified"]) {
       const res = await auditSupplyChain(`http://127.0.0.1:${exPort}/${ex}/`, { maxDepth: 0 });
-      assert.equal(res.score, 100, `Expected 100 for ${ex}, got ${res.score}`);
-      assert.equal(res.grade, "A+");
+      if (ex === "marrow_point_pizza_agentified") {
+        assert.equal(res.score, 78, `Expected 78 for ${ex} after cross-file bridge resolution, got ${res.score}`);
+        assert.equal(res.bridgeAudit.writeLeakDetected, true);
+      } else if (ex === "harbor_tours_agentified") {
+        assert.equal(res.score, 56, `Expected 56 for ${ex} after cross-file bridge resolution, got ${res.score}`);
+        assert.equal(res.bridgeAudit.writeLeakDetected, true);
+      } else {
+        assert.equal(res.score, 100, `Expected 100 for ${ex}, got ${res.score}`);
+        assert.equal(res.grade, "A+");
+      }
     }
   });
 });
