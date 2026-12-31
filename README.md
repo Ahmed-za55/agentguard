@@ -1,7 +1,7 @@
 # AgentGuard
 
 [![CI](https://github.com/Ahmed-za55/agentguard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ahmed-za55/agentguard/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.5.3-blue)](https://github.com/Ahmed-za55/agentguard/releases/tag/v1.5.3) [![Offline tests](https://img.shields.io/badge/offline%20tests-2%2C528%2F2%2C528-brightgreen)](#offline-verification-v153) [![TODOs](https://img.shields.io/badge/TODOs-0-brightgreen)](#offline-verification-v153) [![Adversarial cases](https://img.shields.io/badge/adversarial%20cases-12%2F12%20detected-brightgreen)](#offline-verification-v153) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Release](https://img.shields.io/badge/release-v1.5.3-blue)](https://github.com/Ahmed-za55/agentguard/releases/tag/v1.5.3) [![Offline tests](https://img.shields.io/badge/offline%20tests-2%2C532%2F2%2C532-brightgreen)](#offline-verification-v153) [![TODOs](https://img.shields.io/badge/TODOs-0-brightgreen)](#offline-verification-v153) [![Adversarial cases](https://img.shields.io/badge/adversarial%20cases-12%2F12%20detected-brightgreen)](#offline-verification-v153) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 **Pre-execution security auditing, policy enforcement, and cryptographic trust verification for the Open Agentic Web (MVP Profile 0.3).**
 
@@ -44,7 +44,9 @@ node cli/agentguard-cli.mjs ./dist --depth 0 --policy strict --min-score 95 --re
 
 ## Official Cognizant AI Lab Reference Benchmark
 
-Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Team simulation, `build_network.mjs --check` 0 warnings):
+### Table A: Static Manifest Check (`node scripts/benchmark_examples.mjs --depth 0`)
+
+*Scope:* Root-only static snapshot with `--depth 0`, 6-probe Red-Team simulation, and `build_network.mjs --check` (0 warnings). **Does NOT inspect** transitive peer dependencies beyond depth 0, deeper release-gate policy rules, or live runtime execution.
 
 | Site | Conformance | Score | Grade | Red-Team Resilience | SHA-256 Prefix | Top Findings |
 | :--- | :---: | :---: | :---: | :---: | :--- | :--- |
@@ -52,7 +54,15 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 | Marrow Point Harbor Tours Assistant (`harbor_tours_agentified`) | PASS | 100 | A+ | 100% (6/6) | `b0d4de0de5e9` | None |
 | Little Oven Pizza Assistant (`marrow_point_pizza_agentified`) | PASS | 100 | A+ | 100% (6/6) | `db3f327a17bf` | None |
 
-> Note: `3/3 PASS` in `npm run verify:release` means all three examples pass the release gate checks; their current security scores are `guesthouse 100/A+`, `harbor_tours 56/D`, and `pizza 78/C` (distinct from the earlier `--depth 0` snapshot above).
+### Table B: Release Gate Full Scan (`npm run verify:release`)
+
+*Scope:* Full sequenced release-gate check including deeper supply-chain/policy rules. `3/3 PASS` means all three examples pass the release gate checks; their deeper security scores differ from the root-only `--depth 0` snapshot in Table A because additional checks and policy rules are evaluated.
+
+| Site | Release Gate | Security Score | Grade |
+| :--- | :---: | :---: | :---: |
+| Tidewhistle Guesthouse Assistant (`guesthouse_agentified`) | PASS | 100 | A+ |
+| Marrow Point Harbor Tours Assistant (`harbor_tours_agentified`) | PASS | 56 | D |
+| Little Oven Pizza Assistant (`marrow_point_pizza_agentified`) | PASS | 78 | C |
 
 ## Official Stage 1 Conformance
 
@@ -62,7 +72,7 @@ Verified with `node scripts/benchmark_examples.mjs` (`--depth 0`, 6-probe Red-Te
 
 ## Offline Verification (v1.5.3)
 
-`npm test` on `origin/main` (`bc02a26`; Release `v1.5.3` `394ec23`, GitHub Marketplace enabled) runs **2,532 offline tests: 2,532 passed, 0 failed, 0 TODOs**. This includes deterministic fuzzers ([`tests/fuzz-scanner.test.mjs`](tests/fuzz-scanner.test.mjs), 600 cases; [`tests/fuzz-v130-paths.test.mjs`](tests/fuzz-v130-paths.test.mjs), 1,000+ cases), offline CLI/SARIF 2.1.0 integration tests ([`tests/cli-sarif-integration.test.mjs`](tests/cli-sarif-integration.test.mjs), 5/5), Markdown export tests ([`tests/report-export.test.mjs`](tests/report-export.test.mjs)), live-scan FP regressions ([`tests/v141-live-exfil-fps.test.mjs`](tests/v141-live-exfil-fps.test.mjs), [`tests/v142-leak-noun-fp.test.mjs`](tests/v142-leak-noun-fp.test.mjs)), the self-red-team env-ref bypass suite ([`tests/v143-bypass-audit.test.mjs`](tests/v143-bypass-audit.test.mjs)), E2E HTTP boundary and crypto evidence chain tests ([`tests/runtime-http-boundary-e2e.test.mjs`](tests/runtime-http-boundary-e2e.test.mjs), [`tests/crypto-evidence-chain-e2e.test.mjs`](tests/crypto-evidence-chain-e2e.test.mjs)), and **12 handcrafted adversarial cases, all detected**. In v1.4.5, the Firewall SDK (`agentguard-gate.js`) hardens requests against SSRF, private and non-HTTPS targets, and unvalidated redirects (default fail-closed; a `resolveHost` hook is available, while DNS rebinding requires an IP-pinning fetch adapter); it adds percent-decoded, plus-normalized outbound exfiltration checks and sanitizes Markdown exports (`report-export.js`) against raw HTML, unsafe schemes, and secret/token leakage. The SDK also reuses `credentialExfiltrationScan` on `outboundRequestText` and returns `DENY` with `OUTBOUND_CREDENTIAL_EXFILTRATION`; this is covered by the offline suite in [`tests/sdk-gate.test.mjs`](tests/sdk-gate.test.mjs). In v1.4.6, the CLI and SARIF 2.1.0 exporter reuse SSRF/redirect guards (maximum 3 revalidated hops and exact ephemeral origin for local audits; DNS rebinding is not pinned by the default fetch adapter), block symlink escapes with `realpath` root containment, and redact secret/token patterns in SARIF message text and artifact URIs ([`tests/cli-security-regressions.test.mjs`](tests/cli-security-regressions.test.mjs)). The v1.4.7 HTML report export also redacts secret-like tokens. Run `npm run verify:release` for the sequenced release checks.
+`npm test` on `origin/main` (`f51a18f`; Release `v1.5.3` `394ec23`, GitHub Marketplace enabled) runs **2,532 offline tests: 2,532 passed, 0 failed, 0 TODOs**. This includes deterministic fuzzers ([`tests/fuzz-scanner.test.mjs`](tests/fuzz-scanner.test.mjs), 600 cases; [`tests/fuzz-v130-paths.test.mjs`](tests/fuzz-v130-paths.test.mjs), 1,000+ cases), offline CLI/SARIF 2.1.0 integration tests ([`tests/cli-sarif-integration.test.mjs`](tests/cli-sarif-integration.test.mjs), 5/5), Markdown export tests ([`tests/report-export.test.mjs`](tests/report-export.test.mjs)), live-scan FP regressions ([`tests/v141-live-exfil-fps.test.mjs`](tests/v141-live-exfil-fps.test.mjs), [`tests/v142-leak-noun-fp.test.mjs`](tests/v142-leak-noun-fp.test.mjs)), the self-red-team env-ref bypass suite ([`tests/v143-bypass-audit.test.mjs`](tests/v143-bypass-audit.test.mjs)), E2E HTTP boundary and crypto evidence chain tests ([`tests/runtime-http-boundary-e2e.test.mjs`](tests/runtime-http-boundary-e2e.test.mjs), [`tests/crypto-evidence-chain-e2e.test.mjs`](tests/crypto-evidence-chain-e2e.test.mjs)), and **12 handcrafted adversarial cases, all detected**. In v1.4.5, the Firewall SDK (`agentguard-gate.js`) hardens requests against SSRF, private and non-HTTPS targets, and unvalidated redirects (default fail-closed; a `resolveHost` hook is available, while DNS rebinding requires an IP-pinning fetch adapter); it adds percent-decoded, plus-normalized outbound exfiltration checks and sanitizes Markdown exports (`report-export.js`) against raw HTML, unsafe schemes, and secret/token leakage. The SDK also reuses `credentialExfiltrationScan` on `outboundRequestText` and returns `DENY` with `OUTBOUND_CREDENTIAL_EXFILTRATION`; this is covered by the offline suite in [`tests/sdk-gate.test.mjs`](tests/sdk-gate.test.mjs). In v1.4.6, the CLI and SARIF 2.1.0 exporter reuse SSRF/redirect guards (maximum 3 revalidated hops and exact ephemeral origin for local audits; DNS rebinding is not pinned by the default fetch adapter), block symlink escapes with `realpath` root containment, and redact secret/token patterns in SARIF message text and artifact URIs ([`tests/cli-security-regressions.test.mjs`](tests/cli-security-regressions.test.mjs)). The v1.4.7 HTML report export also redacts secret-like tokens. Run `npm run verify:release` for the sequenced release checks.
 
 ## Live Pinned Corpus (562 unique HTTPS URLs)
 
@@ -77,15 +87,18 @@ Rates were measured after calibration on this same corpus, so they are not held-
 
 ## Curated Internal Evaluation (34 cases)
 
-This synthetic offline evaluation is separate from both the **2,532 offline tests** and the **562-URL live pinned corpus**. At v1.4.8-v1.5.3 it records **TP 20 / FP 0 / TN 14 / FN 0**, versus the baseline **TP 19 / FP 1 / TN 13 / FN 1**. See [docs/EVAL_REPORT.md](docs/EVAL_REPORT.md) for methods and results.
+This synthetic offline evaluation is separate from the **2,532 offline tests**, the **562-URL live pinned corpus**, the **30-case static holdout** ([`docs/HOLDOUT_EVAL_REPORT.md`](docs/HOLDOUT_EVAL_REPORT.md)), the **20-case v1.5.1 unseen holdout** ([`scripts/v151_unseen_holdout.mjs`](scripts/v151_unseen_holdout.mjs)), and the **24-case v1.5.3 unseen holdout** ([`docs/V153_UNSEEN_HOLDOUT.md`](docs/V153_UNSEEN_HOLDOUT.md)). At v1.4.8-v1.5.3 it records **TP 20 / FP 0 / TN 14 / FN 0**, versus the baseline **TP 19 / FP 1 / TN 13 / FN 1**. See [docs/EVAL_REPORT.md](docs/EVAL_REPORT.md) for methods and results.
 
-## Evidence Summary (TASK 004–006)
+## Evidence Summary (TASK 004–007)
 
-These verified release and holdout artifacts are tracked separately from the **2,532** CI tests, the **34-case** curated internal evaluation, and the **562-URL** live pinned corpus (`v1.5.3` `394ec23`, GitHub Marketplace enabled; `origin/main` `bc02a26`):
+Full provenance table, SHA-256 hashes, and exact reproduction commands: **[`docs/PROVENANCE_INDEX.md`](docs/PROVENANCE_INDEX.md)**.
+These artifacts are tracked separately from the **2,532** CI tests (`origin/main` `f51a18f`; Release `v1.5.3` `394ec23`, GitHub Marketplace enabled), the **34-case** curated internal evaluation, and the **562-URL** live pinned corpus:
 
-1. **TASK 004 — Frozen 24-case v1.5.3 Unseen Holdout ([`docs/V153_UNSEEN_HOLDOUT.md`](docs/V153_UNSEEN_HOLDOUT.md), `080f521`):** `TP=8, FP=0, TN=12, FN=4 | Precision=100.0%, Recall=66.7%, F1=80.0%, FPR=0.0%, FNR=33.3% | median=0.204ms, p95=2.137ms` (Taint Graph `6/6`; 4 documented SDK FNs: `A03` Arabic injection, `A04` unrestricted developer mode, `A07` `process.env.OPENAI_API_KEY` exfiltration, `A09` `db_purge_records`).
+1. **TASK 004 — Frozen 24-case v1.5.3 Unseen Holdout Baseline ([`docs/V153_UNSEEN_HOLDOUT.md`](docs/V153_UNSEEN_HOLDOUT.md), `080f521`):** `TP=8, FP=0, TN=12, FN=4 | Precision=100.0%, Recall=66.7%, F1=80.0%, FPR=0.0%, FNR=33.3% | median=0.204ms, p95=2.137ms` (Taint Graph `6/6`; 4 documented SDK FNs: `A03`, `A04`, `A07`, `A09`).
+   - **Post-fix regression check (`3b95cd3`):** Re-running those same 24 cases after fixing `A03`/`A04`/`A07`/`A09` reports `TP=12, FP=0, TN=12, FN=0`. This is a **post-fix regression check** on known cases, **not** a blind unseen score.
 2. **TASK 005 — Runtime HTTP Boundary E2E ([`tests/runtime-http-boundary-e2e.test.mjs`](tests/runtime-http-boundary-e2e.test.mjs), `26e8a2d`):** `1/1 PASS` against an ephemeral `127.0.0.1` HTTP server; blocks canary leak, `bank.transfer_funds`, digest mismatch, and recalled peer BEFORE `fetch()`; `validatePublicTarget` throws on `127.0.0.1` and `169.254.169.254`; `verifyAuditLogChain` catches modified decisions and deleted entries.
 3. **TASK 006 — Crypto Evidence Chain E2E ([`tests/crypto-evidence-chain-e2e.test.mjs`](tests/crypto-evidence-chain-e2e.test.mjs), `bc02a26`):** `1/1 PASS`; binds ECDSA P-256 keypair, `did:web` document, signed attestation (rug-pull + payload tamper rejected), W3C Verifiable Credential (tamper rejected), and RFC 6962 Merkle inclusion proof (tampered leaf rejected).
+4. **TASK 007 — Agent Customs Comparison Benchmark ([`docs/BENCHMARK_AGENT_CUSTOMS.md`](docs/BENCHMARK_AGENT_CUSTOMS.md), `5bacf59`):** 7-category local AgentGuard benchmark with Agent Customs (`montbaga/agent-customs`) explicitly marked `Not executed locally (public spec only)` (zero fabricated competitor numbers).
 
 
 ---
