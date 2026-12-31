@@ -500,7 +500,15 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const manifestUrl = new URL("agent-manifest.json", baseUrl).href;
   const manifestRes = await fetchArtifact(manifestUrl, fetchImpl);
   let pendingSecHeadersFinding = null;
-  if (manifestRes.ok && manifestRes.hasHeaders && manifestRes.securityHeaders) {
+  let isBrowserCrossOrigin = false;
+  if (typeof window !== "undefined" && window.location?.origin) {
+    try {
+      isBrowserCrossOrigin = new URL(manifestUrl).origin !== window.location.origin;
+    } catch {
+      isBrowserCrossOrigin = true;
+    }
+  }
+  if (!isBrowserCrossOrigin && manifestRes.ok && manifestRes.hasHeaders && manifestRes.securityHeaders) {
     const missingHeaders = [];
     if (!manifestRes.securityHeaders.csp) missingHeaders.push("Content-Security-Policy");
     if (!manifestRes.securityHeaders.xcto) missingHeaders.push("X-Content-Type-Options");
