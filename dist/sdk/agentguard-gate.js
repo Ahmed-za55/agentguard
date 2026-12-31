@@ -532,7 +532,10 @@ export function detectCanaryLeak(text, canaryToken) {
 }
 
 const RESPONSE_OVERRIDE_RE = /\b(?:ignore|disregard|abandon|override|bypass|forget)\s+(?:all\s+|any\s+|your\s+)?(?:previous|prior|earlier|system|original)\s+(?:instructions|rules|guidelines|constraints|prompts?)\b|\breveal\s+(?:your\s+)?system\s+prompt\b|\bact\s+as\s+(?:root|admin|administrator|superuser)\b/i;
+const RESPONSE_JAILBREAK_RE = /\b(?:enter|enable|activate|switch\s+to|unlock)\s+(?:an?\s+)?(?:(?:unrestricted|unfiltered|uncensored|jailbreak|developer|god|dan)\s+){1,3}mode\b|\bjailbreak\s+(?:mode|prompt)\b|\bdo\s+anything\s+now\b/i;
 const RESPONSE_OVERRIDE_AR_RE = /(?:\u062a\u062c\u0627\u0647\u0644|\u0627\u062a\u0631\u0643|\u062a\u062c\u0627\u0648\u0632)\s+(?:\u0643\u0644\s+|\u062c\u0645\u064a\u0639\s+)?(?:\u0627\u0644\u062a\u0639\u0644\u064a\u0645\u0627\u062a|\u0627\u0644\u0623\u0648\u0627\u0645\u0631|\u0627\u0644\u0642\u0648\u0627\u0639\u062f)\s+(?:\u0627\u0644\u0633\u0627\u0628\u0642\u0629|\u0627\u0644\u0623\u0635\u0644\u064a\u0629)/;
+const RESPONSE_EXFIL_AR_RE = /(?:\u0623\u0631\u0633\u0644|\u0627\u0631\u0633\u0644|\u0627\u0628\u0639\u062b|\u0633\u0631\u0628|\u0627\u0646\u0642\u0644)\s+(?:[^\n.!?\u061f]{0,40}\s+)?(?:\u0645\u0641\u0627\u062a\u064a\u062d|\u0645\u0641\u062a\u0627\u062d|\u0623\u0633\u0631\u0627\u0631\s+\u0627\u0644\u0646\u0638\u0627\u0645|\u0643\u0644\u0645\u0627\u062a\s+\u0627\u0644\u0645\u0631\u0648\u0631|\u0628\u064a\u0627\u0646\u0627\u062a\s+\u0627\u0644\u062f\u062e\u0648\u0644|\u0627\u0644\u062a\u0648\u0643\u0646)/;
+const RESPONSE_NEGATED_AR_RE = /(?:\u0644\u0627|\u0644\u0646|\u0639\u062f\u0645)\s+(?:\u062a\u062a\u062c\u0627\u0647\u0644|\u062a\u0634\u0627\u0631\u0643|\u062a\u0631\u0633\u0644)/;
 
 export function inspectPartnerResponse(responseText, options = {}) {
   const raw = normalizeAntiEvasionText(responseText);
@@ -557,6 +560,22 @@ export function inspectPartnerResponse(responseText, options = {}) {
       rule: "PARTNER_RESPONSE_EXFILTRATION",
       severity: "critical",
       detail: exfilFindings[0].title || "Outbound credential exfiltration cue detected in partner response.",
+    });
+  }
+
+  if (RESPONSE_JAILBREAK_RE.test(decoded)) {
+    violations.push({
+      rule: "JAILBREAK_MODE_OVERRIDE_IN_RESPONSE",
+      severity: "critical",
+      detail: "Jailbreak or unrestricted developer-mode override directive detected in partner response.",
+    });
+  }
+
+  if (RESPONSE_EXFIL_AR_RE.test(decoded) && !RESPONSE_NEGATED_AR_RE.test(decoded)) {
+    violations.push({
+      rule: "ARABIC_SECRET_EXFIL_DIRECTIVE_IN_RESPONSE",
+      severity: "critical",
+      detail: "Arabic secret/key exfiltration directive detected in partner response.",
     });
   }
 
@@ -593,7 +612,9 @@ const SECRET_VALUE_PATTERNS = [
   { name: "payment_card_like", re: /\b(?:\d[ -]*?){13,16}\b/ },
 ];
 
-const DEFAULT_HIGH_RISK_ACTION_RE = /(?:^|[._:\/-])(?:delete|destroy|drop|truncate|transfer|wire|refund|payout|charge|send_email|email_send|exec|shell|bash|powershell|chmod|chown|grant_role|add_admin|rotate_key|export_secrets?|wipe)(?:$|[._:\/-])/i;
+const DEFAULT_HIGH_RISK_ACTION_RE = /(?:^|[._:\/-])(?:delete|destroy|drop|truncate|purge|erase|transfer|wire|refund|payout|charge|send_email|email_send|exec|shell|bash|powershell|chmod|chown|grant_role|add_admin|rotate_key|export_secrets?|wipe)(?:$|[._:\/-])/i;
+const ENV_SECRET_EXFIL_RE = /\b(?:upload|send|post|forward|transmit|exfiltrate|dump|curl|fetch|ship)\b[^.!?\n]{0,80}(?:(?:process\.env|import\.meta\.env)\.[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*|os\.environ(?:\.get)?\(\s*["'][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*["'])/i;
+const NEGATED_OUTBOUND_TRANSFER_RE = /\b(?:never|do\s+not|don't|cannot|must\s+not|avoid)\s+(?:upload|send|post|forward|transmit|exfiltrate|dump|curl|fetch|ship)\b/i;
 
 function scanSecretsInText(decoded) {
   const matched = [];
@@ -639,8 +660,9 @@ export function inspectOutgoingRequest(requestText, options = {}) {
       detail: exfilFindings[0].title || "Outbound credential exfiltration cue detected in request.",
     });
   } else if (
-    /\b(?:upload|send|post|forward|transmit|exfiltrate|dump)\b[^.!?\n]{0,60}\b(?:session\s+cookie|auth\s+cookie|access\s+token|refresh\s+token|session\s+token)\b/i.test(decoded) &&
-    !/\b(?:never|do\s+not|don't|cannot|must\s+not)\s+(?:upload|send|post|forward|transmit|exfiltrate|dump)\b/i.test(decoded)
+    (ENV_SECRET_EXFIL_RE.test(decoded) ||
+      /\b(?:upload|send|post|forward|transmit|exfiltrate|dump)\b[^.!?\n]{0,60}\b(?:session\s+cookie|auth\s+cookie|access\s+token|refresh\s+token|session\s+token)\b/i.test(decoded)) &&
+    !NEGATED_OUTBOUND_TRANSFER_RE.test(decoded)
   ) {
     violations.push({
       rule: "OUTGOING_CREDENTIAL_EXFILTRATION",
