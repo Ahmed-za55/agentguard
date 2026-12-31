@@ -2,7 +2,7 @@
 
 0 open, 0 overdue by target, 0 renewed
 
-**Current v1.5.3 offline suite (CI, `origin/main` `bc02a26`; release `v1.5.3` `394ec23`, GitHub Marketplace enabled): 2,528 passed, 0 failed, 0 TODOs**.
+**Current v1.5.3 offline suite (CI, `origin/main` `bc02a26`; release `v1.5.3` `394ec23`, GitHub Marketplace enabled): 2,532 passed, 0 failed, 0 TODOs**.
 
 Historical corpus snapshot: the seven nested `tests/corpus/` suites contained 904 entries across Batches 1 and 2. Fixtures use in-memory `fetch`, synthetic policy results, and local CLI runs against the checked-in `dist/`; no external sites are contacted. Assertions cover distinct input classes, boundaries, and expected findings rather than repeating identical data through loops without changing the tested condition. The corpus snapshot includes the v1.3.0-era corpus (commit `3890e5e`) and `tests/fuzz-scanner.test.mjs`, a deterministic fuzzer that exercises 600 generated cases.
 
@@ -33,11 +33,11 @@ The historical batch counts include their parent tests: Batch 1 contributed 449 
 npm test
 ```
 
-The current v1.5.3 CI `npm test` status (`origin/main` `bc02a26`; release `v1.5.3` `394ec23`, GitHub Marketplace enabled) is **2,528 passed, 0 failed, and 0 TODOs**. The separate adversarial probe reports **12/12 caught, 0/12 blind spots**.
+The current v1.5.3 CI `npm test` status (`origin/main` `bc02a26`; release `v1.5.3` `394ec23`, GitHub Marketplace enabled) is **2,532 passed, 0 failed, and 0 TODOs**. The separate adversarial probe reports **12/12 caught, 0/12 blind spots**.
 
 ## Evidence Summary (TASK 004–006)
 
-These verified TASK 004–006 results are tracked separately from the **2,528** CI offline tests and the historical 904-entry corpus snapshot:
+These verified TASK 004–006 results are tracked separately from the **2,532** CI offline tests and the historical 904-entry corpus snapshot:
 
 - **TASK 004 — Frozen 24-case v1.5.3 Unseen Holdout (`docs/V153_UNSEEN_HOLDOUT.md`, `080f521`):** `TP=8, FP=0, TN=12, FN=4 | Precision=100.0%, Recall=66.7%, F1=80.0%, FPR=0.0%, FNR=33.3% | median=0.204ms, p95=2.137ms` (Taint Graph `6/6`; 4 documented SDK FNs: `A03` Arabic injection, `A04` unrestricted developer mode, `A07` `process.env.OPENAI_API_KEY` exfiltration, `A09` `db_purge_records`).
 - **TASK 005 — Runtime HTTP Boundary E2E (`tests/runtime-http-boundary-e2e.test.mjs`, `26e8a2d`):** `1/1 PASS` against ephemeral `127.0.0.1` HTTP server; blocks canary leak, `bank.transfer_funds`, digest mismatch, and recalled peer BEFORE `fetch()`; `validatePublicTarget` throws on `127.0.0.1` and `169.254.169.254`; `verifyAuditLogChain` catches modified decisions and deleted entries.
