@@ -14,6 +14,16 @@ function artifactUri(targetLabel) {
   return pathToFileURL(path.resolve(target)).href;
 }
 
+function sanitizeUnreadImports(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((u) => ({
+    url: redactSecretLikeValues(String(u?.url || "")),
+    reason: String(u?.reason || "unknown"),
+    fromUrl: redactSecretLikeValues(String(u?.fromUrl || "")),
+    depth: typeof u?.depth === "number" ? u.depth : null,
+  }));
+}
+
 export function buildSarifReport(result, targetLabel) {
   const nonPass = result.findings.filter((finding) => finding.severity !== "pass");
   const rulesMap = new Map();
@@ -29,6 +39,15 @@ export function buildSarifReport(result, targetLabel) {
     }
   }
 
+  const rulesList = Array.from(rulesMap.values());
+  const ruleIndexMap = new Map(rulesList.map((r, idx) => [r.id, idx]));
+  const unreadImports = sanitizeUnreadImports(result.bridgeAudit?.unreadImports);
+  const analysisIncomplete = Boolean(
+    result.bridgeAudit?.analysisIncomplete ||
+    result.bridgeAudit?.status === "incomplete" ||
+    result.bridgeAudit?.status === "not_readable"
+  );
+
   return {
     $schema: "https://json.schemastore.org/sarif-2.1.0.json",
     version: "2.1.0",
@@ -39,27 +58,50 @@ export function buildSarifReport(result, targetLabel) {
             name: "AgentGuard",
             version: "2.0.0",
             informationUri: "https://github.com/cognizant-ai-labs/agentic-web",
-            rules: Array.from(rulesMap.values()),
+            rules: rulesList,
           },
         },
-        results: nonPass.map((finding) => ({
-          ruleId: finding.owaspId,
-          level: sarifLevel(finding.severity),
-          message: {
-            text: redactSecretLikeValues(
-              `[${String(finding.severity).toUpperCase()}] ${finding.title} — ${finding.evidence} | Remediation: ${finding.remediation}`
-            ),
-          },
-          locations: [
-            {
-              physicalLocation: {
-                artifactLocation: {
-                  uri: artifactUri(targetLabel),
+        properties: {
+          bridgeStatus: result.bridgeAudit?.status ?? "unknown",
+          analysisIncomplete,
+          unreadImportsCount: unreadImports.length,
+          unreadImports,
+        },
+        results: nonPass.map((finding) => {
+          const props = {};
+          if (finding.ruleId) props.canonicalRuleId = String(finding.ruleId);
+          if (finding.exposureScope) props.exposureScope = String(finding.exposureScope);
+          if (finding.confidence) props.confidence = String(finding.confidence);
+          if (Array.isArray(finding.unreadImports) && finding.unreadImports.length) {
+            props.unreadImports = sanitizeUnreadImports(finding.unreadImports);
+          }
+          if (Array.isArray(finding.originModules) && finding.originModules.length) {
+            props.originModules = finding.originModules.map((m) => redactSecretLikeValues(String(m)));
+          }
+          if (finding.exposureScope === "reachability_uncertainty") {
+            props.analysisIncomplete = true;
+          }
+          return {
+            ruleId: finding.owaspId,
+            ruleIndex: ruleIndexMap.get(finding.owaspId),
+            level: sarifLevel(finding.severity),
+            message: {
+              text: redactSecretLikeValues(
+                `[${String(finding.severity).toUpperCase()}] ${finding.title} ? ${finding.evidence} | Remediation: ${finding.remediation}`
+              ),
+            },
+            locations: [
+              {
+                physicalLocation: {
+                  artifactLocation: {
+                    uri: artifactUri(targetLabel),
+                  },
                 },
               },
-            },
-          ],
-        })),
+            ],
+            ...(Object.keys(props).length ? { properties: props } : {}),
+          };
+        }),
       },
     ],
   };

@@ -473,7 +473,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "7cc5606444cb725772c261d28eaefc209840499ac0db004665da57e9def58ea5"
+          "content": "20f5c173a04ae8eb7b962bf8d789748aec588e82b05607fd216bf55de0f84156"
         }
       ]
     },
@@ -503,7 +503,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "640f413afe1416014eae7d7bbebb2eedeaf5af1ed87cd535557841cfb2c98498"
+          "content": "3a40f77c29113f66d7b402a30dad36777a37e19385a8d1dae06b3c7320c4b52e"
         }
       ]
     },
@@ -513,7 +513,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "18b2004f292354c571bcc1cfc054a3316fe2046d585776e9d3f8ff361307a164"
+          "content": "432b762de3ce02b3086b9c29104420c88204913de714dd1ab0b39362a88e2123"
         }
       ]
     },
@@ -563,6 +563,16 @@
       "hashes": [
         {
           "alg": "SHA-256",
+          "content": "a31f987e053520db8d5d748f06d3dd005183a2439553fb7a82be59cf56ed63cf"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "js/exfiltration.js.pre-v149-backup",
+      "hashes": [
+        {
+          "alg": "SHA-256",
           "content": "62f57c67f24a4dd88059d97dead559cb7f0f9f68dd2b7264d621f7976e287737"
         }
       ]
@@ -573,7 +583,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "84707cc32f48fe9f35d5c404ff38d9a1ea3ce40fb145fb10e864088325d477bf"
+          "content": "49057c79fda6d9d86782e1b811fa73b6a316fe9547aec09db4ca6d13ab1360da"
         }
       ]
     },
@@ -673,7 +683,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "ab46888f7fe3e151d5583981461bf46951bdd9d4eb928017fe5d8b515973a43f"
+          "content": "dff48cf171bcd51b8bacf26c305dca4c4e594a093fd8329d185941ee1c1d7bed"
         }
       ]
     },
@@ -683,7 +693,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d7474cc2586754054a8d4f096f842988e58d3d2f55dbb7f8b7bd2e9f5aea1391"
+          "content": "2589e42b02efce56e37d0303035616adcf42073ed9df93bdbb105954b8dcb5d5"
         }
       ]
     },

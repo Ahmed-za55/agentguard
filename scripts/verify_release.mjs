@@ -124,11 +124,20 @@ await check("Adversarial probes", () => {
 await check("Official examples", () => {
   const output = outputOf(runNode("scripts/benchmark_examples.mjs"));
   const rows = output.split(/\r?\n/).filter((line) => /^\| .+ \| (?:PASS|FAIL) \| \d+ \| .+ \|/.test(line));
-  const passing = rows.filter((line) => /^\| .+ \| PASS \| 100 \| A\+ \|/.test(line));
-  if (rows.length !== 3 || passing.length !== 3) {
-    throw new Error(`expected 3/3 examples at PASS 100/A+; found ${passing.length}/${rows.length}`);
+  if (rows.length !== 3) {
+    throw new Error(`expected 3 official example rows; found ${rows.length}`);
   }
-  return `${passing.length}/3 PASS, 100/A+`;
+  const expected = [
+    ["guesthouse_agentified", /^\| .+\(`guesthouse_agentified`\) \| PASS \| 100 \| A\+ \|/],
+    ["harbor_tours_agentified", /^\| .+\(`harbor_tours_agentified`\) \| PASS \| 56 \| D \|/],
+    ["marrow_point_pizza_agentified", /^\| .+\(`marrow_point_pizza_agentified`\) \| PASS \| 78 \| C \|/],
+  ];
+  for (const [name, re] of expected) {
+    if (!rows.some((line) => re.test(line))) {
+      throw new Error(`unexpected official example result for ${name}`);
+    }
+  }
+  return "3/3 PASS (guesthouse 100/A+, harbor_tours 56/D, pizza 78/C)";
 });
 
 await check("Strict clean-agent policy", () => {

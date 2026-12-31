@@ -89,6 +89,17 @@ export function generateMarkdownReport(auditResult, policyEvaluation = null) {
     ["Grade", effectiveGrade],
     ["Policy mode", policyLabel],
     ["SHA-256 fingerprint", result.sha256],
+    ...(result.bridgeAudit
+      ? [
+          ["Bridge status", result.bridgeAudit.status ?? "unknown"],
+          [
+            "Analysis completeness",
+            result.bridgeAudit.analysisIncomplete || result.bridgeAudit.status === "incomplete" || result.bridgeAudit.status === "not_readable"
+              ? `INCOMPLETE (${Array.isArray(result.bridgeAudit.unreadImports) ? result.bridgeAudit.unreadImports.length : 0} unread imports)`
+              : "COMPLETE",
+          ],
+        ]
+      : []),
   ];
   const summary = MARKDOWN_SEVERITY_ORDER
     .map((severity) => `**${severity}:** ${severityCounts[severity]}`)
@@ -100,7 +111,11 @@ export function generateMarkdownReport(auditResult, policyEvaluation = null) {
         .filter((finding) => finding?.severity === severity)
         .map((finding) => {
           const ruleId = finding.owaspId || finding.ruleId;
-          return `| ${markdownCell(ruleId)} | ${markdownCell(severity)} | ${markdownCell(finding.title)} | ${markdownCell(truncateEvidence(redactSecretLikeValues(finding.evidence)))} | ${markdownCell(finding.remediation)} |`;
+          const tags = [finding.exposureScope, finding.confidence].filter(Boolean).join(", ");
+          const evText = tags
+            ? `[${tags}] ${truncateEvidence(redactSecretLikeValues(finding.evidence))}`
+            : truncateEvidence(redactSecretLikeValues(finding.evidence));
+          return `| ${markdownCell(ruleId)} | ${markdownCell(severity)} | ${markdownCell(finding.title)} | ${markdownCell(evText)} | ${markdownCell(finding.remediation)} |`;
         })
         .join("\n");
       return `### ${severity[0].toUpperCase()}${severity.slice(1)} (${severityCounts[severity]})\n\n| OWASP / Rule ID | Severity | Title | Evidence | Remediation |\n| --- | --- | --- | --- | --- |\n${rows}`;
@@ -231,7 +246,7 @@ export function generateExecutiveReportHtml(
         <td class="sev-${esc(f.severity)}"><strong>${esc(String(f.severity).toUpperCase())}</strong></td>
         <td><code>${esc(f.owaspId || "OAW-0.3")}</code></td>
         <td>${esc(f.title)}</td>
-        <td><code>${esc(f.evidence)}</code></td>
+        <td><code>${esc(f.evidence)}</code>${f.exposureScope || f.confidence ? `<div style="font-size:0.75rem;color:#475569;margin-top:0.2rem;">${[f.exposureScope, f.confidence].filter(Boolean).map(esc).join(" ? ")}</div>` : ""}</td>
         <td>${esc(f.remediation)}</td>
       </tr>`
     )
@@ -307,7 +322,9 @@ export function generateExecutiveReportHtml(
             r.bridgeAudit.hasBridge
               ? r.bridgeAudit.writeLeakDetected || r.bridgeAudit.unsafeSinkDetected
                 ? `<strong class="sev-critical">VIOLATION</strong> (${esc(r.bridgeAudit.leakedWriteActions?.join(", ") || "unsafe sink")})`
-                : `<strong class="sev-pass">VERIFIED</strong> (${esc(r.bridgeAudit.sharedActionsCount)} Read-Only Actions, 0 Write Leaks)`
+                : r.bridgeAudit.status === "not_readable" || r.bridgeAudit.status === "incomplete" || r.bridgeAudit.unreadableActions || r.bridgeAudit.unresolvedRegisterCount > 0 || (r.bridgeAudit.moduleStatus && r.bridgeAudit.moduleStatus !== "loaded")
+                  ? `<strong class="sev-medium">INCOMPLETE / UNREADABLE</strong> (${esc(r.bridgeAudit.moduleStatus || r.bridgeAudit.status)})`
+                  : `<strong class="sev-pass">VERIFIED</strong> (${esc(r.bridgeAudit.sharedActionsCount)} Read-Only Actions, 0 Write Leaks)`
               : "Not Declared"
           }</p>`
         : ""

@@ -69,6 +69,29 @@ export function validateTargetUrl(rawUrl, baseHref = null) {
   return parsed.href;
 }
 
+const KNOWN_FILE_EXT_RE = /\.(?:html?|json|m?js|cjs|css|txt|xml|svg|md|ya?ml|hocon)$/i;
+
+/**
+ * Normalize a site or deployment base URL into a canonical directory URL (ending with "/")
+ * while preserving dotted directory subpaths (e.g. /app.v2, /v1.0) and stripping file names,
+ * query strings, and hash fragments.
+ */
+export function normalizeDirectoryBaseUrl(rawUrl, baseHref = null) {
+  const validated = validateTargetUrl(rawUrl, baseHref);
+  const parsed = new URL(validated);
+  parsed.search = "";
+  parsed.hash = "";
+  if (!parsed.pathname.endsWith("/")) {
+    const lastSegment = parsed.pathname.split("/").pop() || "";
+    if (KNOWN_FILE_EXT_RE.test(lastSegment)) {
+      parsed.pathname = parsed.pathname.replace(/\/[^/]*$/, "/");
+    } else {
+      parsed.pathname = `${parsed.pathname}/`;
+    }
+  }
+  return parsed.href;
+}
+
 /**
  * Wrap fetch with AbortController timeout and maxBytes cap to prevent DoS / JSON bombs.
  */
@@ -87,12 +110,41 @@ export async function safeFetchText(
       signal: controller.signal,
     });
 
+    let finalUrl = safeUrl;
+    if (res.url !== undefined) {
+      if (res.url === null || typeof res.url !== "string") {
+        return {
+          ok: false,
+          status: res.status,
+          url: null,
+          headers: res.headers,
+          text: null,
+          error: "Missing or malformed final response URL.",
+        };
+      }
+      if (res.url.trim()) {
+        try {
+          finalUrl = validateTargetUrl(res.url);
+        } catch {
+          return {
+            ok: false,
+            status: res.status,
+            url: null,
+            headers: res.headers,
+            text: null,
+            error: "Disallowed or malformed redirect target URL.",
+          };
+        }
+      }
+    }
+
     const contentLen = res.headers?.get?.("content-length");
     if (contentLen && Number(contentLen) > maxBytes) {
       controller.abort();
       return {
         ok: false,
         status: res.status,
+        url: finalUrl,
         headers: res.headers,
         text: null,
         error: `Response Content-Length (${contentLen} bytes) exceeds ${maxBytes}-byte safety limit.`,
@@ -105,6 +157,7 @@ export async function safeFetchText(
       return {
         ok: false,
         status: res.status,
+        url: finalUrl,
         headers: res.headers,
         text: null,
         error: `Response size (${byteLength} bytes) exceeds ${maxBytes}-byte safety limit.`,
@@ -114,6 +167,7 @@ export async function safeFetchText(
     return {
       ok: res.ok,
       status: res.status,
+      url: finalUrl,
       headers: res.headers,
       text,
       error: res.ok ? null : `HTTP ${res.status}`,

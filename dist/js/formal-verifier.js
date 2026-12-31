@@ -192,6 +192,18 @@ export function verifyFormalInvariants(auditResult, hopDetails = []) {
       "Violation: ∀a ∈ BridgeSharedActions: a.effect == \"read\" cannot be proven (status=not_readable).",
     ];
     inv4Explanation = "Bridge action registration is dynamic or non-literal; read-only isolation cannot be proven.";
+  } else if (
+    bridgeAudit?.status === "incomplete" ||
+    bridgeAudit?.unresolvedRegisterCount > 0 ||
+    (bridgeAudit?.hasBridge && bridgeAudit?.moduleStatus && bridgeAudit.moduleStatus !== "loaded")
+  ) {
+    inv4Proven = false;
+    inv4Witness = [
+      "Step 1: External Origin invokes bridge/action-bridge.html",
+      `Step 2: Bridge analysis is incomplete (moduleStatus=${bridgeAudit?.moduleStatus || "unknown"}, unresolved=${bridgeAudit?.unresolvedRegisterCount || 0})`,
+      "Violation: ∀a ∈ BridgeSharedActions: a.effect == \"read\" cannot be proven when bridge analysis is incomplete.",
+    ];
+    inv4Explanation = "Bridge analysis is incomplete or module could not be loaded; read-only isolation cannot be proven.";
   } else if (unsafeBridgeAction || bridgeWriteFinding) {
     inv4Proven = false;
     inv4Witness = [

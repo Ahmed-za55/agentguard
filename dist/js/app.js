@@ -1173,6 +1173,9 @@ function renderFormalCard(result) {
     } else if (ba.writeLeakDetected || ba.unsafeSinkDetected) {
       formalBridgeStatusEl.textContent = `Bridge: VIOLATION — ${ba.leakedWriteActions?.join(", ") || "unsafe execution sink"}`;
       formalBridgeStatusEl.style.color = "#fca5a5";
+    } else if (ba.status === "not_readable" || ba.status === "incomplete" || ba.unreadableActions || ba.unresolvedRegisterCount > 0 || (ba.moduleStatus && ba.moduleStatus !== "loaded")) {
+      formalBridgeStatusEl.textContent = `Bridge: INCOMPLETE / UNREADABLE (${ba.moduleStatus || ba.status})`;
+      formalBridgeStatusEl.style.color = "#fcd34d";
     } else {
       formalBridgeStatusEl.textContent = `Bridge: ${ba.sharedActionsCount} Read-Only Action(s) Verified (0 Write Leaks)`;
       formalBridgeStatusEl.style.color = "#86efac";

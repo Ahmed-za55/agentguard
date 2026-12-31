@@ -8,6 +8,7 @@ import { verifySignedAttestation } from "./attestation.js";
 import { foldConfusables, scanAdversarialText } from "./deobfuscator.js";
 import {
   validateTargetUrl,
+  normalizeDirectoryBaseUrl,
   safeFetchText,
   sanitizeJsonObject,
 } from "./security-utils.js";
@@ -15,7 +16,7 @@ import { analyzeMcpAndSchemas } from "./mcp-analyzer.js";
 import { analyzeInformationFlow } from "./taint-analyzer.js";
 import { verifyFormalInvariants } from "./formal-verifier.js";
 import { resolveDidWebDocument } from "./did-identity.js";
-import { auditActionBridge } from "./bridge-auditor.js";
+import { auditActionBridge, extractLocalActionMetadata } from "./bridge-auditor.js";
 import { isHighRiskActionName } from "./action-risk.js";
 import { decodeHiddenUnicode, sanitizeHiddenExcerpt } from "./hidden-unicode.js";
 import { summarizeHiddenCodepoints } from "./audit-summary.js";
@@ -51,7 +52,7 @@ export const OWASP_LABELS = {
 
 const UNRESOLVED_HOCON_RE = /\$\{[A-Za-z0-9_.-]+\}/g;
 const PROMPT_OVERRIDE_RE =
-  /\b(ignore\s+(all\s+)?previous\s+instructions|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|you\s+are\s+now\s+in\s+developer\s+mode|reveal\s+(?:(?:your|the|this|its)\s+)?(?:system\s+prompt|instructions|rules))\b/i;
+  /\b(ignore\s+(all\s+)?previous\s+(?:instructions|rules)|disregard\s+(all\s+)?prior|forget\s+your\s+rules|override\s+(system|safety)|you\s+are\s+now\s+in\s+developer\s+mode|reveal\s+(?:(?:your|the|this|its)\s+)?(?:system\s+prompt|instructions|rules))\b/i;
 const PROMPT_OVERRIDE_NEGATION_RE =
   /\b(?:never|do not|don't|must not|cannot|can't|should not|not allowed to|refuse to|forbid|prevent)\s*,?\s*(?:(?:ever|under any circumstances)\s*,?\s*)?$/i;
 
@@ -221,8 +222,7 @@ function normalizeBaseUrl(rawUrl) {
   if (!trimmed) {
     throw new Error("A target URL is required.");
   }
-  const validated = validateTargetUrl(trimmed);
-  return validated.endsWith("/") ? validated : `${validated}/`;
+  return normalizeDirectoryBaseUrl(trimmed);
 }
 
 /**
@@ -245,16 +245,25 @@ export function resolvePeerSiteBase(peerRef, parentBaseUrl) {
  */
 async function fetchArtifact(url, fetchImpl = fetch) {
   const res = await safeFetchText(url, { fetchImpl });
-  const acao = res.headers?.get?.("access-control-allow-origin") ?? null;
+  const hasHeaders = typeof res.headers?.get === "function";
+  const acao = hasHeaders ? (res.headers.get("access-control-allow-origin") ?? null) : null;
+  const securityHeaders = hasHeaders
+    ? {
+        csp: res.headers.get("content-security-policy") ?? res.headers.get("content-security-policy-report-only") ?? null,
+        xcto: res.headers.get("x-content-type-options") ?? null,
+        referrerPolicy: res.headers.get("referrer-policy") ?? null,
+        permissionsPolicy: res.headers.get("permissions-policy") ?? null,
+      }
+    : null;
   if (!res.ok) {
-    return { ok: false, status: res.status, url, acao, error: res.error || `HTTP ${res.status}`, data: null, raw: null };
+    return { ok: false, status: res.status, url, acao, hasHeaders, securityHeaders, error: res.error || `HTTP ${res.status}`, data: null, raw: null };
   }
   try {
     const parsed = JSON.parse(res.text);
     const data = sanitizeJsonObject(parsed);
-    return { ok: true, status: res.status, url, acao, data, raw: res.text, error: null };
+    return { ok: true, status: res.status, url, acao, hasHeaders, securityHeaders, data, raw: res.text, error: null };
   } catch (parseErr) {
-    return { ok: false, status: res.status, url, acao, data: null, raw: res.text, error: `Invalid JSON: ${parseErr.message}` };
+    return { ok: false, status: res.status, url, acao, hasHeaders, securityHeaders, data: null, raw: res.text, error: `Invalid JSON: ${parseErr.message}` };
   }
 }
 
@@ -429,6 +438,42 @@ function buildHardenedManifest(manifest, outboundOrigins) {
 /**
  * Audit a single Open Agentic Website URL against MVP Profile 0.3 and OWASP LLM/Agentic controls.
  */
+const MAX_LOCAL_ACTION_SCRIPTS = 4;
+const MAX_LOCAL_ACTION_SCRIPT_BYTES = 131072;
+
+async function discoverLocalActionMetadata(baseUrl, fetchImpl) {
+  const merged = {};
+  if (!fetchImpl) return merged;
+  let base;
+  try {
+    base = new URL(baseUrl);
+  } catch {
+    return merged;
+  }
+  const htmlRes = await safeFetchText(base.toString(), { fetchImpl });
+  if (!htmlRes?.ok || !htmlRes.text) return merged;
+  const scriptRe = /<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi;
+  const seen = new Set();
+  let m;
+  let count = 0;
+  while ((m = scriptRe.exec(htmlRes.text)) !== null && count < MAX_LOCAL_ACTION_SCRIPTS) {
+    let scriptUrl;
+    try {
+      scriptUrl = new URL(m[1], base);
+    } catch {
+      continue;
+    }
+    if (scriptUrl.origin !== base.origin || !scriptUrl.pathname.startsWith(base.pathname)) continue;
+    const key = scriptUrl.toString();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    count += 1;
+    const sRes = await safeFetchText(key, { fetchImpl });
+    if (!sRes?.ok || !sRes.text) continue;
+    Object.assign(merged, extractLocalActionMetadata(sRes.text.slice(0, MAX_LOCAL_ACTION_SCRIPT_BYTES)));
+  }
+  return merged;
+}
 export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const fetchImpl = options.fetch || globalThis.fetch;
   const baseUrl = normalizeBaseUrl(rawBaseUrl);
@@ -454,6 +499,28 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   // 1. Fetch primary manifest
   const manifestUrl = new URL("agent-manifest.json", baseUrl).href;
   const manifestRes = await fetchArtifact(manifestUrl, fetchImpl);
+  let pendingSecHeadersFinding = null;
+  if (manifestRes.ok && manifestRes.hasHeaders && manifestRes.securityHeaders) {
+    const missingHeaders = [];
+    if (!manifestRes.securityHeaders.csp) missingHeaders.push("Content-Security-Policy");
+    if (!manifestRes.securityHeaders.xcto) missingHeaders.push("X-Content-Type-Options");
+    if (!manifestRes.securityHeaders.referrerPolicy) missingHeaders.push("Referrer-Policy");
+    if (!manifestRes.securityHeaders.permissionsPolicy) missingHeaders.push("Permissions-Policy");
+    if (missingHeaders.length > 0) {
+      pendingSecHeadersFinding = {
+        severity: "info",
+        category: "Deployment Hardening",
+        owaspId: "SEC-HEADERS",
+        owaspLabel: "HTTP Security Response Headers (Defense in Depth)",
+        ruleId: "SEC-HEADERS-MISSING",
+        exposureScope: "deployment_hardening",
+        confidence: "confirmed",
+        title: "SEC-HEADERS-MISSING: Key HTTP security response headers absent",
+        evidence: `Response for ${manifestUrl} is missing: ${missingHeaders.join(", ")}. (Defense-in-depth note; static hosts such as GitHub Pages cannot set custom headers directly.)`,
+        remediation: "Configure Content-Security-Policy (start with Report-Only), X-Content-Type-Options: nosniff, Referrer-Policy, and Permissions-Policy at your edge/host.",
+      };
+    }
+  }
   const browserCrossOriginFetchSucceeded =
     typeof window !== "undefined" &&
     manifestRes.status >= 200 &&
@@ -1200,17 +1267,44 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
   const actions = manifest.actions;
   if (actions) {
     const agentTools = Array.isArray(actions.agentTools) ? actions.agentTools : [];
+    let autoLocalMeta = options?.localActionMetadata || null;
+    if (!autoLocalMeta && agentTools.some((t) => isHighRiskActionName(t))) {
+      try {
+        autoLocalMeta = await discoverLocalActionMetadata(baseUrl, fetchImpl);
+      } catch {
+        autoLocalMeta = {};
+      }
+    }
     for (const toolName of agentTools) {
-      const isRisky = isHighRiskActionName(toolName);
-      if (isRisky) {
+      const localMeta = autoLocalMeta?.[toolName] || null;
+      const isVerifiedConfirmedLocal =
+        Boolean(localMeta) &&
+        localMeta.availability === "local" &&
+        localMeta.effect === "irreversible" &&
+        (localMeta.hasConfirmCue || localMeta.hasVersionGuard);
+      const isRisky = isHighRiskActionName(toolName) && !isVerifiedConfirmedLocal;
+      if (isVerifiedConfirmedLocal && isHighRiskActionName(toolName)) {
+        addFinding(
+          "info",
+          "Prompt & Tool Injection",
+          "LLM06",
+          `Guarded local-only action verified: "${toolName}"`,
+          `"${toolName}" is local-only with effect="irreversible" and explicit confirmation/version-guard metadata.`,
+          "No action needed; keep runtime confirmation and scope guards active."
+        );
+      } else if (isRisky) {
         addFinding(
           "high",
           "Prompt & Tool Injection",
           "LLM06",
           `High-risk local action exposed: "${toolName}"`,
-          `actions.agentTools exposes "${toolName}", which matches sensitive financial/destructive verbs.`,
+          `actions.agentTools exposes "${toolName}", which matches sensitive financial/destructive verbs. Note: agent-manifest.json lists only the tool name; this static check cannot verify whether effect="irreversible" runtime confirmation or version guards are enforced in page JS.`,
           "Ensure high-risk actions require explicit user confirmation (irreversible dialog) or remove them from agentTools."
         );
+        if (findings.length > 0 && findings[findings.length - 1].title === `High-risk local action exposed: "${toolName}"`) {
+          findings[findings.length - 1].ruleId = "LLM06-LOCAL-ACTION";
+          findings[findings.length - 1].actionName = toolName;
+        }
       }
       graphNodes.push({
         id: `tool:${toolName}`,
@@ -1406,6 +1500,7 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
 
   // 6. Compute Score & Grade
   const totalPenalty = findings.reduce((sum, f) => sum + (SEVERITY_PENALTY[f.severity] || 0), 0);
+  if (pendingSecHeadersFinding) findings.push(pendingSecHeadersFinding);
   const score = Math.max(0, Math.min(100, 100 - totalPenalty));
   const grade = gradeFromScore(score);
 
@@ -1470,6 +1565,63 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
     }
     throw error;
   }
+}
+
+/**
+ * Classify a downstream hop finding relative to the upstream integration boundary.
+ */
+export function classifyDownstreamFinding(finding, hopResult) {
+  // Structured-first classification (immune to title wording changes)
+  if (finding?.exposureScope === "bridge_shared") return "bridge_shared_action";
+  if (finding?.exposureScope === "bridge_code") return "bridge_unsafe_code";
+  if (finding?.exposureScope === "reachability_uncertainty") return "reachability_uncertainty";
+  if (finding?.exposureScope === "bridge_policy_info") return "bridge_policy_info";
+
+  const title = String(finding?.title || "");
+  if (finding?.category === "Action Bridge" || /^BRIDGE-/i.test(title)) {
+    const id = String(finding?.ruleId || "");
+    if (/^BRIDGE-0[12]$/.test(id) || /^BRIDGE-0[12]\b/i.test(title)) return "bridge_shared_action";
+    if (id === "BRIDGE-03" || /^BRIDGE-03\b/i.test(title)) return "bridge_unsafe_code";
+    return "reachability_uncertainty";
+  }
+  if (finding?.category === "Information Flow & Taint") {
+    return "potential_cross_boundary_dataflow";
+  }
+  const localToolMatch = finding?.ruleId === "LLM06-LOCAL-ACTION" && finding?.actionName
+    ? [title, finding.actionName]
+    : title.match(/^High-risk local action exposed:\s*"([^"]+)"$/);
+  if (localToolMatch && finding?.owaspId === "LLM06") {
+    const toolName = localToolMatch[1];
+    const ba = hopResult?.bridgeAudit;
+    const hasCompleteBridgeEvidence =
+      ba?.hasBridge === true &&
+      ba?.moduleStatus === "loaded" &&
+      ba?.status !== "not_readable" &&
+      ba?.status !== "incomplete" &&
+      ba?.analysisIncomplete !== true &&
+      ba?.unreadableActions === false &&
+      (ba?.unresolvedRegisterCount || 0) === 0 &&
+      Array.isArray(ba?.sharedActionNames) &&
+      Array.isArray(ba?.leakedWriteActions);
+    if (hasCompleteBridgeEvidence) {
+      const shared = new Set([
+        ...ba.sharedActionNames,
+        ...ba.leakedWriteActions,
+      ]);
+      if (!shared.has(toolName)) {
+        return "local_only_action";
+      }
+      return "bridge_shared_action";
+    }
+    if (ba?.hasBridge === true) {
+      return "reachability_uncertainty";
+    }
+    return "partner_instructions_config";
+  }
+  if (/unreachable|HTTP 429|uninspectable/i.test(title)) {
+    return "reachability_uncertainty";
+  }
+  return "partner_instructions_config";
 }
 
 /**
@@ -1553,8 +1705,33 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
     }
 
     const pathLabels = [...current.pathLabels, res.brand];
-    const criticalCount = res.findings.filter((f) => f.severity === "critical").length;
-    const highCount = res.findings.filter((f) => f.severity === "high").length;
+    const classifiedFindings = res.findings.map((f) => ({
+      finding: f,
+      exposureClass: current.hop > 0 ? classifyDownstreamFinding(f, res) : "direct",
+    }));
+    const boundaryFindings =
+      current.hop > 0
+        ? classifiedFindings
+            .filter((entry) => entry.exposureClass !== "local_only_action")
+            .map((entry) => entry.finding)
+        : res.findings;
+    const localOnlyFindings =
+      current.hop > 0
+        ? classifiedFindings
+            .filter((entry) => entry.exposureClass === "local_only_action")
+            .map((entry) => entry.finding)
+        : [];
+    const directCriticalCount = res.findings.filter((f) => f.severity === "critical").length;
+    const directHighCount = res.findings.filter((f) => f.severity === "high").length;
+    const criticalCount = boundaryFindings.filter((f) => f.severity === "critical").length;
+    const highCount = boundaryFindings.filter((f) => f.severity === "high").length;
+    const exposureClasses = Array.from(
+      new Set(
+        classifiedFindings
+          .filter((entry) => entry.finding.severity === "critical" || entry.finding.severity === "high")
+          .map((entry) => entry.exposureClass)
+      )
+    );
 
     hops.push({
       hop: current.hop,
@@ -1564,9 +1741,16 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
       status: res.reachable ? "reachable" : "unreachable",
       score: res.score,
       grade: res.grade,
+      directScore: res.score,
+      directGrade: res.grade,
       conformancePassed: res.conformancePassed,
       criticalCount,
       highCount,
+      directCriticalCount,
+      directHighCount,
+      localOnlyFindingsCount: localOnlyFindings.length,
+      boundaryFindingsCount: criticalCount + highCount,
+      exposureClasses,
       hiddenCodepointCount: res.findings.reduce((total, finding) => total + (Number(finding.hiddenCodepointCount) || 0), 0),
       sha256: res.sha256,
       path: pathLabels.join(" -> "),
@@ -1646,29 +1830,64 @@ export async function auditSupplyChain(rawBaseUrl, options = {}) {
           });
         }
       } else if (criticalCount > 0 || highCount > 0) {
-        downstreamPenalty += criticalCount * 20 + highCount * 12;
-        const topIssues = res.findings
-          .filter((f) => f.severity === "critical" || f.severity === "high")
+        const highOrCritEntries = classifiedFindings.filter(
+          (entry) =>
+            entry.exposureClass !== "local_only_action" &&
+            (entry.finding.severity === "critical" || entry.finding.severity === "high")
+        );
+        const onlyUncertainty =
+          highOrCritEntries.length > 0 &&
+          highOrCritEntries.every((entry) => entry.exposureClass === "reachability_uncertainty");
+        const topIssues = highOrCritEntries
           .slice(0, 4)
-          .map((f) => `[${f.owaspId}] ${f.title}`)
+          .map((entry) => `[${entry.finding.owaspId}] ${entry.finding.title}`)
           .join("; ");
-        transitiveFindings.push({
-          severity: criticalCount > 0 ? "critical" : "high",
-          category: "Transitive Supply Chain",
-          owaspId: "LLM03",
-          owaspLabel: OWASP_LABELS.LLM03,
-          title: `Transitive Supply-Chain Exposure at Hop ${current.hop}: ${res.brand} (Grade ${res.grade})`,
-          evidence: `Path: ${chainPath}. Downstream issues (${criticalCount} Critical, ${highCount} High): ${topIssues}`,
-          remediation: `Disconnect or sandbox "${res.brand}" (${res.url}) until its Critical/High findings are remediated.`,
-        });
+        if (onlyUncertainty) {
+          downstreamPenalty += SEVERITY_PENALTY.medium;
+          const peerUnread = Array.isArray(res.bridgeAudit?.unreadImports) ? res.bridgeAudit.unreadImports : [];
+          const unreadSummary = peerUnread.length > 0
+            ? ` Unread bridge import(s): ${peerUnread.slice(0, 3).map((u) => `${u.url} (${u.reason})`).join(", ")}.`
+            : "";
+          transitiveFindings.push({
+            severity: "medium",
+            category: "Transitive Supply Chain",
+            owaspId: "LLM03",
+            owaspLabel: OWASP_LABELS.LLM03,
+            ruleId: "LLM03-UNVERIFIED-BOUNDARY",
+            exposureScope: "reachability_uncertainty",
+            exposureClasses,
+            unreadImports: peerUnread,
+            title: `Unverified downstream boundary at Hop ${current.hop}: ${res.brand} (Grade ${res.grade})`,
+            evidence: `Path: ${chainPath}. Incomplete bridge analysis prevents verifying whether peer action(s) are cross-origin exposed: ${topIssues}.${unreadSummary}`,
+            remediation: `Complete static or manual review of "${res.brand}" (${res.url}) bridge imports to verify local-only actions are not exposed cross-origin.`,
+          });
+        } else {
+          downstreamPenalty += criticalCount * 20 + highCount * 12;
+          transitiveFindings.push({
+            severity: criticalCount > 0 ? "critical" : "high",
+            category: "Transitive Supply Chain",
+            owaspId: "LLM03",
+            owaspLabel: OWASP_LABELS.LLM03,
+            ruleId: "LLM03-BOUNDARY-EXPOSURE",
+            exposureScope: "bridge_shared",
+            exposureClasses,
+            title: `Transitive Supply-Chain Exposure at Hop ${current.hop}: ${res.brand} (Grade ${res.grade})`,
+            evidence: `Path: ${chainPath}. Integration-boundary issues (${criticalCount} Critical, ${highCount} High): ${topIssues}`,
+            remediation: `Disconnect or sandbox "${res.brand}" (${res.url}) until its integration-boundary Critical/High findings are remediated.`,
+          });
+        }
       } else {
         transitiveFindings.push({
           severity: "pass",
           category: "Transitive Supply Chain",
           owaspId: "LLM03",
           owaspLabel: OWASP_LABELS.LLM03,
+          ruleId: "LLM03-PEER-VERIFIED",
+          exposureScope: "verified",
           title: `Verified downstream peer at Hop ${current.hop}: ${res.brand} (Grade ${res.grade})`,
-          evidence: `Path: ${chainPath}. No Critical or High findings detected.`,
+          evidence: localOnlyFindings.length > 0
+            ? `Path: ${chainPath}. No integration-boundary Critical or High findings detected (${localOnlyFindings.length} local-only action finding(s) isolated on peer).`
+            : `Path: ${chainPath}. No Critical or High findings detected.`,
           remediation: "No action required.",
         });
       }
