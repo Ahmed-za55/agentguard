@@ -1304,6 +1304,8 @@ export async function auditAgenticSite(rawBaseUrl, options = {}) {
         if (findings.length > 0 && findings[findings.length - 1].title === `High-risk local action exposed: "${toolName}"`) {
           findings[findings.length - 1].ruleId = "LLM06-LOCAL-ACTION";
           findings[findings.length - 1].actionName = toolName;
+          findings[findings.length - 1].exposureScope = "local_tool_manifest";
+          findings[findings.length - 1].confidence = "potential";
         }
       }
       graphNodes.push({
