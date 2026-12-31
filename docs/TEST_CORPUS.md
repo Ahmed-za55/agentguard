@@ -2,7 +2,7 @@
 
 0 open, 0 overdue by target, 0 renewed
 
-**Current v1.4.8 offline suite: 2,436 passed, 0 failed, 0 TODOs**.
+**Current v1.5.3 offline suite (CI): 2,526 passed, 0 failed, 0 TODOs**.
 
 Historical corpus snapshot: the seven nested `tests/corpus/` suites contained 904 entries across Batches 1 and 2. Fixtures use in-memory `fetch`, synthetic policy results, and local CLI runs against the checked-in `dist/`; no external sites are contacted. Assertions cover distinct input classes, boundaries, and expected findings rather than repeating identical data through loops without changing the tested condition. The corpus snapshot includes the v1.3.0-era corpus (commit `3890e5e`) and `tests/fuzz-scanner.test.mjs`, a deterministic fuzzer that exercises 600 generated cases.
 
@@ -31,7 +31,7 @@ The historical batch counts include their parent tests: Batch 1 contributed 449 
 npm test
 ```
 
-The current v1.4.8 `npm test` status is **2,436 passed, 0 failed, and 0 TODOs**. The separate adversarial probe reports **12/12 caught, 0/12 blind spots**.
+The current v1.5.3 CI `npm test` status is **2,526 passed, 0 failed, and 0 TODOs**. The separate adversarial probe reports **12/12 caught, 0/12 blind spots**.
 
 ## False-positive controls
 

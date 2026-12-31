@@ -2,7 +2,7 @@
 
 ## Overview
 
-AgentGuard v1.4.8 is an Apache-2.0 licensed security analyzer and optional outbound-request gate for Open Agentic Web metadata and integrations. It evaluates published manifests, instructions, peer relationships, and request targets, then produces findings, policy decisions, and reports. It does not certify that an agent is safe.
+AgentGuard v1.5.3 is an Apache-2.0 licensed security analyzer and optional outbound-request gate for Open Agentic Web metadata and integrations. It evaluates published manifests, instructions, peer relationships, and request targets, then produces findings, policy decisions, and reports. It does not certify that an agent is safe.
 
 ## Intended Use and Out-of-Scope Uses
 
