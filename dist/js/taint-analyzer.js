@@ -68,9 +68,12 @@ function addEdge(adj, from, to, edgeType = "dependency", edgeTypes = null) {
   adj.get(from).add(to);
   if (edgeTypes && edgeType) {
     const key = `${from}\0${to}`;
-    if (!edgeTypes.has(key)) {
-      edgeTypes.set(key, edgeType);
+    let set = edgeTypes.get(key);
+    if (!(set instanceof Set)) {
+      set = new Set(typeof set === "string" && set ? [set] : []);
+      edgeTypes.set(key, set);
     }
+    set.add(edgeType);
   }
 }
 
@@ -316,19 +319,27 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
       const hasPriv = current.seenPrivate || currLabels.includes("PRIVATE_DATA_ACCESS");
 
       const pathEv = { UNTRUSTED_SOURCE: [], PRIVATE_DATA_ACCESS: [], PRIVILEGED_SINK: [] };
+      const axisNodes = { UNTRUSTED_SOURCE: [], PRIVATE_DATA_ACCESS: [], PRIVILEGED_SINK: [] };
       for (const n of current.path) {
         const rec = nodeAxisEvidence.get(n);
         if (!rec) continue;
         for (const axis of ["UNTRUSTED_SOURCE", "PRIVATE_DATA_ACCESS", "PRIVILEGED_SINK"]) {
+          if ((rec[axis].size ?? rec[axis].length) > 0 && !axisNodes[axis].includes(n)) {
+            axisNodes[axis].push(n);
+          }
           for (const e of rec[axis]) {
-            if (!pathEv[axis].includes(e)) pathEv[axis].push(e);
+            if (!pathEv[axis].some((item) => item.node === n && item.ev === e)) {
+              pathEv[axis].push({ node: n, ev: e });
+            }
           }
         }
       }
       const hasIndependentTriple =
         pathEv.UNTRUSTED_SOURCE.some((s) =>
           pathEv.PRIVATE_DATA_ACCESS.some((p) =>
-            p !== s && pathEv.PRIVILEGED_SINK.some((k) => k !== s && k !== p)
+            p.ev !== s.ev && pathEv.PRIVILEGED_SINK.some((k) =>
+              k.ev !== s.ev && k.ev !== p.ev && new Set([s.node, p.node, k.node]).size >= 2
+            )
           )
         );
       if (hasPriv && currLabels.includes("PRIVILEGED_SINK") && current.path.length >= 2 && hasIndependentTriple) {
@@ -338,19 +349,27 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
           const collectedLabels = Array.from(
             new Set(current.path.flatMap((n) => nodeLabels[n] || []))
           );
+          const EDGE_PRIORITY = ["flow", "supply_chain", "capability", "dependency"];
           const pathEdgeTypes = [];
+          const pathEdgeTypeSets = [];
           for (let i = 0; i < current.path.length - 1; i++) {
-            pathEdgeTypes.push(edgeTypes.get(`${current.path[i]}\0${current.path[i + 1]}`) || "dependency");
+            const raw = edgeTypes.get(`${current.path[i]}\0${current.path[i + 1]}`);
+            const setArr = raw instanceof Set ? Array.from(raw) : (typeof raw === "string" && raw ? [raw] : ["dependency"]);
+            const primary = EDGE_PRIORITY.find((t) => setArr.includes(t)) || setArr[0] || "dependency";
+            pathEdgeTypes.push(primary);
+            pathEdgeTypeSets.push(setArr);
           }
-          const hasNonCapabilityEdge = pathEdgeTypes.some((t) => t !== "capability" && t !== "dependency");
-          const pathClass = hasNonCapabilityEdge ? "potential_flow_path" : "potential_capability_path";
+          const hasExplicitFlowPath = pathEdgeTypeSets.length > 0 && pathEdgeTypeSets.every((s) => s.includes("flow"));
+          const pathClass = hasExplicitFlowPath ? "potential_flow_path" : "potential_capability_path";
           const pathSummary = pathClass === "potential_flow_path"
-            ? `Potential static flow path: untrusted input enters at ${current.path[0]}, reaches private data access, and connects to privileged sink ${current.path[current.path.length - 1]} (runtime execution not observed).`
-            : `Potential capability path: untrusted input enters at ${current.path[0]} with capability/dependency edges to private data and privileged sink ${current.path[current.path.length - 1]} (not proof of data transfer).`;
+            ? `Potential static flow path: untrusted input enters at ${current.path[0]}, reaches private data access, and connects via explicit flow edges to privileged sink ${current.path[current.path.length - 1]} (runtime execution not observed).`
+            : `Potential capability path: untrusted input enters at ${current.path[0]} with capability/dependency/supply-chain edges to private data and privileged sink ${current.path[current.path.length - 1]} (not proof of data transfer).`;
           toxicPaths.push({
             path: current.path,
             labels: collectedLabels,
             edgeTypes: pathEdgeTypes,
+            edgeTypeSets: pathEdgeTypeSets,
+            axisNodes,
             pathClass,
             flowStatus: "potential_static",
             runtimeConfirmation: "not_observed",
@@ -396,9 +415,12 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
       ? "Partial static taint exposure: private data cue is present, but no connected path to a privileged sink cue was found."
       : "No potential Lethal Trifecta information-flow paths detected.";
 
-  const typedEdges = Array.from(edgeTypes.entries()).map(([k, edgeType]) => {
+  const EDGE_PRIORITY_OUT = ["flow", "supply_chain", "capability", "dependency"];
+  const typedEdges = Array.from(edgeTypes.entries()).map(([k, raw]) => {
     const sep = k.indexOf("\0");
-    return { from: k.slice(0, sep), to: k.slice(sep + 1), edgeType };
+    const setArr = raw instanceof Set ? Array.from(raw) : (typeof raw === "string" && raw ? [raw] : ["dependency"]);
+    const edgeType = EDGE_PRIORITY_OUT.find((t) => setArr.includes(t)) || setArr[0] || "dependency";
+    return { from: k.slice(0, sep), to: k.slice(sep + 1), edgeType, edgeTypes: setArr };
   });
 
   return {

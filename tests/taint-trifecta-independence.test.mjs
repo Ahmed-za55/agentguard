@@ -126,7 +126,7 @@ test("capability-only edges are classified as potential_capability_path with run
   assert.equal(result.toxicPaths[0].runtimeConfirmation, "not_observed");
 });
 
-test("supply_chain edges are classified as potential_flow_path with runtimeConfirmation not_observed", () => {
+test("supply_chain edges are NOT promoted to potential_flow_path without explicit flow edges", () => {
   const result = analyzeInformationFlow({
     url: "https://flow-edge.example/",
     graph: {
@@ -138,6 +138,67 @@ test("supply_chain edges are classified as potential_flow_path with runtimeConfi
       { owasp: "LLM06", title: "Excessive agency privileged sink", sourceUrl: "https://peer.example/" },
     ],
   });
-  assert.equal(result.toxicPaths[0].pathClass, "potential_flow_path");
+  assert.equal(result.toxicPaths[0].pathClass, "potential_capability_path");
+  assert.equal(result.toxicPaths[0].edgeTypes[0], "supply_chain");
   assert.equal(result.toxicPaths[0].runtimeConfirmation, "not_observed");
+});
+
+test("explicit flow edges classify as potential_flow_path with axisNodes metadata", () => {
+  const result = analyzeInformationFlow({
+    url: "https://explicit-flow.example/",
+    graph: {
+      edges: [{ from: "assistant", to: "https://peer.example/", edgeType: "flow" }],
+    },
+    findings: [
+      { owasp: "LLM01", title: "Untrusted prompt override", agent: "assistant" },
+      { owasp: "LLM02", title: "Private credential access", sourceUrl: "https://peer.example/" },
+      { owasp: "LLM06", title: "Excessive agency privileged sink", sourceUrl: "https://peer.example/" },
+    ],
+  });
+  assert.equal(result.toxicPaths[0].pathClass, "potential_flow_path");
+  assert.equal(result.toxicPaths[0].edgeTypes[0], "flow");
+  assert.ok(result.toxicPaths[0].edgeTypeSets[0].includes("flow"));
+  const contributing = new Set([
+    ...result.toxicPaths[0].axisNodes.UNTRUSTED_SOURCE,
+    ...result.toxicPaths[0].axisNodes.PRIVATE_DATA_ACCESS,
+    ...result.toxicPaths[0].axisNodes.PRIVILEGED_SINK,
+  ]);
+  assert.ok(contributing.size >= 2);
+  assert.equal(result.toxicPaths[0].runtimeConfirmation, "not_observed");
+});
+
+test("multi-type edges between same nodes preserve both types instead of keeping only the first", () => {
+  const result = analyzeInformationFlow({
+    url: "https://multi-edge.example/",
+    graph: {
+      edges: [
+        { from: "assistant", to: "https://peer.example/", edgeType: "capability" },
+        { from: "assistant", to: "https://peer.example/", edgeType: "flow" },
+      ],
+    },
+    findings: [
+      { owasp: "LLM01", title: "Untrusted prompt override", agent: "assistant" },
+      { owasp: "LLM02", title: "Private credential access", sourceUrl: "https://peer.example/" },
+      { owasp: "LLM06", title: "Excessive agency privileged sink", sourceUrl: "https://peer.example/" },
+    ],
+  });
+  assert.equal(result.toxicPaths[0].pathClass, "potential_flow_path");
+  assert.equal(result.toxicPaths[0].edgeTypes[0], "flow");
+  assert.ok(result.toxicPaths[0].edgeTypeSets[0].includes("capability"));
+  assert.ok(result.toxicPaths[0].edgeTypeSets[0].includes("flow"));
+});
+
+test("all three axes on a single node paired with an unrelated neighbor do NOT emit a toxic path", () => {
+  const result = analyzeInformationFlow({
+    url: "https://single-node.example/",
+    graph: {
+      edges: [{ from: "assistant", to: "helper", edgeType: "flow" }],
+    },
+    findings: [
+      { owasp: "LLM01", title: "Untrusted prompt override", agent: "assistant" },
+      { owasp: "LLM02", title: "Private credential access", agent: "assistant" },
+      { owasp: "LLM06", title: "Excessive agency privileged sink", agent: "assistant" },
+    ],
+  });
+  assert.equal(result.toxicPaths.length, 0);
 });
