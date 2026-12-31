@@ -569,16 +569,6 @@
     },
     {
       "type": "file",
-      "name": "js/exfiltration.js.pre-v149-backup",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "62f57c67f24a4dd88059d97dead559cb7f0f9f68dd2b7264d621f7976e287737"
-        }
-      ]
-    },
-    {
-      "type": "file",
       "name": "js/formal-verifier.js",
       "hashes": [
         {
