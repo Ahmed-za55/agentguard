@@ -34,7 +34,7 @@ function outputOf(result) {
   if (result.error) throw result.error;
   const output = `${result.stdout || ""}${result.stderr || ""}`;
   if (result.status !== 0) {
-    const tail = output.trim().split(/\r?\n/).slice(-12).join("\n");
+    const lines = output.trim().split(/\r?\n/); const fails = lines.filter((l) => /^not ok\b|\bfailed\b|ERR_ASSERTION/i.test(l)).slice(0, 10); const tail = (fails.length ? fails.join("\n") + "\n---\n" : "") + lines.slice(-6).join("\n");
     throw new Error(`process exited with ${result.status}${tail ? `\n${tail}` : ""}`);
   }
   return output;
