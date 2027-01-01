@@ -1149,6 +1149,16 @@
     },
     {
       "type": "file",
+      "name": "sdk/delegation-provenance-guard.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2566a55482664324afbfc56cc6158fdd68a97d794b215fbc5111b094b7dd566e"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "name": "sdk/host-containment-mcp-guard.js",
       "hashes": [
         {
