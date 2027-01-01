@@ -13,6 +13,16 @@ const STAGES = [
   "potential_impact",
 ];
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
+
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -175,4 +185,32 @@ export function buildSupplyChainAttackChains(taintReport, options = {}) {
   return taintReport.toxicPaths
     .map((toxicPath, index) => createChain(taintReport, toxicPath, index))
     .filter((chain) => chain !== null);
+}
+
+export function renderSupplyChainAttackChainCards(container, taintReport) {
+  if (!container) return [];
+  const chains = buildSupplyChainAttackChains(taintReport);
+  if (chains.length === 0) {
+    clearSupplyChainAttackChainCards(container);
+    return chains;
+  }
+
+  container.innerHTML = chains.map((chain) => {
+    const hops = chain.hops.map((hop, index) => {
+      const evidence = hop.evidence
+        .map((snippet) => `<p class="attack-chain-evidence">${escapeHtml(snippet)}</p>`)
+        .join("");
+      return `<li class="attack-chain-hop"><span class="attack-chain-stage">${escapeHtml(hop.stage)}</span><strong>${escapeHtml(hop.nodeId)}</strong>${evidence}${index < chain.hops.length - 1 ? '<span class="attack-chain-arrow" aria-hidden="true">&rarr;</span>' : ""}</li>`;
+    }).join("");
+    const confidenceLabel = chain.confidence === "proven_flow" ? "proven_flow" : "potential_exposure";
+    return `<article class="attack-chain-card"><header class="attack-chain-card-header"><strong>Supply-chain attack chain</strong><span class="attack-chain-badge ${confidenceLabel}">${confidenceLabel}</span>${chain.mitigated ? '<span class="attack-chain-badge mitigated">mitigated</span>' : ""}</header><ol class="attack-chain-stages">${hops}</ol><p class="attack-chain-control"><strong>Blocking control:</strong> <code>${escapeHtml(chain.blockingControl)}</code></p></article>`;
+  }).join("");
+  container.classList.remove("hidden");
+  return chains;
+}
+
+export function clearSupplyChainAttackChainCards(container) {
+  if (!container) return;
+  container.innerHTML = "";
+  container.classList.add("hidden");
 }

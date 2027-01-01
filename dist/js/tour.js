@@ -1,8 +1,8 @@
 /**
  * AgentGuard 1-Click 60s Interactive Judge Tour (v9 — Sprint 25)
  *
- * Guides hackathon judges through 4 live cryptographic, formal-verification,
- * supply-chain, and active-offense proofs across all 4 Workspace Tabs.
+ * Guides hackathon judges through findings, supply-chain, runtime enforcement,
+ * and cryptographic evidence across all 4 Workspace Tabs.
  * Zero dependencies; works in both browsers and Node.js 22+.
  */
 
@@ -10,46 +10,46 @@ export const JUDGE_TOUR_STEPS = [
   {
     id: "step-1",
     stepNumber: 1,
-    tabId: "tab-crypto",
-    preset: "clean-agent",
+    tabId: "tab-overview",
+    preset: "trap-agent",
     maxDepth: 1,
-    title: "1. Clean Gold-Standard Site & W3C did:web + Merkle Log",
+    title: "1. Findings & Scope",
     callout:
-      "Audits NovaBio (100/A+), resolves W3C did:web VERIFIED_KEY_BOUND + ECDSA P-256, and anchors this audit into the RFC 6962 Merkle Tree Log.",
-    actions: ["audit", "switchTab", "appendMerkle"],
+      "Reviews QuickDeal findings and the three-layer scope banner: static audit, SDK-routed inspection, and explicit enforcement boundaries. No API key required.",
+    actions: ["audit", "switchTab"],
   },
   {
     id: "step-2",
     stepNumber: 2,
     tabId: "tab-topology",
-    preset: "trap-agent",
-    maxDepth: 1,
-    title: "2. Adversarial Trap Site: Static Taint & Safety Invariant Verifier",
+    preset: null,
+    maxDepth: null,
+    title: "2. 5-Stage Supply-Chain Attack Graph",
     callout:
-      "Audits QuickDeal (0/F): exposes LETHAL TRIFECTA: DETECTED, refutes Safety Invariants with Trace Witnesses, and catches Base64/Homoglyph/MCP injection.",
-    actions: ["audit", "switchTab"],
+      "Traces untrusted source → agent → tool → sensitive permission → potential impact, with per-hop evidence, confidence, mitigation status, and the exact blocking control.",
+    actions: ["switchTab"],
   },
   {
     id: "step-3",
     stepNumber: 3,
-    tabId: "tab-overview",
-    preset: "supply-chain-demo",
-    maxDepth: 2,
-    title: "3. Multi-Hop Supply-Chain Attack (100 Direct -> 0 Effective)",
+    tabId: "tab-offense",
+    preset: null,
+    maxDepth: null,
+    title: "3. Active Offense & Runtime SDK Block",
     callout:
-      "Crawls MedLink at Depth 2: Direct 100 (A+) collapses to Effective 0 (F) due to downstream trap-agent, triggering GATE: DENY and 4-Axis Posture drop.",
-    actions: ["audit", "switchTab"],
+      "Runs no-key red-team and fuzz simulations, then sends a simulated hostile payload through agentguard-gate.js inspectRequest() to show its DENY verdict. No external request is sent.",
+    actions: ["switchTab", "runRuntimeSdkBlock", "runRedTeamSim", "runFuzzSim", "loadXrayAttack"],
   },
   {
     id: "step-4",
     stepNumber: 4,
-    tabId: "tab-offense",
-    preset: null,
-    maxDepth: null,
-    title: "4. Active Offense: Red-Team, Multi-Turn Escalation Fuzzer & 140-Char X-Ray",
+    tabId: "tab-crypto",
+    preset: "clean-agent",
+    maxDepth: 1,
+    title: "4. Verifiable Crypto Evidence",
     callout:
-      "Runs the 6-probe Red-Team Sandbox, 9-run Multi-Turn Escalation Fuzzer (ASR %), and loads the 140-Char Consent Card Truncation Attack in X-Ray.",
-    actions: ["switchTab", "runRedTeamSim", "runFuzzSim", "loadXrayAttack"],
+      "Audits NovaBio, verifies its W3C did:web identity and ECDSA P-256 evidence, and anchors the result into the RFC 6962 Merkle Tree Log.",
+    actions: ["audit", "switchTab", "appendMerkle"],
   },
 ];
 
@@ -85,6 +85,9 @@ export function createJudgeTour(callbacks = {}) {
       }
       if (step.actions.includes("runRedTeamSim") && callbacks.runRedTeamSim) {
         await callbacks.runRedTeamSim();
+      }
+      if (step.actions.includes("runRuntimeSdkBlock") && callbacks.runRuntimeSdkBlock) {
+        await callbacks.runRuntimeSdkBlock();
       }
       if (step.actions.includes("runFuzzSim") && callbacks.runFuzzSim) {
         await callbacks.runFuzzSim();

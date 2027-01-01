@@ -5,18 +5,76 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { JUDGE_TOUR_STEPS, createJudgeTour } from "../site/js/tour.js";
+import {
+  clearSupplyChainAttackChainCards,
+  renderSupplyChainAttackChainCards,
+} from "../site/js/attack-graph.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_ROOT = path.resolve(__dirname, "..", "dist");
 
-test("v9 Sprint 25 1-Click 60s Interactive Judge Tour", async (t) => {
-  await t.test("JUDGE_TOUR_STEPS has 4 well-formed steps covering all 4 workspace tabs", () => {
+test("v2 1-Click 60s Interactive Judge Tour", async (t) => {
+  await t.test("JUDGE_TOUR_STEPS follows findings, attack graph, offense, and crypto across all tabs", () => {
     assert.equal(JUDGE_TOUR_STEPS.length, 4);
     const tabs = JUDGE_TOUR_STEPS.map((s) => s.tabId);
-    assert.deepEqual(tabs, ["tab-crypto", "tab-topology", "tab-overview", "tab-offense"]);
+    assert.deepEqual(tabs, ["tab-overview", "tab-topology", "tab-offense", "tab-crypto"]);
+    assert.match(JUDGE_TOUR_STEPS[1].title, /5-Stage Supply-Chain Attack Graph/);
+    assert.ok(JUDGE_TOUR_STEPS[2].actions.includes("runRuntimeSdkBlock"));
+    assert.ok(JUDGE_TOUR_STEPS[3].actions.includes("appendMerkle"));
     for (const step of JUDGE_TOUR_STEPS) {
       assert.ok(step.title && step.callout);
     }
+  });
+
+  await t.test("attack-chain panel renders at the tour graph step and clears on unavailable scan", async () => {
+    const report = {
+      typedEdges: [
+        { from: "untrusted-peer", to: "coordinator", edgeType: "flow" },
+        { from: "coordinator", to: "records-tool", edgeType: "flow" },
+        { from: "records-tool", to: "private-permission", edgeType: "flow" },
+        { from: "private-permission", to: "exfiltration-tool", edgeType: "flow" },
+      ],
+      toxicPaths: [{
+        path: ["untrusted-peer", "coordinator", "records-tool", "private-permission", "exfiltration-tool"],
+        axisNodes: {
+          UNTRUSTED_SOURCE: ["untrusted-peer"],
+          PRIVATE_DATA_ACCESS: ["private-permission"],
+          PRIVILEGED_SINK: ["exfiltration-tool"],
+        },
+        pathClass: "potential_flow_path",
+      }],
+    };
+    const classes = new Set(["hidden"]);
+    const panel = {
+      innerHTML: "",
+      classList: {
+        add(name) { classes.add(name); },
+        remove(name) { classes.delete(name); },
+      },
+    };
+    const appSource = fs.readFileSync(path.join(__dirname, "..", "site", "js", "app.js"), "utf8");
+    const tour = createJudgeTour({
+      async auditPreset() {},
+      switchTab(tabId) {
+        if (tabId === "tab-topology") renderSupplyChainAttackChainCards(panel, report);
+      },
+    });
+
+    await tour.start();
+    await tour.next();
+    assert.equal(classes.has("hidden"), false);
+    for (const stage of ["untrusted_source", "agent", "tool", "sensitive_permission", "potential_impact"]) {
+      assert.ok(panel.innerHTML.includes(stage));
+    }
+    assert.match(panel.innerHTML, /potential_exposure/);
+    assert.match(panel.innerHTML, /Taint analyzer marks/);
+    assert.match(panel.innerHTML, /inspectOutgoingRequest/);
+
+    clearSupplyChainAttackChainCards(panel);
+    assert.equal(panel.innerHTML, "");
+    assert.equal(classes.has("hidden"), true);
+    const resetBody = appSource.match(/function resetDashboardForUnavailable\(reason\) \{([\s\S]*?)\n\}/)?.[1] || "";
+    assert.match(resetBody, /clearSupplyChainAttackChainCards\(attackChainSection\)/);
   });
 
   await t.test("createJudgeTour state machine steps cleanly through start -> next x 3 -> prev -> finish/exit", async () => {
@@ -33,6 +91,9 @@ test("v9 Sprint 25 1-Click 60s Interactive Judge Tour", async (t) => {
       },
       async runRedTeamSim() {
         events.push("redteam");
+      },
+      runRuntimeSdkBlock() {
+        events.push("runtime-sdk-block");
       },
       async runFuzzSim() {
         events.push("fuzzer");
@@ -72,6 +133,7 @@ test("v9 Sprint 25 1-Click 60s Interactive Judge Tour", async (t) => {
     assert.ok(events.includes("finish"));
     assert.ok(events.includes("appendMerkle"));
     assert.ok(events.includes("redteam"));
+    assert.ok(events.includes("runtime-sdk-block"));
     assert.ok(events.includes("fuzzer"));
     assert.ok(events.includes("xray"));
 

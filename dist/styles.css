@@ -221,6 +221,26 @@ body {
   overflow: hidden;
 }
 #topology-svg { width: 100%; height: auto; display: block; }
+.attack-chain-list { display: grid; gap: 0.75rem; margin-top: 0.85rem; }
+.attack-chain-card { min-width: 0; padding: 0.85rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.attack-chain-card-header { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.attack-chain-badge { padding: 0.18rem 0.45rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.7rem; font-weight: 700; }
+.attack-chain-badge.potential_exposure { color: #fcd34d; }
+.attack-chain-badge.proven_flow { color: #86efac; }
+.attack-chain-badge.mitigated { color: #93c5fd; }
+.attack-chain-stages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.45rem; margin: 0.75rem 0; padding: 0; list-style: none; }
+.attack-chain-hop { position: relative; min-width: 0; padding: 0.55rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.attack-chain-stage { display: block; color: var(--muted); font: 0.66rem var(--mono); overflow-wrap: anywhere; }
+.attack-chain-hop > strong { display: block; margin-top: 0.25rem; font-size: 0.78rem; overflow-wrap: anywhere; }
+.attack-chain-evidence { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.68rem; line-height: 1.35; overflow-wrap: anywhere; }
+.attack-chain-arrow { position: absolute; right: -0.5rem; top: 0.5rem; z-index: 1; color: var(--muted); }
+.attack-chain-control { margin: 0; color: var(--muted); font-size: 0.8rem; }
+.attack-chain-control code { color: var(--text); }
+.tour-runtime-proof { margin: 0.75rem 0; padding: 0.7rem; border: 1px solid rgba(134, 239, 172, 0.35); border-radius: 8px; color: #86efac; background: rgba(34, 197, 94, 0.08); font: 0.78rem var(--mono); overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .attack-chain-stages { grid-template-columns: 1fr; }
+  .attack-chain-arrow { display: none; }
+}
 
 .findings-header { flex-wrap: wrap; }
 .filter-bar { display: flex; gap: 0.4rem; flex-wrap: wrap; }
