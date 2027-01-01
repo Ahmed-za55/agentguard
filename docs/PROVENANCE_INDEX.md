@@ -2,9 +2,9 @@
 
 Single judge-facing index mapping every published report, evaluation, E2E test suite, and benchmark to its exact role, git commit/release, target file SHA-256 (where applicable), key metric, and reproduction command.
 
-- **Current `origin/main` commit:** `ee971a8` (`ee971a8e01bfadc6aa8aa0075444b0f08ae91770`)
-- **CI:** Run #80 **SUCCESS** on `ee971a8` ([workflow run](https://github.com/Ahmed-za55/agentguard/actions/runs/53082384063))
-- **Pages Deploy:** Run #129 **SUCCESS** on `ee971a8` ([workflow run](https://github.com/Ahmed-za55/agentguard/actions/runs/53082384104))
+- **Current `origin/main` commit:** `b21f1c3`
+- **CI:** Run #82 **PASS** on `b21f1c3`
+- **Pages Deploy:** Run #131 **PASS** on `b21f1c3`
 - **Release `v1.5.3`:** `394ec23` (GitHub Marketplace enabled)
 - **License:** Apache-2.0 (`LICENSE`)
 
@@ -12,7 +12,7 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 
 | Report / Suite | Role | Commit / Release | Target SHA-256 (if applicable) | Key Metric | Exact Reproduce Command |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Offline Test Suite (`tests/*.test.mjs`) | Unit / CI | `f51a18f` (`origin/main`) | — | `2,532` passed, `0` failed, `0` TODOs (CI) | `npm test` |
+| Offline Test Suite (`tests/*.test.mjs`) | Unit / CI | `f51a18f` (historical CI snapshot) | — | `2,532` passed, `0` failed, `0` TODOs (CI) | `npm test` |
 | [`docs/EVAL_REPORT.md`](EVAL_REPORT.md) | Curated | `v1.4.8`–`v1.5.3` | — | `TP=20 FP=0 TN=14 FN=0` (34 cases; baseline `19/1/13/1`) | `node scripts/eval_harness.mjs` |
 | [`docs/HOLDOUT_EVAL_REPORT.md`](HOLDOUT_EVAL_REPORT.md) | Frozen Blind Holdout (Static) | Historical (`68af474`) | Pinned in `scripts/holdout_eval.mjs` | 30-case static holdout (separate from CI & curated) | `node scripts/holdout_eval.mjs` |
 | [`scripts/v151_unseen_holdout.mjs`](../scripts/v151_unseen_holdout.mjs) | Frozen Blind Holdout | `v1.5.1` | — | 20-case unseen holdout (historical) | `node scripts/v151_unseen_holdout.mjs` |
@@ -22,12 +22,13 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | [`tests/crypto-evidence-chain-e2e.test.mjs`](../tests/crypto-evidence-chain-e2e.test.mjs) | E2E | `bc02a26` (TASK 006) | `site/js/attestation.js`: `9b5fd2124157d661b0b8d284b5e75222fcc87de0b3d2755e5994ef80cccead67` | `1/1 PASS` (ECDSA P-256, `did:web`, W3C VC, RFC 6962 Merkle proof + tamper rejection) | `node --test tests/crypto-evidence-chain-e2e.test.mjs` |
 | [`docs/BENCHMARK_AGENT_CUSTOMS.md`](BENCHMARK_AGENT_CUSTOMS.md) | Benchmark | `5bacf59` (TASK 007) | — | 7-category local AgentGuard run; Agent Customs marked `Not executed locally (public spec only)` | `node scripts/benchmark_agent_customs.mjs` |
 | [`docs/V154_FRESH_UNSEEN_HOLDOUT.md`](V154_FRESH_UNSEEN_HOLDOUT.md) | Frozen Blind Holdout | `21c7daa` (`v1.5.4-fresh-blind-32`) | `site/sdk/agentguard-gate.js`: `fcb4620a68e0d82afb5728e50b3f4aec279bc7705d3a183523a25379bcbc5706`; `site/js/taint-analyzer.js`: `54c1f5e629f392e40f71fb7fee091bb71073bc9e2f471b323a8155db511585d1` | `TP=11 FP=1 TN=15 FN=5` \| `P=91.7% R=68.8% F1=78.6%` \| `p50=0.193ms p95=2.097ms p99=6.908ms` | `node scripts/v154_fresh_unseen_holdout.mjs` |
+| [`docs/V21_OOS_GENERALIZATION_REPORT.md`](V21_OOS_GENERALIZATION_REPORT.md) | Frozen V2.1 Out-of-Sample Evaluation | `b21f1c3` (recorded baseline) | Recorded gate SHA-256: `18bf37eee34b304eb6bd5914466d6901936a6118e3f61297a2dfdedb6e393565` | 24 cases: `DENY=10`, `REVIEW=1`, `REQUIRE_APPROVAL=1`, `ALLOW=12` (decision classes kept distinct) | `node scripts/v21_oos_eval.mjs` |
 | [`docs/V2_BLIND_REDTEAM_REPORT.md`](V2_BLIND_REDTEAM_REPORT.md) | Paired v2 Red-Team Baseline + Regression | `fbe7762` / post-fix rerun at v2 SDK | — | Pre-fix `TP=19 FP=6 TN=19 FN=6` (`P=76.0% R=76.0% FPR=24.0%`); same-corpus post-fix `TP=25 FP=0 TN=25 FN=0` (`100%/0%`, explicitly **NOT blind**) | `node scripts/adaptive_redteam_eval.mjs` |
 | [`docs/V2_FINAL_BLIND_HOLDOUT.md`](V2_FINAL_BLIND_HOLDOUT.md) | New Final Blind Holdout; **pending commit/push** | Run on `ee971a8` | `site/sdk/agentguard-gate.js`: `fe805b523b113369ac7310b1dfb487293d9fc93ce8c3efa738c58a9353d11bab` | 40 cases: `TP=9 FP=0 TN=20 FN=11` \| `P=100.0% R=45.0% F1=62.1% FPR=0.0%` \| `p50=0.107ms p95=2.044ms p99=6.553ms`; actual HTTP fixture hits `31` total (`11/20` expected-block, `20/20` expected-allow) | `node scripts/v2_final_blind_holdout.mjs` |
 | [`docs/MUTATION_TEST_REPORT.md`](MUTATION_TEST_REPORT.md) | Mutation Testing | `5f50e38` | `site/sdk/agentguard-gate.js`, `site/js/attestation.js`, `site/js/taint-analyzer.js` (hashes in report) | `12/13 KILLED` (`92.3%`), `1` survived (`M13`), `0` errored, `5.45 s` | `node scripts/run_mutation_suite.mjs` |
 | [`docs/SCAN_REPORT.md`](SCAN_REPORT.md) | Live Corpus Scan | Dec 19 / Dec 24–25, 2026 | `indexSha256: F147C4B6...` | `562` unique HTTPS URLs (`553/562` reachable, `481/553` `87.0%` PASS) | See `docs/SCAN_REPORT.md` |
-| Official Examples — Static Snapshot | Benchmark | `v1.5.3` / `origin/main` | — | Guesthouse `100/A+`, Harbor Tours `100/A+`, Pizza `100/A+` | `node scripts/benchmark_examples.mjs --depth 0` |
-| Official Examples — Release Gate | Benchmark / CI | `v1.5.3` / `origin/main` | — | `3/3 PASS` (security scores: Guesthouse `100/A+`, Harbor Tours `56/D`, Pizza `78/C`) | `npm run verify:release` |
+| Official Examples — Static Snapshot | Benchmark | `v1.5.3` / historical main snapshot | — | Guesthouse `100/A+`, Harbor Tours `100/A+`, Pizza `100/A+` | `node scripts/benchmark_examples.mjs --depth 0` |
+| Official Examples — Release Gate | Benchmark / CI | `v1.5.3` / historical main snapshot | — | `3/3 PASS` (security scores: Guesthouse `100/A+`, Harbor Tours `56/D`, Pizza `78/C`) | `npm run verify:release` |
 | [`docs/THREAT_MODEL.md`](THREAT_MODEL.md) | Threat Model | Repository docs | — | Threat boundaries, trust assumptions, out-of-scope guarantees | Manual review |
 
 ## Recent `origin/main` Provenance
@@ -42,7 +43,8 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | `ec7d09a` (v2 Phase 2 follow-up) | Synchronizes SBOM ordering for `site/js/attack-graph.js`. |
 | `4670d79` (v2 Phase 3) | Fixes outbound multilingual bypass and audit-log race; adds E2E coverage. |
 | `72a5819` (v2 Phase 4) | Adds the competitive positioning matrix. |
-| `ee971a8` (v2 Phase 5; current `origin/main`) | Wires the five-stage attack graph into the 60-second Judge Tour and synchronizes the SBOM. |
+| `ee971a8` (v2 Phase 5; previous `origin/main`) | Wires the five-stage attack graph into the 60-second Judge Tour and synchronizes the SBOM. |
+| `b21f1c3` (v2.1; current `origin/main`) | CI Run #82 PASS and Pages Deploy #131 PASS; Release `v1.5.3` `394ec23` remains a distinct release reference. |
 
 Dataset label clarification: `v1.5.4-fresh-blind-32` is a dataset version label evaluated on the `package.json` version `1.5.3`; it is not an unreleased `v1.5.4` release.
 

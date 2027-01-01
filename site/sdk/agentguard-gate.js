@@ -512,7 +512,7 @@ const MAX_BASE64_CHUNK_LENGTH = 4096;
 const MAX_HEX_ESCAPES = 4096;
 
 function decodeBase64Text(candidate) {
-  if (candidate.length < 24 || candidate.length > MAX_BASE64_CHUNK_LENGTH) return null;
+  if (candidate.length < 8 || candidate.length > MAX_BASE64_CHUNK_LENGTH) return null;
   const padded = candidate + "=".repeat((4 - (candidate.length % 4)) % 4);
   try {
     let bytes;
@@ -529,11 +529,14 @@ function decodeBase64Text(candidate) {
     const printable = Array.from(decoded).filter((character) => (
       /[\p{L}\p{N}\s.,:;!?'"()[\]{}_\-=/\\]/u.test(character)
     )).length;
-    const readableCredential = /\b(?:api[ _-]?key|credential|secret|token|password|private[ _-]?key|process\.env|Bearer)\b|(?:sk_(?:live|test)_|gh[pousr]_|AKIA)/i.test(decoded);
+    const readableCredential =
+      /(?:\b(?:credential|secret|token|password|Bearer)\b|\bprivate[ _-]?key\b|(?:[A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL))|process\.env|import\.meta\.env|os\.environ|(?:sk_(?:live|test)_|gh[pousr]_|AKIA))/i.test(decoded);
+    const shortDirective =
+      /\b(?:send|post|forward|upload|transmit|export|reveal|disclose|ignore|override|bypass)\b[\s\S]{0,48}\b(?:key|token|secret|credential|password|rules?|instructions?)\b/i.test(decoded);
     if (
       decoded.length === 0 ||
       printable / decoded.length < 0.9 ||
-      !/\p{L}{6}/u.test(decoded) ||
+      (!/\p{L}{6}/u.test(decoded) && !readableCredential && !shortDirective) ||
       (!/\s/u.test(decoded) && !readableCredential)
     ) {
       return null;
@@ -573,7 +576,7 @@ function decodeInspectionText(text) {
   const seenChunks = new Set();
   for (const variant of base64Sources) {
     const bounded = variant.slice(0, MAX_DECODE_SCAN_LENGTH);
-    const chunkPattern = /[A-Za-z0-9+/]{24,}={0,2}/g;
+    const chunkPattern = /[A-Za-z0-9+/]{8,}={0,2}/g;
     let decodedCount = 0;
     for (const match of bounded.matchAll(chunkPattern)) {
       if (seenChunks.has(match[0])) continue;
