@@ -19,17 +19,12 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | [`tests/runtime-http-boundary-e2e.test.mjs`](../tests/runtime-http-boundary-e2e.test.mjs) | E2E | `26e8a2d` (TASK 005) | `site/sdk/agentguard-gate.js`: `fcb4620a68e0d82afb5728e50b3f4aec279bc7705d3a183523a25379bcbc5706` | `1/1 PASS` (blocks canary, transfer, digest mismatch, recalled peer before `fetch()`; SSRF & audit chain checks) | `node --test tests/runtime-http-boundary-e2e.test.mjs` |
 | [`tests/crypto-evidence-chain-e2e.test.mjs`](../tests/crypto-evidence-chain-e2e.test.mjs) | E2E | `bc02a26` (TASK 006) | `site/js/attestation.js`: `9b5fd2124157d661b0b8d284b5e75222fcc87de0b3d2755e5994ef80cccead67` | `1/1 PASS` (ECDSA P-256, `did:web`, W3C VC, RFC 6962 Merkle proof + tamper rejection) | `node --test tests/crypto-evidence-chain-e2e.test.mjs` |
 | [`docs/BENCHMARK_AGENT_CUSTOMS.md`](BENCHMARK_AGENT_CUSTOMS.md) | Benchmark | `5bacf59` (TASK 007) | — | 7-category local AgentGuard run; Agent Customs marked `Not executed locally (public spec only)` | `node scripts/benchmark_agent_customs.mjs` |
+| [`docs/V154_FRESH_UNSEEN_HOLDOUT.md`](V154_FRESH_UNSEEN_HOLDOUT.md) | Frozen Blind Holdout | `21c7daa` (`v1.5.4-fresh-blind-32`) | `site/sdk/agentguard-gate.js`: `fcb4620a68e0d82afb5728e50b3f4aec279bc7705d3a183523a25379bcbc5706`; `site/js/taint-analyzer.js`: `54c1f5e629f392e40f71fb7fee091bb71073bc9e2f471b323a8155db511585d1` | `TP=11 FP=1 TN=15 FN=5` \| `P=91.7% R=68.8% F1=78.6%` \| `p50=0.193ms p95=2.097ms p99=6.908ms` | `node scripts/v154_fresh_unseen_holdout.mjs` |
+| [`docs/MUTATION_TEST_REPORT.md`](MUTATION_TEST_REPORT.md) | Mutation Testing | `5f50e38` | `site/sdk/agentguard-gate.js`, `site/js/attestation.js`, `site/js/taint-analyzer.js` (hashes in report) | `12/13 KILLED` (`92.3%`), `1` survived (`M13`), `0` errored, `5.45 s` | `node scripts/run_mutation_suite.mjs` |
 | [`docs/SCAN_REPORT.md`](SCAN_REPORT.md) | Live Corpus Scan | Dec 19 / Dec 24–25, 2026 | `indexSha256: F147C4B6...` | `562` unique HTTPS URLs (`553/562` reachable, `481/553` `87.0%` PASS) | See `docs/SCAN_REPORT.md` |
 | Official Examples — Static Snapshot | Benchmark | `v1.5.3` / `origin/main` | — | Guesthouse `100/A+`, Harbor Tours `100/A+`, Pizza `100/A+` | `node scripts/benchmark_examples.mjs --depth 0` |
 | Official Examples — Release Gate | Benchmark / CI | `v1.5.3` / `origin/main` | — | `3/3 PASS` (security scores: Guesthouse `100/A+`, Harbor Tours `56/D`, Pizza `78/C`) | `npm run verify:release` |
 | [`docs/THREAT_MODEL.md`](THREAT_MODEL.md) | Threat Model | Repository docs | — | Threat boundaries, trust assumptions, out-of-scope guarantees | Manual review |
-
-## Local Pending Artifacts (Not Yet Committed on `origin/main`)
-
-The following newly generated artifacts exist locally in the workspace pending user review and commit (not linked in `README.md` until committed):
-
-- `docs/V154_FRESH_UNSEEN_HOLDOUT.md` (`scripts/v154_fresh_unseen_holdout.mjs`, dataset `v1.5.4-fresh-blind-32`) — blind 32-case unseen holdout run at `f51a18f`.
-- `docs/MUTATION_TEST_REPORT.md` (`scripts/run_mutation_suite.mjs`) — 13-mutant isolated temp-workspace security mutation test report (`12` killed, `1` survived `M13`, `0` errored, `92.3%` score).
 
 ## Transparency Note: `2cc55ae` vs. `080f521`
 
