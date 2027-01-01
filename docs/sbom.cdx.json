@@ -1149,6 +1149,16 @@
     },
     {
       "type": "file",
+      "name": "sdk/host-containment-mcp-guard.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "00465162b2b95d1679f07c2d323b77d606985408d147df9524e3ab42d7ffa8f8"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "name": "sdk/taint-egress-guard.js",
       "hashes": [
         {
