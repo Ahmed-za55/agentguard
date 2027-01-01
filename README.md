@@ -112,18 +112,27 @@ Rates were measured after calibration on this same corpus, so they are not held-
 
 This synthetic offline evaluation is separate from the **2,532 offline tests**, the **562-URL live pinned corpus**, the **30-case static holdout** ([`docs/HOLDOUT_EVAL_REPORT.md`](docs/HOLDOUT_EVAL_REPORT.md)), the **20-case v1.5.1 unseen holdout** ([`scripts/v151_unseen_holdout.mjs`](scripts/v151_unseen_holdout.mjs)), and the **24-case v1.5.3 unseen holdout** ([`docs/V153_UNSEEN_HOLDOUT.md`](docs/V153_UNSEEN_HOLDOUT.md)). At v1.4.8-v1.5.3 it records **TP 20 / FP 0 / TN 14 / FN 0**, versus the baseline **TP 19 / FP 1 / TN 13 / FN 1**. See [docs/EVAL_REPORT.md](docs/EVAL_REPORT.md) for methods and results.
 
-## Evidence Summary (TASK 004–007)
+## Evidence Summary (v2.5)
 
 Full provenance table, SHA-256 hashes, and exact reproduction commands: **[`docs/PROVENANCE_INDEX.md`](docs/PROVENANCE_INDEX.md)**.
-These artifacts are tracked separately from the **2,532** CI tests (historical snapshot `f51a18f`; Release `v1.5.3` `394ec23`, GitHub Marketplace enabled), the **34-case** curated internal evaluation, and the **562-URL** live pinned corpus:
+The evidence below represents separate sources and datasets; CI results are from GitHub Actions, while the other rows are standalone evaluations and must not be conflated:
 
-### AgentGuard v2.3 proof snapshot (`origin/main` `e8580b2`)
+| Evidence source | Revision / artifact | Scope and result |
+| :--- | :--- | :--- |
+| CI offline tests (GitHub Actions) | Last confirmed green: `721e10a`, CI #91; Pages Deploy #140 | These are the last confirmed green workflow runs. Check GitHub Actions for the v2.5 code/report revisions (`a1ff086` / `0936284`); no newer run numbers are asserted here. |
+| Rule-only baseline | [`docs/V23_LARGE_SCALE_EVAL_REPORT.md`](docs/V23_LARGE_SCALE_EVAL_REPORT.md), rev `f5707fb` | 120 cases, no semantic judge configured: **F1=92.11%, FPR=1.25%**. |
+| Targeted live Ollama ablation | [`docs/V24_LIVE_OLLAMA_ABLATION.md`](docs/V24_LIVE_OLLAMA_ABLATION.md), rev `c349c01` | 15 cases; `qwen2.5-coder:7b`: **TP=5 FP=2 TN=8 FN=0**. `nemotron-mini:latest`: failed closed; no score emitted. |
+| Live judge-targeted adversarial evaluation | [`docs/V25_LIVE_JUDGE_ADVERSARIAL_REPORT.md`](docs/V25_LIVE_JUDGE_ADVERSARIAL_REPORT.md), code rev `a1ff086`, report rev `0936284` | 24 independent cases; local `qwen2.5-coder:7b`: **TP=12 FP=4 TN=8 FN=0**, **0/12** bypass, **4/12** hard benign controls triggered `REVIEW`, mean **6.81s**. |
 
-`origin/main` is `e8580b2`; **CI Run #87** and **Pages Deploy #136** are recorded for that commit. Release `v1.5.3` (`394ec23`) remains a separate release reference. The v2 red-team report preserves its **pre-fix baseline** (`76%` precision/`76%` recall, `24%` FPR) separately from the **post-fix same-corpus regression rerun** (`100%` precision/recall, `0%` FPR; **not blind**). The [40-case final holdout](docs/V2_FINAL_BLIND_HOLDOUT.md) reports `TP=9, FP=0, TN=20, FN=11` (`P=100.0%, R=45.0%, F1=62.1%, FPR=0.0%`); its local HTTP proof recorded `31` server hits, with `11/20` expected-block cases reaching the server and `20/20` benign controls reaching it.
+`origin/main` is `0936284` (v2.5 report), covering code revision `a1ff086`. The 12 local adversarial attacks are encouraging initial evidence—not proof of general immunity against prompt injection. `executeAction()` protects only calls routed through it. The measurements above are not CI test counts or substitutes for one another.
+
+### Historical v2 evidence
+
+The v2 red-team report preserves its **pre-fix baseline** (`76%` precision/`76%` recall, `24%` FPR) separately from the **post-fix same-corpus regression rerun** (`100%` precision/recall, `0%` FPR; **not blind**). The [40-case final holdout](docs/V2_FINAL_BLIND_HOLDOUT.md) reports `TP=9, FP=0, TN=20, FN=11` (`P=100.0%, R=45.0%, F1=62.1%, FPR=0.0%`); its local HTTP proof recorded `31` server hits, with `11/20` expected-block cases reaching the server and `20/20` benign controls reaching it.
 
 The frozen [V2.1 out-of-sample report](docs/V21_OOS_GENERALIZATION_REPORT.md) covers **24 cases** and keeps outcomes distinct: `DENY=10`, `REVIEW=1`, `REQUIRE_APPROVAL=1`, `ALLOW=12`. Its counts are not all `DENY`; see the provenance index for the report's recorded baseline and reproduction command.
 
-The v2 phase trail is Phase 1 `fbe7762`; Phase 2 `862f493` plus SBOM follow-up `ec7d09a`; Phase 3 `4670d79`; Phase 4 `72a5819`; Phase 5 `ee971a8`; v2.1 `b21f1c3`; current provenance pointer v2.3 `e8580b2`.
+The v2 phase trail is Phase 1 `fbe7762`; Phase 2 `862f493` plus SBOM follow-up `ec7d09a`; Phase 3 `4670d79`; Phase 4 `72a5819`; Phase 5 `ee971a8`; v2.1 `b21f1c3`; v2.3 adapter baseline `e8580b2`; v2.5 code/report `a1ff086` / `0936284`.
 
 Technical caveat: in `site/js/attack-graph.js`, the `agent` and `tool` stages may be inferred from node position on static paths rather than independently proven runtime node identities.
 

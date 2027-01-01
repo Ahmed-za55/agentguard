@@ -2,9 +2,10 @@
 
 Single judge-facing index mapping every published report, evaluation, E2E test suite, and benchmark to its exact role, git commit/release, target file SHA-256 (where applicable), key metric, and reproduction command.
 
-- **Current `origin/main` commit:** `721e10a`
-- **CI:** Run #91 on `721e10a`
-- **Pages Deploy:** Run #140 on `721e10a`
+- **Current `origin/main` commit:** `0936284` (v2.5 report; code revision tested: `a1ff086`)
+- **Last confirmed green CI:** Run #91 on `721e10a`
+- **Last confirmed green Pages Deploy:** Run #140 on `721e10a`
+- **v2.5 CI / Pages status:** Check GitHub Actions for `a1ff086` / `0936284`; no run numbers are asserted here.
 - **Release `v1.5.3`:** `394ec23` (distinct release commit; GitHub Marketplace enabled)
 - **License:** Apache-2.0 (`LICENSE`)
 
@@ -25,6 +26,7 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | [`docs/V21_OOS_GENERALIZATION_REPORT.md`](V21_OOS_GENERALIZATION_REPORT.md) | Frozen V2.1 Out-of-Sample Evaluation | `b21f1c3` (recorded baseline) | Recorded gate SHA-256: `18bf37eee34b304eb6bd5914466d6901936a6118e3f61297a2dfdedb6e393565` | 24 cases: `DENY=10`, `REVIEW=1`, `REQUIRE_APPROVAL=1`, `ALLOW=12` (decision classes kept distinct) | `node scripts/v21_oos_eval.mjs` |
 | [`docs/V23_LARGE_SCALE_EVAL_REPORT.md`](V23_LARGE_SCALE_EVAL_REPORT.md) | Rule-only baseline (git rev `f5707fb`, no `semanticJudge` configured — NOT a measurement of `semanticJudge`) | `f5707fb` | Recorded in frozen report | 120-case rule-only stress/FPR baseline; not a semantic-judge result | `node scripts/v23_large_scale_eval.mjs` |
 | [`docs/V24_LIVE_OLLAMA_ABLATION.md`](V24_LIVE_OLLAMA_ABLATION.md) | Targeted 15-case live local Ollama ablation; separate from CI and the 120-case rule-only baseline | `c349c01` | Recorded in report | Live local semantic-judge ablation; not a CI or rule-only baseline result | `node scripts/v24_semantic_ablation.mjs --mode=live` |
+| [`docs/V25_LIVE_JUDGE_ADVERSARIAL_REPORT.md`](V25_LIVE_JUDGE_ADVERSARIAL_REPORT.md) | Live judge-targeted adversarial evaluation; separate from CI, rule-only baseline, and v2.4 ablation | `a1ff086` (report committed at `0936284`) | Recorded in report | 24 independent cases, local Ollama `qwen2.5-coder:7b`: `TP=12 FP=4 TN=8 FN=0`; `0/12` judge-targeted injection bypass; `4/12` hard benign controls triggered `REVIEW`; mean `6810.0ms`, p95 `7527.5ms`. These 12 attacks are initial evidence, not proof of general prompt-injection immunity; `executeAction()` covers only calls routed through it. | `node scripts/v25_judge_adversarial_eval.mjs --mode=live` |
 | [`docs/V2_BLIND_REDTEAM_REPORT.md`](V2_BLIND_REDTEAM_REPORT.md) | Paired v2 Red-Team Baseline + Regression | `fbe7762` / post-fix rerun at v2 SDK | — | Pre-fix `TP=19 FP=6 TN=19 FN=6` (`P=76.0% R=76.0% FPR=24.0%`); same-corpus post-fix `TP=25 FP=0 TN=25 FN=0` (`100%/0%`, explicitly **NOT blind**) | `node scripts/adaptive_redteam_eval.mjs` |
 | [`docs/V2_FINAL_BLIND_HOLDOUT.md`](V2_FINAL_BLIND_HOLDOUT.md) | New Final Blind Holdout; **pending commit/push** | Run on `ee971a8` | `site/sdk/agentguard-gate.js`: `fe805b523b113369ac7310b1dfb487293d9fc93ce8c3efa738c58a9353d11bab` | 40 cases: `TP=9 FP=0 TN=20 FN=11` \| `P=100.0% R=45.0% F1=62.1% FPR=0.0%` \| `p50=0.107ms p95=2.044ms p99=6.553ms`; actual HTTP fixture hits `31` total (`11/20` expected-block, `20/20` expected-allow) | `node scripts/v2_final_blind_holdout.mjs` |
 | [`docs/MUTATION_TEST_REPORT.md`](MUTATION_TEST_REPORT.md) | Mutation Testing | `5f50e38` | `site/sdk/agentguard-gate.js`, `site/js/attestation.js`, `site/js/taint-analyzer.js` (hashes in report) | `12/13 KILLED` (`92.3%`), `1` survived (`M13`), `0` errored, `5.45 s` | `node scripts/run_mutation_suite.mjs` |
@@ -51,7 +53,8 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | `94f1ed0` (v2.2.1) | Adds the clause-scoped reporting-context guard, mixed-clause regression coverage, and syncs provenance and SBOM. |
 | `680719e` (current `origin/main`) | Syncs the SBOM for `94f1ed0`; CI Run #85 GREEN on `2,565/2,565` offline tests, `82/82` `site/dist` parity, and `114/114` reproducible files. Release `v1.5.3` `394ec23` remains distinct. |
 | `e8580b2` (v2.3 semantic-judge adapter baseline) | CI Run #87 and Pages Deploy #136. The V2.3 large-scale report remains a rule-only baseline with no semantic judge configured. |
-| `721e10a` (current `origin/main`, v2.5) | Privacy and transport hardening for the HTTP semantic judge; CI Run #91 and Pages Deploy #140. |
+| `721e10a` (previous `origin/main`) | Privacy and transport hardening for the HTTP semantic judge; last confirmed green CI Run #91 and Pages Deploy #140. |
+| `a1ff086` (v2.5 code revision) / `0936284` (current `origin/main`) | v2.5 live judge-targeted adversarial report. Check GitHub Actions for CI and Pages status; run numbers are intentionally not inferred. |
 
 Dataset label clarification: `v1.5.4-fresh-blind-32` is a dataset version label evaluated on the `package.json` version `1.5.3`; it is not an unreleased `v1.5.4` release.
 
