@@ -1149,6 +1149,16 @@
     },
     {
       "type": "file",
+      "name": "sdk/zero-trust-runtime.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "6267697062970bc983911cd6eb4dd012f2fc84c40ad8e70593ae5b357b1c34a2"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "name": "styles.css",
       "hashes": [
         {
