@@ -51,6 +51,10 @@ node cli/agentguard-cli.mjs ./dist --depth 0 --policy strict --min-score 95 --re
 
 `createAgentGuardGate()` remains synchronous for text-inspection and action methods when `semanticJudge` is omitted; configuring `semanticJudge` makes those methods return promises, so await their results. Judge failures default to `failClosedDecision: "REVIEW"` for human review; set it to `"DENY"` for strict unattended operation. Neither setting can downgrade a stricter rule-based decision.
 
+#### Privacy & Judge Hardening
+
+The semantic judge receives inspected text, so sending it to an external endpoint shares that text with the endpoint operator. `createHttpSemanticJudge()` requires HTTPS by default, allowing plain HTTP only for loopback endpoints unless `allowInsecureHttp: true` is explicitly set. Built-in redaction is enabled by default for common API keys, bearer tokens, private-key blocks, email addresses, and obvious credential assignments; use `redactBeforeJudge: false` only when disclosure is intentional. Redaction is pattern-based and cannot remove every sensitive value. Delimiters and an untrusted-data instruction harden the judge prompt, but LLM prompt injection remains a residual risk; a judge verdict is not a security guarantee.
+
 Run the ablation with a configured endpoint/model (`AGENTGUARD_JUDGE_ENDPOINT`, `AGENTGUARD_JUDGE_MODEL`, optional `AGENTGUARD_JUDGE_API` and `AGENTGUARD_JUDGE_HEADERS_JSON`) or an available local Ollama instance:
 
 ```bash
