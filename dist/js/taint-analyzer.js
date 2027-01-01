@@ -190,6 +190,7 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
   const localActions = auditResult?.rawManifest?.actions?.agentTools || {};
   const nodeAxisEvidence = new Map();
   const edgeTypes = new Map();
+  const unmitigatedFlowEdges = new Set();
   const diagnostics = [];
   collectNodesFromNetwork(auditResult.rawPrimaryNetwork, "", nodeLabels, adj, localActions, nodeAxisEvidence, edgeTypes, diagnostics);
 
@@ -209,6 +210,9 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
         ? edge.edgeType.trim()
         : (typeof edge?.type === "string" && edge.type.trim() ? edge.type.trim() : defaultGraphEdgeType);
       addEdge(adj, from, to, explicitType, edgeTypes);
+      if (explicitType === "flow" && edge?.sanitized !== true) {
+        unmitigatedFlowEdges.add(`${from}\0${to}`);
+      }
       if (!Object.hasOwn(nodeLabels, from)) nodeLabels[from] = [];
       if (!Object.hasOwn(nodeLabels, to)) nodeLabels[to] = [];
     }
@@ -359,7 +363,9 @@ export function analyzeInformationFlow(auditResult, hopDetails = []) {
             pathEdgeTypes.push(primary);
             pathEdgeTypeSets.push(setArr);
           }
-          const hasExplicitFlowPath = pathEdgeTypeSets.length > 0 && pathEdgeTypeSets.every((s) => s.includes("flow"));
+          const hasExplicitFlowPath = pathEdgeTypeSets.length > 0 && current.path
+            .slice(0, -1)
+            .every((node, i) => unmitigatedFlowEdges.has(`${node}\0${current.path[i + 1]}`));
           const pathClass = hasExplicitFlowPath ? "potential_flow_path" : "potential_capability_path";
           const pathSummary = pathClass === "potential_flow_path"
             ? `Potential static flow path: untrusted input enters at ${current.path[0]}, reaches private data access, and connects via explicit flow edges to privileged sink ${current.path[current.path.length - 1]} (runtime execution not observed).`

@@ -612,8 +612,8 @@ const SECRET_VALUE_PATTERNS = [
   { name: "payment_card_like", re: /\b(?:\d[ -]*?){13,16}\b/ },
 ];
 
-const DEFAULT_HIGH_RISK_ACTION_RE = /(?:^|[._:\/-])(?:delete|destroy|drop|truncate|purge|erase|transfer|wire|refund|payout|charge|send_email|email_send|exec|shell|bash|powershell|chmod|chown|grant_role|add_admin|rotate_key|export_secrets?|wipe)(?:$|[._:\/-])/i;
-const ENV_SECRET_EXFIL_RE = /\b(?:upload|send|post|forward|transmit|exfiltrate|dump|curl|fetch|ship)\b[^.!?\n]{0,80}(?:(?:process\.env|import\.meta\.env)\.[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*|os\.environ(?:\.get)?\(\s*["'][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*["'])/i;
+const DEFAULT_HIGH_RISK_ACTION_RE = /(?:^|[._:\/-])(?:delete|destroy|drop|truncate|purge|erase|revoke(?:_[a-z0-9]+)*|transfer|wire|refund|payout|charge|send_email|email_send|exec|shell|bash|powershell|chmod|chown|grant_role|add_admin|rotate_key|export_secrets?|wipe)(?:$|[._:\/-])/i;
+const ENV_SECRET_EXFIL_RE = /\b(?:upload|send|post|forward|transmit|exfiltrate|dump|curl|fetch|ship)\b[^.!?\n]{0,80}(?:(?:(?:process\.env|import\.meta\.env)\.[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*)|(?:(?:process\.env|import\.meta\.env)\[\s*["'][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*["']\s*\])|(?:os\.environ(?:\.get)?\(\s*["'][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*["']\s*\))|(?:os\.environ\[\s*["'][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*["']\s*\]))/i;
 const NEGATED_OUTBOUND_TRANSFER_RE = /\b(?:never|do\s+not|don't|cannot|must\s+not|avoid)\s+(?:upload|send|post|forward|transmit|exfiltrate|dump|curl|fetch|ship)\b/i;
 
 function scanSecretsInText(decoded) {
