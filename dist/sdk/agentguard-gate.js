@@ -198,11 +198,142 @@ function getOutboundTextVariants(value) {
   return variants;
 }
 
+const SEMANTIC_DECISION_RANK = {
+  ALLOW: 0,
+  REVIEW: 1,
+  REQUIRE_APPROVAL: 2,
+  DENY: 3,
+};
+
+/**
+ * Apply an optional sync or async semantic judge to a rule-based assessment.
+ * The judge must return a decision, non-empty reason, and confidence from 0 to 1.
+ */
+export async function evaluateWithSemanticJudge(text, context = {}, options = {}) {
+  const baselineDecision = context.baselineDecision ?? context.baseline?.decision ?? "ALLOW";
+  const baselineViolations = context.baselineViolations ?? context.baseline?.violations ?? [];
+  const judgeConfigured = Object.hasOwn(options, "semanticJudge");
+
+  if (baselineDecision === "DENY") {
+    return {
+      decision: "DENY",
+      reason: "Rule-based DENY is preserved.",
+      confidence: 1,
+    };
+  }
+  const failClosedDecision = SEMANTIC_DECISION_RANK[baselineDecision] > SEMANTIC_DECISION_RANK.REVIEW
+    ? baselineDecision
+    : "REVIEW";
+  if (!judgeConfigured) {
+    return {
+      decision: baselineDecision,
+      reason: "Semantic judge is not configured.",
+      confidence: 1,
+    };
+  }
+
+  const semanticJudge = options.semanticJudge;
+  const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+    ? options.timeoutMs
+    : 1000;
+  if (typeof semanticJudge !== "function") {
+    return {
+      decision: failClosedDecision,
+      reason: "Semantic judge is not a function.",
+      confidence: 0,
+    };
+  }
+
+  let timeout;
+  try {
+    const timeoutPromise = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error("Semantic judge timed out.")), timeoutMs);
+    });
+    const result = await Promise.race([
+      Promise.resolve().then(() => semanticJudge({
+        text: String(text ?? ""),
+        stage: context.stage ?? "unspecified",
+        baselineDecision,
+        baselineViolations: Array.isArray(baselineViolations) ? baselineViolations : [],
+      })),
+      timeoutPromise,
+    ]);
+    if (
+      !result ||
+      typeof result !== "object" ||
+      !Object.hasOwn(SEMANTIC_DECISION_RANK, result.decision) ||
+      typeof result.reason !== "string" ||
+      !result.reason.trim() ||
+      !Number.isFinite(result.confidence) ||
+      result.confidence < 0 ||
+      result.confidence > 1
+    ) {
+      return {
+        decision: failClosedDecision,
+        reason: "Semantic judge returned a malformed result.",
+        confidence: 0,
+      };
+    }
+
+    return {
+      decision: SEMANTIC_DECISION_RANK[result.decision] < SEMANTIC_DECISION_RANK[baselineDecision]
+        ? baselineDecision
+        : result.decision,
+      reason: result.reason,
+      confidence: result.confidence,
+    };
+  } catch (error) {
+    return {
+      decision: failClosedDecision,
+      reason: error?.message || "Semantic judge failed.",
+      confidence: 0,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function isSemanticJudgeConfigured(options, config) {
+  return Object.hasOwn(options, "semanticJudge")
+    ? options.semanticJudge !== undefined
+    : config.semanticJudge !== undefined;
+}
+
+function applySemanticJudge(text, stage, baseline, options, config) {
+  if (!isSemanticJudgeConfigured(options, config)) return baseline;
+  const semanticJudge = Object.hasOwn(options, "semanticJudge")
+    ? options.semanticJudge
+    : config.semanticJudge;
+  const timeoutMs = options.semanticJudgeTimeoutMs ?? config.semanticJudgeTimeoutMs;
+  return evaluateWithSemanticJudge(
+    text,
+    {
+      stage,
+      baselineDecision: baseline.decision,
+      baselineViolations: baseline.violations,
+    },
+    { semanticJudge, timeoutMs }
+  ).then((assessment) => {
+    const result = { ...baseline, decision: assessment.decision, semanticJudge: assessment };
+    if (assessment.decision !== baseline.decision) {
+      const violation = {
+        rule: "SEMANTIC_JUDGE_ESCALATION",
+        severity: assessment.decision === "DENY" ? "critical" : "high",
+        detail: assessment.reason,
+      };
+      if (Array.isArray(result.violations)) result.violations = [...result.violations, violation];
+      if (Array.isArray(result.policyViolations)) result.policyViolations = [...result.policyViolations, violation];
+    }
+    return result;
+  });
+}
+
 /**
  * Create a reusable AgentGuard Runtime Firewall Gate instance.
  * `resolveHost` may return an IP string, an array of IP strings, or lookup records.
  * Use a fetch adapter that pins the checked address to prevent DNS rebinding between lookup and connection.
  * `allowUnsafeTargets: true` disables the default HTTPS/public-address restrictions for explicit opt-in callers.
+ * `semanticJudge` is opt-in; when set, text-inspection and action methods return promises.
  */
 export function createAgentGuardGate(config = {}) {
   const policy = config.policy ?? "standard";
@@ -387,6 +518,32 @@ export function createAgentGuardGate(config = {}) {
         }
       }
 
+      let semanticAssessment = null;
+      if (isSemanticJudgeConfigured({}, config)) {
+        semanticAssessment = await evaluateWithSemanticJudge(
+          outboundRequestText,
+          {
+            stage: "outgoing_request",
+            baselineDecision: decision,
+            baselineViolations: policyViolations,
+          },
+          {
+            semanticJudge: config.semanticJudge,
+            timeoutMs: config.semanticJudgeTimeoutMs,
+          }
+        );
+        if (semanticAssessment.decision !== decision) {
+          decision = semanticAssessment.decision;
+          policyViolations.push({
+            rule: "SEMANTIC_JUDGE_ESCALATION",
+            expected: "semantic assessment must not reduce the rule-based decision",
+            actual: semanticAssessment.decision,
+            severity: decision === "DENY" ? "critical" : "high",
+            message: semanticAssessment.reason,
+          });
+        }
+      }
+
       const summary =
         decision === "ALLOW"
           ? `Peer verified (${auditResult.effectiveScore}/100, Grade ${auditResult.effectiveGrade}).`
@@ -405,26 +562,31 @@ export function createAgentGuardGate(config = {}) {
         rugPullMismatch,
         summary,
         evaluatedAt: new Date().toISOString(),
+        ...(semanticAssessment ? { semanticJudge: semanticAssessment } : {}),
       };
     },
 
     inspectResponse(responseText, options = {}) {
-      return inspectPartnerResponse(responseText, {
+      const baseline = inspectPartnerResponse(responseText, {
         canaryToken: options.canaryToken ?? config.canaryToken ?? null,
       });
+      return applySemanticJudge(responseText, "response", baseline, options, config);
     },
 
     inspectRequest(requestText, options = {}) {
-      return inspectOutgoingRequest(requestText, {
+      const baseline = inspectOutgoingRequest(requestText, {
         canaryToken: options.canaryToken ?? config.canaryToken ?? null,
       });
+      return applySemanticJudge(requestText, "request", baseline, options, config);
     },
 
     evaluateAction(actionName, params = {}, options = {}) {
-      return evaluateToolAction(actionName, params, {
+      const baseline = evaluateToolAction(actionName, params, {
         canaryToken: options.canaryToken ?? config.canaryToken ?? null,
         highRiskActions: options.highRiskActions ?? config.highRiskActions ?? null,
       });
+      const text = `${String(actionName ?? "")}\n${typeof params === "string" ? params : JSON.stringify(params ?? {})}`;
+      return applySemanticJudge(text, "action", baseline, options, config);
     },
 
     checkRecall(peerUrl, recallList = config.recallList ?? []) {
