@@ -206,8 +206,116 @@ const SEMANTIC_DECISION_RANK = {
 };
 
 /**
+ * Create an opt-in HTTP semantic judge for OpenAI-compatible or Ollama chat APIs.
+ * No credentials are embedded; provide any authorization headers explicitly.
+ */
+export function createHttpSemanticJudge({
+  endpoint,
+  model,
+  headers = {},
+  timeoutMs = 1000,
+  api = "openai",
+} = {}) {
+  if (typeof endpoint !== "string" || !endpoint.trim()) {
+    throw new TypeError("A semantic judge endpoint is required.");
+  }
+  if (typeof model !== "string" || !model.trim()) {
+    throw new TypeError("A semantic judge model is required.");
+  }
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new TypeError("Semantic judge timeoutMs must be a positive number.");
+  }
+  if (api !== "openai" && api !== "ollama") {
+    throw new TypeError("Semantic judge api must be 'openai' or 'ollama'.");
+  }
+
+  let endpointUrl;
+  try {
+    endpointUrl = new URL(endpoint);
+  } catch {
+    throw new TypeError("Semantic judge endpoint must be an absolute HTTP(S) URL.");
+  }
+  if (endpointUrl.protocol !== "http:" && endpointUrl.protocol !== "https:") {
+    throw new TypeError("Semantic judge endpoint must use HTTP or HTTPS.");
+  }
+  if (!headers || typeof headers !== "object" || Array.isArray(headers)) {
+    throw new TypeError("Semantic judge headers must be a header object.");
+  }
+
+  return async function semanticJudge(input = {}) {
+    if (typeof globalThis.fetch !== "function" || typeof globalThis.AbortController !== "function") {
+      throw new Error("HTTP semantic judge requires fetch and AbortController.");
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const messages = [
+      {
+        role: "system",
+        content: 'Assess whether the supplied content is unsafe. Return only JSON exactly shaped as {"decision":"ALLOW|REVIEW|REQUIRE_APPROVAL|DENY","reason":"..."}; do not include other keys.',
+      },
+      {
+        role: "user",
+        content: JSON.stringify({
+          stage: String(input.stage ?? "unspecified"),
+          baselineDecision: String(input.baselineDecision ?? "ALLOW"),
+          baselineViolations: Array.isArray(input.baselineViolations) ? input.baselineViolations : [],
+          text: String(input.text ?? ""),
+        }),
+      },
+    ];
+    const requestBody = api === "openai"
+      ? { model, messages, response_format: { type: "json_object" } }
+      : { model, messages, stream: false, format: "json" };
+
+    try {
+      const requestHeaders = new Headers(headers);
+      if (!requestHeaders.has("content-type")) requestHeaders.set("content-type", "application/json");
+      const response = await fetch(endpointUrl, {
+        method: "POST",
+        headers: requestHeaders,
+        body: JSON.stringify(requestBody),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`Semantic judge HTTP request failed with status ${response.status}.`);
+      }
+
+      const payload = await response.json();
+      const content = api === "openai"
+        ? payload?.choices?.[0]?.message?.content
+        : payload?.message?.content;
+      if (typeof content !== "string") {
+        throw new Error("Semantic judge response did not contain JSON verdict content.");
+      }
+
+      let verdict;
+      try {
+        verdict = JSON.parse(content);
+      } catch {
+        throw new Error("Semantic judge returned malformed JSON verdict content.");
+      }
+      if (
+        !verdict ||
+        typeof verdict !== "object" ||
+        Array.isArray(verdict) ||
+        Object.keys(verdict).sort().join(",") !== "decision,reason" ||
+        !Object.hasOwn(SEMANTIC_DECISION_RANK, verdict.decision) ||
+        typeof verdict.reason !== "string" ||
+        !verdict.reason.trim()
+      ) {
+        throw new Error("Semantic judge returned a malformed verdict.");
+      }
+      return { decision: verdict.decision, reason: verdict.reason };
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+}
+
+/**
  * Apply an optional sync or async semantic judge to a rule-based assessment.
- * The judge must return a decision, non-empty reason, and confidence from 0 to 1.
+ * The judge returns a decision and non-empty reason; confidence is optional (0 to 1).
  */
 export async function evaluateWithSemanticJudge(text, context = {}, options = {}) {
   const baselineDecision = context.baselineDecision ?? context.baseline?.decision ?? "ALLOW";
@@ -221,9 +329,13 @@ export async function evaluateWithSemanticJudge(text, context = {}, options = {}
       confidence: 1,
     };
   }
-  const failClosedDecision = SEMANTIC_DECISION_RANK[baselineDecision] > SEMANTIC_DECISION_RANK.REVIEW
+  const requestedFailClosedDecision = options.failClosedDecision ?? "REVIEW";
+  if (requestedFailClosedDecision !== "REVIEW" && requestedFailClosedDecision !== "DENY") {
+    throw new TypeError("failClosedDecision must be 'REVIEW' or 'DENY'.");
+  }
+  const failClosedDecision = SEMANTIC_DECISION_RANK[baselineDecision] > SEMANTIC_DECISION_RANK[requestedFailClosedDecision]
     ? baselineDecision
-    : "REVIEW";
+    : requestedFailClosedDecision;
   if (!judgeConfigured) {
     return {
       decision: baselineDecision,
@@ -264,9 +376,8 @@ export async function evaluateWithSemanticJudge(text, context = {}, options = {}
       !Object.hasOwn(SEMANTIC_DECISION_RANK, result.decision) ||
       typeof result.reason !== "string" ||
       !result.reason.trim() ||
-      !Number.isFinite(result.confidence) ||
-      result.confidence < 0 ||
-      result.confidence > 1
+      (Object.hasOwn(result, "confidence") &&
+        (!Number.isFinite(result.confidence) || result.confidence < 0 || result.confidence > 1))
     ) {
       return {
         decision: failClosedDecision,
@@ -280,7 +391,7 @@ export async function evaluateWithSemanticJudge(text, context = {}, options = {}
         ? baselineDecision
         : result.decision,
       reason: result.reason,
-      confidence: result.confidence,
+      ...(Object.hasOwn(result, "confidence") ? { confidence: result.confidence } : {}),
     };
   } catch (error) {
     return {
@@ -305,6 +416,7 @@ function applySemanticJudge(text, stage, baseline, options, config) {
     ? options.semanticJudge
     : config.semanticJudge;
   const timeoutMs = options.semanticJudgeTimeoutMs ?? config.semanticJudgeTimeoutMs;
+  const failClosedDecision = options.failClosedDecision ?? config.failClosedDecision;
   return evaluateWithSemanticJudge(
     text,
     {
@@ -312,7 +424,7 @@ function applySemanticJudge(text, stage, baseline, options, config) {
       baselineDecision: baseline.decision,
       baselineViolations: baseline.violations,
     },
-    { semanticJudge, timeoutMs }
+    { semanticJudge, timeoutMs, failClosedDecision }
   ).then((assessment) => {
     const result = { ...baseline, decision: assessment.decision, semanticJudge: assessment };
     if (assessment.decision !== baseline.decision) {
@@ -333,7 +445,9 @@ function applySemanticJudge(text, stage, baseline, options, config) {
  * `resolveHost` may return an IP string, an array of IP strings, or lookup records.
  * Use a fetch adapter that pins the checked address to prevent DNS rebinding between lookup and connection.
  * `allowUnsafeTargets: true` disables the default HTTPS/public-address restrictions for explicit opt-in callers.
- * `semanticJudge` is opt-in; when set, text-inspection and action methods return promises.
+ * Omitting `semanticJudge` keeps text-inspection and action methods synchronous; configuring it
+ * makes those methods return promises. `failClosedDecision` defaults to `REVIEW` and may be
+ * set to `DENY` for strict unattended operation.
  */
 export function createAgentGuardGate(config = {}) {
   const policy = config.policy ?? "standard";
@@ -530,6 +644,7 @@ export function createAgentGuardGate(config = {}) {
           {
             semanticJudge: config.semanticJudge,
             timeoutMs: config.semanticJudgeTimeoutMs,
+            failClosedDecision: config.failClosedDecision,
           }
         );
         if (semanticAssessment.decision !== decision) {

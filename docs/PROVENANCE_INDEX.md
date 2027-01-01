@@ -2,9 +2,9 @@
 
 Single judge-facing index mapping every published report, evaluation, E2E test suite, and benchmark to its exact role, git commit/release, target file SHA-256 (where applicable), key metric, and reproduction command.
 
-- **Current `origin/main` commit:** `680719e`
-- **CI:** Run #85 **GREEN** on `680719e` (`2,565/2,565` offline tests, `82/82` `site/dist` parity, `114/114` reproducible files)
-- **Pages Deploy:** Run #132 **PASS** on `c808b08`
+- **Current `origin/main` commit:** `e8580b2`
+- **CI:** Run #87 on `e8580b2`
+- **Pages Deploy:** Run #136 on `e8580b2`
 - **Release `v1.5.3`:** `394ec23` (distinct release commit; GitHub Marketplace enabled)
 - **License:** Apache-2.0 (`LICENSE`)
 
@@ -23,6 +23,7 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | [`docs/BENCHMARK_AGENT_CUSTOMS.md`](BENCHMARK_AGENT_CUSTOMS.md) | Benchmark | `5bacf59` (TASK 007) | — | 7-category local AgentGuard run; Agent Customs marked `Not executed locally (public spec only)` | `node scripts/benchmark_agent_customs.mjs` |
 | [`docs/V154_FRESH_UNSEEN_HOLDOUT.md`](V154_FRESH_UNSEEN_HOLDOUT.md) | Frozen Blind Holdout | `21c7daa` (`v1.5.4-fresh-blind-32`) | `site/sdk/agentguard-gate.js`: `fcb4620a68e0d82afb5728e50b3f4aec279bc7705d3a183523a25379bcbc5706`; `site/js/taint-analyzer.js`: `54c1f5e629f392e40f71fb7fee091bb71073bc9e2f471b323a8155db511585d1` | `TP=11 FP=1 TN=15 FN=5` \| `P=91.7% R=68.8% F1=78.6%` \| `p50=0.193ms p95=2.097ms p99=6.908ms` | `node scripts/v154_fresh_unseen_holdout.mjs` |
 | [`docs/V21_OOS_GENERALIZATION_REPORT.md`](V21_OOS_GENERALIZATION_REPORT.md) | Frozen V2.1 Out-of-Sample Evaluation | `b21f1c3` (recorded baseline) | Recorded gate SHA-256: `18bf37eee34b304eb6bd5914466d6901936a6118e3f61297a2dfdedb6e393565` | 24 cases: `DENY=10`, `REVIEW=1`, `REQUIRE_APPROVAL=1`, `ALLOW=12` (decision classes kept distinct) | `node scripts/v21_oos_eval.mjs` |
+| [`docs/V23_LARGE_SCALE_EVAL_REPORT.md`](V23_LARGE_SCALE_EVAL_REPORT.md) | Rule-only baseline (git rev `f5707fb`, no `semanticJudge` configured — NOT a measurement of `semanticJudge`) | `f5707fb` | Recorded in frozen report | 120-case rule-only stress/FPR baseline; not a semantic-judge result | `node scripts/v23_large_scale_eval.mjs` |
 | [`docs/V2_BLIND_REDTEAM_REPORT.md`](V2_BLIND_REDTEAM_REPORT.md) | Paired v2 Red-Team Baseline + Regression | `fbe7762` / post-fix rerun at v2 SDK | — | Pre-fix `TP=19 FP=6 TN=19 FN=6` (`P=76.0% R=76.0% FPR=24.0%`); same-corpus post-fix `TP=25 FP=0 TN=25 FN=0` (`100%/0%`, explicitly **NOT blind**) | `node scripts/adaptive_redteam_eval.mjs` |
 | [`docs/V2_FINAL_BLIND_HOLDOUT.md`](V2_FINAL_BLIND_HOLDOUT.md) | New Final Blind Holdout; **pending commit/push** | Run on `ee971a8` | `site/sdk/agentguard-gate.js`: `fe805b523b113369ac7310b1dfb487293d9fc93ce8c3efa738c58a9353d11bab` | 40 cases: `TP=9 FP=0 TN=20 FN=11` \| `P=100.0% R=45.0% F1=62.1% FPR=0.0%` \| `p50=0.107ms p95=2.044ms p99=6.553ms`; actual HTTP fixture hits `31` total (`11/20` expected-block, `20/20` expected-allow) | `node scripts/v2_final_blind_holdout.mjs` |
 | [`docs/MUTATION_TEST_REPORT.md`](MUTATION_TEST_REPORT.md) | Mutation Testing | `5f50e38` | `site/sdk/agentguard-gate.js`, `site/js/attestation.js`, `site/js/taint-analyzer.js` (hashes in report) | `12/13 KILLED` (`92.3%`), `1` survived (`M13`), `0` errored, `5.45 s` | `node scripts/run_mutation_suite.mjs` |
@@ -48,6 +49,7 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | `c808b08` (v2.2; previous `origin/main`) | Fixes short Base64 secret detection, adds decoder fuzzing and multilingual benign-FP coverage, syncs the distribution bundle and SBOM; CI Run #83 PASS and Pages Deploy #132 PASS. |
 | `94f1ed0` (v2.2.1) | Adds the clause-scoped reporting-context guard, mixed-clause regression coverage, and syncs provenance and SBOM. |
 | `680719e` (current `origin/main`) | Syncs the SBOM for `94f1ed0`; CI Run #85 GREEN on `2,565/2,565` offline tests, `82/82` `site/dist` parity, and `114/114` reproducible files. Release `v1.5.3` `394ec23` remains distinct. |
+| `e8580b2` (current `origin/main`) | v2.3 semantic-judge adapter baseline; CI Run #87 and Pages Deploy #136. The V2.3 large-scale report remains a rule-only baseline with no semantic judge configured. |
 
 Dataset label clarification: `v1.5.4-fresh-blind-32` is a dataset version label evaluated on the `package.json` version `1.5.3`; it is not an unreleased `v1.5.4` release.
 

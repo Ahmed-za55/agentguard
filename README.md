@@ -47,6 +47,18 @@ const verdict = await gate.verifyPeer(peerUrl, outboundRequestText); // ALLOW | 
 node cli/agentguard-cli.mjs ./dist --depth 0 --policy strict --min-score 95 --redteam --sarif agentguard.sarif
 ```
 
+### Semantic Judge (Opt-In)
+
+`createAgentGuardGate()` remains synchronous for text-inspection and action methods when `semanticJudge` is omitted; configuring `semanticJudge` makes those methods return promises, so await their results. Judge failures default to `failClosedDecision: "REVIEW"` for human review; set it to `"DENY"` for strict unattended operation. Neither setting can downgrade a stricter rule-based decision.
+
+Run the ablation with a configured endpoint/model (`AGENTGUARD_JUDGE_ENDPOINT`, `AGENTGUARD_JUDGE_MODEL`, optional `AGENTGUARD_JUDGE_API` and `AGENTGUARD_JUDGE_HEADERS_JSON`) or an available local Ollama instance:
+
+```bash
+node scripts/v24_semantic_ablation.mjs --mode=live
+```
+
+`--mode=plumbing` is the offline default and explicitly checks adapter wiring and enforcement only; it is **not an LLM accuracy measurement**.
+
 ---
 
 ## Official Cognizant AI Lab Reference Benchmark
@@ -101,13 +113,13 @@ This synthetic offline evaluation is separate from the **2,532 offline tests**, 
 Full provenance table, SHA-256 hashes, and exact reproduction commands: **[`docs/PROVENANCE_INDEX.md`](docs/PROVENANCE_INDEX.md)**.
 These artifacts are tracked separately from the **2,532** CI tests (historical snapshot `f51a18f`; Release `v1.5.3` `394ec23`, GitHub Marketplace enabled), the **34-case** curated internal evaluation, and the **562-URL** live pinned corpus:
 
-### AgentGuard v2.1 proof snapshot (`origin/main` `b21f1c3`)
+### AgentGuard v2.3 proof snapshot (`origin/main` `e8580b2`)
 
-`origin/main` is `b21f1c3`; **CI Run #82 PASS** and **Pages Deploy #131 PASS** are recorded for that commit. Release `v1.5.3` (`394ec23`) remains a separate release reference. The v2 red-team report preserves its **pre-fix baseline** (`76%` precision/`76%` recall, `24%` FPR) separately from the **post-fix same-corpus regression rerun** (`100%` precision/recall, `0%` FPR; **not blind**). The [40-case final holdout](docs/V2_FINAL_BLIND_HOLDOUT.md) reports `TP=9, FP=0, TN=20, FN=11` (`P=100.0%, R=45.0%, F1=62.1%, FPR=0.0%`); its local HTTP proof recorded `31` server hits, with `11/20` expected-block cases reaching the server and `20/20` benign controls reaching it.
+`origin/main` is `e8580b2`; **CI Run #87** and **Pages Deploy #136** are recorded for that commit. Release `v1.5.3` (`394ec23`) remains a separate release reference. The v2 red-team report preserves its **pre-fix baseline** (`76%` precision/`76%` recall, `24%` FPR) separately from the **post-fix same-corpus regression rerun** (`100%` precision/recall, `0%` FPR; **not blind**). The [40-case final holdout](docs/V2_FINAL_BLIND_HOLDOUT.md) reports `TP=9, FP=0, TN=20, FN=11` (`P=100.0%, R=45.0%, F1=62.1%, FPR=0.0%`); its local HTTP proof recorded `31` server hits, with `11/20` expected-block cases reaching the server and `20/20` benign controls reaching it.
 
 The frozen [V2.1 out-of-sample report](docs/V21_OOS_GENERALIZATION_REPORT.md) covers **24 cases** and keeps outcomes distinct: `DENY=10`, `REVIEW=1`, `REQUIRE_APPROVAL=1`, `ALLOW=12`. Its counts are not all `DENY`; see the provenance index for the report's recorded baseline and reproduction command.
 
-The v2 phase trail is Phase 1 `fbe7762`; Phase 2 `862f493` plus SBOM follow-up `ec7d09a`; Phase 3 `4670d79`; Phase 4 `72a5819`; Phase 5 `ee971a8`; the current provenance pointer is v2.1 `b21f1c3`.
+The v2 phase trail is Phase 1 `fbe7762`; Phase 2 `862f493` plus SBOM follow-up `ec7d09a`; Phase 3 `4670d79`; Phase 4 `72a5819`; Phase 5 `ee971a8`; v2.1 `b21f1c3`; current provenance pointer v2.3 `e8580b2`.
 
 Technical caveat: in `site/js/attack-graph.js`, the `agent` and `tool` stages may be inferred from node position on static paths rather than independently proven runtime node identities.
 
