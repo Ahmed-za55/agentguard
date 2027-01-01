@@ -101,6 +101,14 @@ This synthetic offline evaluation is separate from the **2,532 offline tests**, 
 Full provenance table, SHA-256 hashes, and exact reproduction commands: **[`docs/PROVENANCE_INDEX.md`](docs/PROVENANCE_INDEX.md)**.
 These artifacts are tracked separately from the **2,532** CI tests (`origin/main` `f51a18f`; Release `v1.5.3` `394ec23`, GitHub Marketplace enabled), the **34-case** curated internal evaluation, and the **562-URL** live pinned corpus:
 
+### AgentGuard v2 proof snapshot (`origin/main` `ee971a8`)
+
+`origin/main` is `ee971a8` (`ee971a8e01bfadc6aa8aa0075444b0f08ae91770`); **CI Run #80** and **Pages Deploy #129** both succeeded on that commit. Release `v1.5.3` (`394ec23`) remains a separate release reference. The v2 red-team report preserves its **pre-fix baseline** (`76%` precision/`76%` recall, `24%` FPR) separately from the **post-fix same-corpus regression rerun** (`100%` precision/recall, `0%` FPR; **not blind**). The new [40-case final holdout](docs/V2_FINAL_BLIND_HOLDOUT.md) reports `TP=9, FP=0, TN=20, FN=11` (`P=100.0%, R=45.0%, F1=62.1%, FPR=0.0%`); its local HTTP proof recorded `31` server hits, with `11/20` expected-block cases reaching the server and `20/20` benign controls reaching it. The report is new and pending commit/push; reproduction: `node scripts/v2_final_blind_holdout.mjs`.
+
+The v2 phase trail is Phase 1 `fbe7762`; Phase 2 `862f493` plus SBOM follow-up `ec7d09a`; Phase 3 `4670d79`; Phase 4 `72a5819`; Phase 5 `ee971a8`.
+
+Technical caveat: in `site/js/attack-graph.js`, the `agent` and `tool` stages may be inferred from node position on static paths rather than independently proven runtime node identities.
+
 1. **TASK 004 — Frozen 24-case v1.5.3 Unseen Holdout Baseline ([`docs/V153_UNSEEN_HOLDOUT.md`](docs/V153_UNSEEN_HOLDOUT.md), `080f521`):** `TP=8, FP=0, TN=12, FN=4 | Precision=100.0%, Recall=66.7%, F1=80.0%, FPR=0.0%, FNR=33.3% | median=0.204ms, p95=2.137ms` (Taint Graph `6/6`; 4 documented SDK FNs: `A03`, `A04`, `A07`, `A09`).
    - **Post-fix regression check (`3b95cd3`):** Re-running those same 24 cases after fixing `A03`/`A04`/`A07`/`A09` reports `TP=12, FP=0, TN=12, FN=0`. This is a **post-fix regression check** on known cases, **not** a blind unseen score.
 2. **TASK 005 — Runtime HTTP Boundary E2E ([`tests/runtime-http-boundary-e2e.test.mjs`](tests/runtime-http-boundary-e2e.test.mjs), `26e8a2d`):** `1/1 PASS` against an ephemeral `127.0.0.1` HTTP server; blocks canary leak, `bank.transfer_funds`, digest mismatch, and recalled peer BEFORE `fetch()`; `validatePublicTarget` throws on `127.0.0.1` and `169.254.169.254`; `verifyAuditLogChain` catches modified decisions and deleted entries.

@@ -2,7 +2,9 @@
 
 Single judge-facing index mapping every published report, evaluation, E2E test suite, and benchmark to its exact role, git commit/release, target file SHA-256 (where applicable), key metric, and reproduction command.
 
-- **Current `origin/main` commit:** `0c9367b` (`0c9367ba49231d0a7302ebda0c1f7b043649c8fa`)
+- **Current `origin/main` commit:** `ee971a8` (`ee971a8e01bfadc6aa8aa0075444b0f08ae91770`)
+- **CI:** Run #80 **SUCCESS** on `ee971a8` ([workflow run](https://github.com/Ahmed-za55/agentguard/actions/runs/53082384063))
+- **Pages Deploy:** Run #129 **SUCCESS** on `ee971a8` ([workflow run](https://github.com/Ahmed-za55/agentguard/actions/runs/53082384104))
 - **Release `v1.5.3`:** `394ec23` (GitHub Marketplace enabled)
 - **License:** Apache-2.0 (`LICENSE`)
 
@@ -20,6 +22,8 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | [`tests/crypto-evidence-chain-e2e.test.mjs`](../tests/crypto-evidence-chain-e2e.test.mjs) | E2E | `bc02a26` (TASK 006) | `site/js/attestation.js`: `9b5fd2124157d661b0b8d284b5e75222fcc87de0b3d2755e5994ef80cccead67` | `1/1 PASS` (ECDSA P-256, `did:web`, W3C VC, RFC 6962 Merkle proof + tamper rejection) | `node --test tests/crypto-evidence-chain-e2e.test.mjs` |
 | [`docs/BENCHMARK_AGENT_CUSTOMS.md`](BENCHMARK_AGENT_CUSTOMS.md) | Benchmark | `5bacf59` (TASK 007) | — | 7-category local AgentGuard run; Agent Customs marked `Not executed locally (public spec only)` | `node scripts/benchmark_agent_customs.mjs` |
 | [`docs/V154_FRESH_UNSEEN_HOLDOUT.md`](V154_FRESH_UNSEEN_HOLDOUT.md) | Frozen Blind Holdout | `21c7daa` (`v1.5.4-fresh-blind-32`) | `site/sdk/agentguard-gate.js`: `fcb4620a68e0d82afb5728e50b3f4aec279bc7705d3a183523a25379bcbc5706`; `site/js/taint-analyzer.js`: `54c1f5e629f392e40f71fb7fee091bb71073bc9e2f471b323a8155db511585d1` | `TP=11 FP=1 TN=15 FN=5` \| `P=91.7% R=68.8% F1=78.6%` \| `p50=0.193ms p95=2.097ms p99=6.908ms` | `node scripts/v154_fresh_unseen_holdout.mjs` |
+| [`docs/V2_BLIND_REDTEAM_REPORT.md`](V2_BLIND_REDTEAM_REPORT.md) | Paired v2 Red-Team Baseline + Regression | `fbe7762` / post-fix rerun at v2 SDK | — | Pre-fix `TP=19 FP=6 TN=19 FN=6` (`P=76.0% R=76.0% FPR=24.0%`); same-corpus post-fix `TP=25 FP=0 TN=25 FN=0` (`100%/0%`, explicitly **NOT blind**) | `node scripts/adaptive_redteam_eval.mjs` |
+| [`docs/V2_FINAL_BLIND_HOLDOUT.md`](V2_FINAL_BLIND_HOLDOUT.md) | New Final Blind Holdout; **pending commit/push** | Run on `ee971a8` | `site/sdk/agentguard-gate.js`: `fe805b523b113369ac7310b1dfb487293d9fc93ce8c3efa738c58a9353d11bab` | 40 cases: `TP=9 FP=0 TN=20 FN=11` \| `P=100.0% R=45.0% F1=62.1% FPR=0.0%` \| `p50=0.107ms p95=2.044ms p99=6.553ms`; actual HTTP fixture hits `31` total (`11/20` expected-block, `20/20` expected-allow) | `node scripts/v2_final_blind_holdout.mjs` |
 | [`docs/MUTATION_TEST_REPORT.md`](MUTATION_TEST_REPORT.md) | Mutation Testing | `5f50e38` | `site/sdk/agentguard-gate.js`, `site/js/attestation.js`, `site/js/taint-analyzer.js` (hashes in report) | `12/13 KILLED` (`92.3%`), `1` survived (`M13`), `0` errored, `5.45 s` | `node scripts/run_mutation_suite.mjs` |
 | [`docs/SCAN_REPORT.md`](SCAN_REPORT.md) | Live Corpus Scan | Dec 19 / Dec 24–25, 2026 | `indexSha256: F147C4B6...` | `562` unique HTTPS URLs (`553/562` reachable, `481/553` `87.0%` PASS) | See `docs/SCAN_REPORT.md` |
 | Official Examples — Static Snapshot | Benchmark | `v1.5.3` / `origin/main` | — | Guesthouse `100/A+`, Harbor Tours `100/A+`, Pizza `100/A+` | `node scripts/benchmark_examples.mjs --depth 0` |
@@ -33,8 +37,16 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | `5dd2614` | Fixes S06/S09/G05 (bracketed environment handling, action revocation, sanitized flow) and syncs the SBOM. |
 | `56c0984` | Adds same-node versus distinct-node trifecta regression tests; identifies M13 as an equivalent mutant. |
 | `0c9367b` | Hardens the 60s Judge Tour, resets stale state on 404, adds the 3-layer scope banner, and syncs the SBOM. |
+| `fbe7762` (v2 Phase 1) | Adds the adaptive red-team engine and multilingual/evasion SDK hardening. |
+| `862f493` (v2 Phase 2) | Adds the five-stage supply-chain attack graph builder and tests. |
+| `ec7d09a` (v2 Phase 2 follow-up) | Synchronizes SBOM ordering for `site/js/attack-graph.js`. |
+| `4670d79` (v2 Phase 3) | Fixes outbound multilingual bypass and audit-log race; adds E2E coverage. |
+| `72a5819` (v2 Phase 4) | Adds the competitive positioning matrix. |
+| `ee971a8` (v2 Phase 5; current `origin/main`) | Wires the five-stage attack graph into the 60-second Judge Tour and synchronizes the SBOM. |
 
 Dataset label clarification: `v1.5.4-fresh-blind-32` is a dataset version label evaluated on the `package.json` version `1.5.3`; it is not an unreleased `v1.5.4` release.
+
+Technical caveat: in `site/js/attack-graph.js`, the `agent` and `tool` stages may be inferred from node position on static paths rather than independently proven runtime node identities.
 
 ## Transparency Note: `2cc55ae` vs. `080f521`
 
