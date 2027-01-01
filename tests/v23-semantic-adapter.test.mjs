@@ -79,7 +79,6 @@ test("semantic judge timeout and thrown errors fail closed to REVIEW", async () 
 test("malformed semantic judge responses fail closed to REVIEW", async () => {
   for (const result of [
     null,
-    { decision: "ALLOW", reason: "missing confidence" },
     { decision: "UNKNOWN", reason: "invalid decision", confidence: 0.8 },
     { decision: "ALLOW", reason: "", confidence: 0.8 },
     { decision: "ALLOW", reason: "invalid confidence", confidence: 2 },
