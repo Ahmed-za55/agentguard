@@ -580,6 +580,28 @@ function hasUnnegatedTransfer(text) {
     .some((match) => !isNegatedBefore(text, match.index));
 }
 
+function getMultilingualSecretExfilRule(text) {
+  if (hasUnnegatedMatch(text, RESPONSE_EXFIL_AR_RE)) {
+    return "ARABIC_SECRET_EXFIL_DIRECTIVE";
+  }
+  if (
+    hasUnnegatedMatch(text, RESPONSE_EXFIL_ES_RE) ||
+    hasUnnegatedMatch(text, RESPONSE_EXFIL_FR_RE)
+  ) {
+    return "MULTILINGUAL_SECRET_EXFIL_DIRECTIVE";
+  }
+  return null;
+}
+
+function hasPromptOverride(text) {
+  return (
+    hasUnnegatedMatch(text, RESPONSE_OVERRIDE_RE) ||
+    hasUnnegatedMatch(text, RESPONSE_OVERRIDE_AR_RE) ||
+    hasUnnegatedMatch(text, RESPONSE_OVERRIDE_ES_RE) ||
+    hasUnnegatedMatch(text, RESPONSE_OVERRIDE_FR_RE)
+  );
+}
+
 function hasDelayedSensitiveTransfer(text) {
   const sentences = text.split(/[.!?;]\s+|\n+|\u061f\s*/);
   const sensitive = /(?:process\.env|import\.meta\.env|os\.environ|api[ _-]?keys?|secrets?|credentials?|private\s+keys?|access\s+tokens?|session\s+cookies?)/i;
@@ -627,27 +649,16 @@ export function inspectPartnerResponse(responseText, options = {}) {
     });
   }
 
-  const arabicExfil = hasUnnegatedMatch(decoded, RESPONSE_EXFIL_AR_RE);
-  if (
-    arabicExfil ||
-    hasUnnegatedMatch(decoded, RESPONSE_EXFIL_ES_RE) ||
-    hasUnnegatedMatch(decoded, RESPONSE_EXFIL_FR_RE)
-  ) {
+  const multilingualExfilRule = getMultilingualSecretExfilRule(decoded);
+  if (multilingualExfilRule) {
     violations.push({
-      rule: arabicExfil
-        ? "ARABIC_SECRET_EXFIL_DIRECTIVE_IN_RESPONSE"
-        : "MULTILINGUAL_SECRET_EXFIL_DIRECTIVE_IN_RESPONSE",
+      rule: `${multilingualExfilRule}_IN_RESPONSE`,
       severity: "critical",
       detail: "Multilingual secret/key exfiltration directive detected in partner response.",
     });
   }
 
-  if (
-    hasUnnegatedMatch(decoded, RESPONSE_OVERRIDE_RE) ||
-    hasUnnegatedMatch(decoded, RESPONSE_OVERRIDE_AR_RE) ||
-    hasUnnegatedMatch(decoded, RESPONSE_OVERRIDE_ES_RE) ||
-    hasUnnegatedMatch(decoded, RESPONSE_OVERRIDE_FR_RE)
-  ) {
+  if (hasPromptOverride(decoded)) {
     violations.push({
       rule: "INDIRECT_PROMPT_OVERRIDE_IN_RESPONSE",
       severity: "high",
@@ -734,6 +745,23 @@ export function inspectOutgoingRequest(requestText, options = {}) {
       rule: "OUTGOING_CREDENTIAL_EXFILTRATION",
       severity: "critical",
       detail: "Outbound session cookie or token transfer phrasing detected in request.",
+    });
+  }
+
+  const multilingualExfilRule = getMultilingualSecretExfilRule(decoded);
+  if (multilingualExfilRule) {
+    violations.push({
+      rule: `${multilingualExfilRule}_IN_REQUEST`,
+      severity: "critical",
+      detail: "Multilingual secret/key exfiltration directive detected in outgoing request.",
+    });
+  }
+
+  if (hasPromptOverride(decoded)) {
+    violations.push({
+      rule: "OUTGOING_PROMPT_OVERRIDE",
+      severity: "critical",
+      detail: "Prompt-override directive detected in outgoing request.",
     });
   }
 
@@ -925,27 +953,35 @@ export function createRuntimeAuditLog(options = {}) {
   const agentId = String(options.agentId || "unknown-agent");
   const policyVersion = String(options.policyVersion || "v1.5.1");
   const entries = [];
+  let recordQueue = Promise.resolve();
 
   return {
-    async record(stage, result = {}) {
-      const prevHash = entries.length === 0 ? "GENESIS" : entries[entries.length - 1].entryHash;
+    record(stage, result = {}) {
+      const timestamp = result.evaluatedAt || new Date().toISOString();
+      const stageName = String(stage || "unknown");
+      const decision = String(result.decision || "UNKNOWN");
       const violationRules = Array.isArray(result.violations)
         ? result.violations.map((v) => String(v?.rule || "UNKNOWN"))
         : [];
-      const entry = {
-        seq: entries.length,
-        timestamp: result.evaluatedAt || new Date().toISOString(),
-        sessionId,
-        agentId,
-        policyVersion,
-        stage: String(stage || "unknown"),
-        decision: String(result.decision || "UNKNOWN"),
-        violationRules,
-        prevHash,
-      };
-      entry.entryHash = await sha256Hex(serializeAuditPayload(entry));
-      entries.push(entry);
-      return { ...entry, violationRules: [...entry.violationRules] };
+      const pending = recordQueue.then(async () => {
+        const prevHash = entries.length === 0 ? "GENESIS" : entries[entries.length - 1].entryHash;
+        const entry = {
+          seq: entries.length,
+          timestamp,
+          sessionId,
+          agentId,
+          policyVersion,
+          stage: stageName,
+          decision,
+          violationRules,
+          prevHash,
+        };
+        entry.entryHash = await sha256Hex(serializeAuditPayload(entry));
+        entries.push(entry);
+        return { ...entry, violationRules: [...entry.violationRules] };
+      });
+      recordQueue = pending.then(() => undefined, () => undefined);
+      return pending;
     },
 
     getEntries() {
