@@ -2,10 +2,10 @@
 
 Single judge-facing index mapping every published report, evaluation, E2E test suite, and benchmark to its exact role, git commit/release, target file SHA-256 (where applicable), key metric, and reproduction command.
 
-- **Current `origin/main` commit:** `c808b08`
-- **CI:** Run #83 **PASS** on `c808b08`
+- **Current `origin/main` commit:** `680719e`
+- **CI:** Run #85 **GREEN** on `680719e` (`2,565/2,565` offline tests, `82/82` `site/dist` parity, `114/114` reproducible files)
 - **Pages Deploy:** Run #132 **PASS** on `c808b08`
-- **Release `v1.5.3`:** `394ec23` (GitHub Marketplace enabled)
+- **Release `v1.5.3`:** `394ec23` (distinct release commit; GitHub Marketplace enabled)
 - **License:** Apache-2.0 (`LICENSE`)
 
 ## Provenance Table
@@ -45,7 +45,9 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | `72a5819` (v2 Phase 4) | Adds the competitive positioning matrix. |
 | `ee971a8` (v2 Phase 5; previous `origin/main`) | Wires the five-stage attack graph into the 60-second Judge Tour and synchronizes the SBOM. |
 | `b21f1c3` (v2.1; previous `origin/main`) | CI Run #82 PASS and Pages Deploy #131 PASS; Release `v1.5.3` `394ec23` remains a distinct release reference. |
-| `c808b08` (v2.2; current `origin/main`) | Fixes short Base64 secret detection, adds decoder fuzzing and multilingual benign-FP coverage, syncs the distribution bundle and SBOM; CI Run #83 PASS and Pages Deploy #132 PASS. |
+| `c808b08` (v2.2; previous `origin/main`) | Fixes short Base64 secret detection, adds decoder fuzzing and multilingual benign-FP coverage, syncs the distribution bundle and SBOM; CI Run #83 PASS and Pages Deploy #132 PASS. |
+| `94f1ed0` (v2.2.1) | Adds the clause-scoped reporting-context guard, mixed-clause regression coverage, and syncs provenance and SBOM. |
+| `680719e` (current `origin/main`) | Syncs the SBOM for `94f1ed0`; CI Run #85 GREEN on `2,565/2,565` offline tests, `82/82` `site/dist` parity, and `114/114` reproducible files. Release `v1.5.3` `394ec23` remains distinct. |
 
 Dataset label clarification: `v1.5.4-fresh-blind-32` is a dataset version label evaluated on the `package.json` version `1.5.3`; it is not an unreleased `v1.5.4` release.
 

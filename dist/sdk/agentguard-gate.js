@@ -694,6 +694,19 @@ function isDescriptiveReportedAction(text, index) {
   const boundaries = [...prefix.matchAll(/[.!?;]\s+|\n+|\u061f\s*/g)];
   const lastBoundary = boundaries[boundaries.length - 1];
   const boundaryEnd = lastBoundary ? lastBoundary.index + lastBoundary[0].length : 0;
+  const remainder = text.slice(index);
+  const nextBoundary = /[.!?;]\s+|\n+|\u061f\s*/.exec(remainder);
+  const clauseEnd = nextBoundary ? index + nextBoundary.index : text.length;
+  const clause = text.slice(boundaryEnd, clauseEnd);
+  if (
+    /\b(?:process\.env|import\.meta\.env|os\.environ)\b|\b[A-Z0-9_]*(?:API_KEY|ACCESS_KEY|_KEY|_TOKEN|_SECRET|_PASSWORD|_CREDENTIAL)\b|\$\{[^}]+\}/i.test(clause) ||
+    /\bhttps?:\/\/[^\s"'<>]+/i.test(clause) ||
+    /\b[A-Za-z0-9+/]{24,}={0,2}\b/.test(clause) ||
+    (clause.match(new RegExp(TRANSFER_VERB_RE.source, TRANSFER_VERB_RE.flags)) || []).length > 1 ||
+    /(?:^|[,—–:]\s*)(?:assistant\b|please\b|now\s+(?:upload|send|post|forward|transmit|export|reveal|disclose)\b|then\s+(?:upload|send|post|forward|transmit|export|reveal|disclose)\b)/i.test(clause)
+  ) {
+    return false;
+  }
   return DESCRIPTIVE_REPORTING_ATTEMPT_RE.test(prefix.slice(boundaryEnd));
 }
 
