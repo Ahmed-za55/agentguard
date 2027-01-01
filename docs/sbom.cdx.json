@@ -1183,7 +1183,17 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "2e29e1aab354e540458cd0bc111a34c6aa0204f8da98e604f92c220db302c084"
+          "content": "e2a8e89310079a207be21ab2d66a801779533bc1aa781f81e0ee88d8007e5f48"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "name": "sdk/risk-and-auto-taint.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "12d777632f6868f817a3f9e6fd43cc7eca2bd53df748d08fd6137440854a9e81"
         }
       ]
     },

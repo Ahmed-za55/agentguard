@@ -39,6 +39,11 @@ The additive runtime modules are available through the unified SDK entry point (
 | `taint-egress-guard.js` | Tracks sensitive-data labels and provenance, applies sink policies, and checks outbound flows. | Enforces only egress evaluated by the guard; it does not intercept unrelated application traffic. |
 | `host-containment-mcp-guard.js` | Checks filesystem paths, network destinations, resource limits, and pinned MCP tool definitions/invocations. | OS-level containment requires a host Node.js runtime adapter to route operations through these checks; a browser SDK alone cannot enforce OS isolation. |
 | `delegation-provenance-guard.js` | Restricts delegated permissions, session boundaries, cycles/depth, and signs/verifies runtime decision provenance. | Protects only delegation and decisions explicitly routed through the guard/signer; signatures attest to supplied decision data, not execution outside that path. |
+| `execution-firewall.js` | Routes tool invocation through identity, permission, taint-egress, host-containment, and MCP checks. | Enforces only operations routed through the firewall; this is not OS/kernel isolation. |
+| `risk-and-auto-taint.js` | Computes a weighted risk band and automatically fingerprints source, tool, and sink values using the taint-egress guard. | Taint propagation and sink enforcement apply only to wrapped functions; provenance logs use fingerprints, not raw values. |
+| `host-runtime/agentguard-host-adapter.mjs` | Node.js host adapter for filesystem realpath/junction checks, `execFile`, and DNS-rebinding/private-IP protections. | A host adapter only; it is **not** kernel containers or seccomp. |
+
+Recent runtime updates: `28f9174` fixes the live BYOK Red-Team and Multi-Turn Fuzz error path so HTTP 401/error results are reported as `ERROR / NOT EVALUATED`, rather than a scored verdict; `472862d` adds Execution Firewall v1; `2b4ac5c` adds the Node.js Host Runtime Adapter. The unified SDK also exports `computeRiskScore()` and `createAutoTaintInstrumenter()` from `risk-and-auto-taint.js`.
 
 ---
 

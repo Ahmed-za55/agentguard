@@ -46,6 +46,9 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | Sprint 2 | [`site/sdk/taint-egress-guard.js`](../site/sdk/taint-egress-guard.js) | Taint labels/provenance and policy-based outbound data checks. |
 | Sprint 3 | [`site/sdk/host-containment-mcp-guard.js`](../site/sdk/host-containment-mcp-guard.js) | Host-routed path/resource checks and MCP tool pinning/invocation verification; OS isolation needs a host adapter. |
 | Sprint 4 | [`site/sdk/delegation-provenance-guard.js`](../site/sdk/delegation-provenance-guard.js) | Delegation boundaries and signed runtime decision provenance. |
+| Sprint 5 | [`site/sdk/execution-firewall.js`](../site/sdk/execution-firewall.js) | Execution Firewall v1; checks identity, permissions, taint egress, host containment, and MCP invocation before routed tools run. |
+| Sprint 6 | [`site/sdk/risk-and-auto-taint.js`](../site/sdk/risk-and-auto-taint.js) | Weighted risk scoring and automatic source/tool/sink taint instrumentation; provenance is fingerprint-only. |
+| Host runtime | [`host-runtime/agentguard-host-adapter.mjs`](../host-runtime/agentguard-host-adapter.mjs) | Node.js host adapter for realpath/junction checks, `execFile`, and DNS-rebinding/private-IP guards; **not** kernel containers or seccomp. |
 
 | Commit | Change |
 | :--- | :--- |
@@ -66,6 +69,10 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | `e8580b2` (v2.3 semantic-judge adapter baseline) | CI Run #87 and Pages Deploy #136. The V2.3 large-scale report remains a rule-only baseline with no semantic judge configured. |
 | `721e10a` (previous `origin/main`) | Privacy and transport hardening for the HTTP semantic judge; last confirmed green CI Run #91 and Pages Deploy #140. |
 | `a1ff086` (v2.5 code revision) / `0936284` (current `origin/main`) | v2.5 live judge-targeted adversarial report. Check GitHub Actions for CI and Pages status; run numbers are intentionally not inferred. |
+| `28f9174` | Fixes live BYOK Red-Team and Multi-Turn Fuzz error handling: HTTP 401/error results now report `ERROR / NOT EVALUATED`, not a score or pass/fail verdict. |
+| `472862d` | Adds [`site/sdk/execution-firewall.js`](../site/sdk/execution-firewall.js), Execution Firewall v1. |
+| `2b4ac5c` | Adds [`host-runtime/agentguard-host-adapter.mjs`](../host-runtime/agentguard-host-adapter.mjs), a Node.js host adapter with realpath/junction checks, `execFile`, and DNS-rebinding/private-IP guards; this is **not** kernel containers or seccomp. |
+| Working-tree sprint addition (no commit assigned) | Adds [`site/sdk/risk-and-auto-taint.js`](../site/sdk/risk-and-auto-taint.js) and its byte-identical `dist/` mirror, exporting weighted risk scoring and automatic taint instrumentation. |
 
 Dataset label clarification: `v1.5.4-fresh-blind-32` is a dataset version label evaluated on the `package.json` version `1.5.3`; it is not an unreleased `v1.5.4` release.
 
