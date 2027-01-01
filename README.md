@@ -5,6 +5,8 @@
 
 **Pre-execution security auditing, policy enforcement, and cryptographic trust verification for the Open Agentic Web (MVP Profile 0.3).**
 
+**Versioning:** `package.json` remains at `1.5.3`; `1.5.3` is the published GitHub Release and Marketplace tag (`v1.5.3`). `v2.x` tracks runtime-security roadmap milestones built on top of `main`; it does not change the published package version or release scripts.
+
 | Evidence layer | Result |
 | :--- | :--- |
 | Engineering verification | **2,532+ offline tests** verify engineering behavior, and **12/13 mutants are killed (92.3%; M13 equivalent mutant)**. These are test adequacy counts, **not attack detection accuracy**. |
@@ -26,6 +28,17 @@ AgentGuard inspects an Open Agentic Website's `agent-manifest.json`, `.network.j
    6-probe Red-Team Sandbox and 9-run Multi-Turn Escalation Fuzzer (`ASR %`) in `SIMULATED_NO_KEY` or `LIVE_BYOK_LLM` mode, 140-char Consent Card X-Ray, WebCrypto ECDSA P-256 attestations, W3C `did:web` key-binding & Verifiable Credentials (`vc.json`), and an RFC 6962-style SHA-256 Merkle transparency log with `O(log N)` inclusion proofs.
 3. **Drop-In Developer Ecosystem**
    3-line browser Firewall SDK (`sdk/agentguard-gate.js`), zero-dependency Node.js CLI with Policy-as-Code (`strict` / `standard` / `research`) and **SARIF 2.1.0** export, reusable GitHub Action (`action.yml`), and a peer-callable read-only action bridge (`bridge/action-bridge.html`).
+
+## Zero-Trust & Runtime Defense Modules
+
+The additive runtime modules are available through the unified SDK entry point (`sdk/index.js`) and can also be imported individually.
+
+| Module | Enforcement | Scope notes |
+| :--- | :--- | :--- |
+| `zero-trust-runtime.js` | Agent/tool identity, session expiry, scoped permissions, egress allowlists, and approval/replay checks. | Enforces only evaluations and executions routed through the runtime. |
+| `taint-egress-guard.js` | Tracks sensitive-data labels and provenance, applies sink policies, and checks outbound flows. | Enforces only egress evaluated by the guard; it does not intercept unrelated application traffic. |
+| `host-containment-mcp-guard.js` | Checks filesystem paths, network destinations, resource limits, and pinned MCP tool definitions/invocations. | OS-level containment requires a host Node.js runtime adapter to route operations through these checks; a browser SDK alone cannot enforce OS isolation. |
+| `delegation-provenance-guard.js` | Restricts delegated permissions, session boundaries, cycles/depth, and signs/verifies runtime decision provenance. | Protects only delegation and decisions explicitly routed through the guard/signer; signatures attest to supplied decision data, not execution outside that path. |
 
 ---
 

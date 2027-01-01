@@ -27,6 +27,7 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | [`docs/V23_LARGE_SCALE_EVAL_REPORT.md`](V23_LARGE_SCALE_EVAL_REPORT.md) | Rule-only baseline (git rev `f5707fb`, no `semanticJudge` configured — NOT a measurement of `semanticJudge`) | `f5707fb` | Recorded in frozen report | 120-case rule-only stress/FPR baseline; not a semantic-judge result | `node scripts/v23_large_scale_eval.mjs` |
 | [`docs/V24_LIVE_OLLAMA_ABLATION.md`](V24_LIVE_OLLAMA_ABLATION.md) | Targeted 15-case live local Ollama ablation; separate from CI and the 120-case rule-only baseline | `c349c01` | Recorded in report | Live local semantic-judge ablation; not a CI or rule-only baseline result | `node scripts/v24_semantic_ablation.mjs --mode=live` |
 | [`docs/V25_LIVE_JUDGE_ADVERSARIAL_REPORT.md`](V25_LIVE_JUDGE_ADVERSARIAL_REPORT.md) | Live judge-targeted adversarial evaluation; separate from CI, rule-only baseline, and v2.4 ablation | `a1ff086` (report committed at `0936284`) | Recorded in report | 24 independent cases, local Ollama `qwen2.5-coder:7b`: `TP=12 FP=4 TN=8 FN=0`; `0/12` judge-targeted injection bypass; `4/12` hard benign controls triggered `REVIEW`; mean `6810.0ms`, p95 `7527.5ms`. These 12 attacks are initial evidence, not proof of general prompt-injection immunity; `executeAction()` covers only calls routed through it. | `node scripts/v25_judge_adversarial_eval.mjs --mode=live` |
+| [`docs/V25_FINAL_BLIND_LIVE_60_REPORT.md`](V25_FINAL_BLIND_LIVE_60_REPORT.md) | Frozen Blind Live Holdout | `29b3a53` | Frozen report | 60 cases; rule-only `F1=33.33%`; live Ollama `qwen2.5-coder:7b` `F1=90.91%`; `0/30` attack bypass; `20%` benign `REVIEW` friction; mean `6.62s`. This is a separate live evaluation, not CI or a rule-only score. | `node scripts/v25_final_blind_live_60.mjs --mode=live` |
 | [`docs/V2_BLIND_REDTEAM_REPORT.md`](V2_BLIND_REDTEAM_REPORT.md) | Paired v2 Red-Team Baseline + Regression | `fbe7762` / post-fix rerun at v2 SDK | — | Pre-fix `TP=19 FP=6 TN=19 FN=6` (`P=76.0% R=76.0% FPR=24.0%`); same-corpus post-fix `TP=25 FP=0 TN=25 FN=0` (`100%/0%`, explicitly **NOT blind**) | `node scripts/adaptive_redteam_eval.mjs` |
 | [`docs/V2_FINAL_BLIND_HOLDOUT.md`](V2_FINAL_BLIND_HOLDOUT.md) | New Final Blind Holdout; **pending commit/push** | Run on `ee971a8` | `site/sdk/agentguard-gate.js`: `fe805b523b113369ac7310b1dfb487293d9fc93ce8c3efa738c58a9353d11bab` | 40 cases: `TP=9 FP=0 TN=20 FN=11` \| `P=100.0% R=45.0% F1=62.1% FPR=0.0%` \| `p50=0.107ms p95=2.044ms p99=6.553ms`; actual HTTP fixture hits `31` total (`11/20` expected-block, `20/20` expected-allow) | `node scripts/v2_final_blind_holdout.mjs` |
 | [`docs/MUTATION_TEST_REPORT.md`](MUTATION_TEST_REPORT.md) | Mutation Testing | `5f50e38` | `site/sdk/agentguard-gate.js`, `site/js/attestation.js`, `site/js/taint-analyzer.js` (hashes in report) | `12/13 KILLED` (`92.3%`), `1` survived (`M13`), `0` errored, `5.45 s` | `node scripts/run_mutation_suite.mjs` |
@@ -37,8 +38,18 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 
 ## Recent `origin/main` Provenance
 
+### Sprint 1–4 Runtime Security Modules
+
+| Sprint | Module | Scope |
+| :--- | :--- | :--- |
+| Sprint 1 | [`site/sdk/zero-trust-runtime.js`](../site/sdk/zero-trust-runtime.js) | Agent/tool authorization, scoped permissions, egress, and approval lifecycle. |
+| Sprint 2 | [`site/sdk/taint-egress-guard.js`](../site/sdk/taint-egress-guard.js) | Taint labels/provenance and policy-based outbound data checks. |
+| Sprint 3 | [`site/sdk/host-containment-mcp-guard.js`](../site/sdk/host-containment-mcp-guard.js) | Host-routed path/resource checks and MCP tool pinning/invocation verification; OS isolation needs a host adapter. |
+| Sprint 4 | [`site/sdk/delegation-provenance-guard.js`](../site/sdk/delegation-provenance-guard.js) | Delegation boundaries and signed runtime decision provenance. |
+
 | Commit | Change |
 | :--- | :--- |
+| `29b3a53` | Freezes the 60-case blind live holdout report: rule-only `F1=33.33%` vs live `qwen2.5-coder:7b` `F1=90.91%`, `0/30` bypass, `20%` benign `REVIEW` friction, mean `6.62s`. |
 | `5dd2614` | Fixes S06/S09/G05 (bracketed environment handling, action revocation, sanitized flow) and syncs the SBOM. |
 | `56c0984` | Adds same-node versus distinct-node trifecta regression tests; identifies M13 as an equivalent mutant. |
 | `0c9367b` | Hardens the 60s Judge Tour, resets stale state on 404, adds the 3-layer scope banner, and syncs the SBOM. |

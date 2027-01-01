@@ -1169,6 +1169,16 @@
     },
     {
       "type": "file",
+      "name": "sdk/index.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2e29e1aab354e540458cd0bc111a34c6aa0204f8da98e604f92c220db302c084"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "name": "sdk/taint-egress-guard.js",
       "hashes": [
         {
