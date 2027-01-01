@@ -94,6 +94,15 @@
           &#9654; 60s Judge Tour
         </button>
       </div>
+      <aside id="judge-tour-onboarding" class="judge-tour-onboarding" aria-label="Judge Tour onboarding">
+        <strong>First time here?</strong>
+        Click <b>60s Judge Tour</b> for a key-free guided pass through all 4 live dashboard areas.
+      </aside>
+      <section class="scope-banner" aria-label="AgentGuard scope">
+        <div class="scope-layer"><span>1</span><strong>Static Security Auditing</strong><p>Inspects manifests and code; it does not execute the LLM, MCP server, or agent.</p></div>
+        <div class="scope-layer"><span>2</span><strong>Runtime Request Inspection</strong><p>The SDK inspects prompts, responses, and actions routed through it.</p></div>
+        <div class="scope-layer"><span>3</span><strong>Actual Enforcement</strong><p>Blocks only traffic/actions passed through <code>agentguard-gate.js</code>; it does not intercept global app network traffic.</p></div>
+      </section>
     </section>
 
     <div id="status-banner" class="status-banner hidden" role="status"></div>
@@ -160,15 +169,15 @@
           </button>
           <button id="tab-topology" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-topology" data-tab-target="tab-topology">
             <span>2. Topology &amp; Formal Proofs</span>
-            <span id="tab-badge-topology" class="tab-pill">5/5 Q.E.D.</span>
+            <span id="tab-badge-topology" class="tab-pill">Not evaluated</span>
           </button>
           <button id="tab-offense" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-offense" data-tab-target="tab-offense">
             <span>3. Active Offense</span>
-            <span id="tab-badge-offense" class="tab-pill">3 Tools</span>
+            <span id="tab-badge-offense" class="tab-pill">Not evaluated</span>
           </button>
           <button id="tab-crypto" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-crypto" data-tab-target="tab-crypto">
             <span>4. Crypto Trust &amp; Drift</span>
-            <span id="tab-badge-crypto" class="tab-pill">UNSIGNED</span>
+            <span id="tab-badge-crypto" class="tab-pill">Not evaluated</span>
           </button>
         </nav>
 

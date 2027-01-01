@@ -558,6 +558,71 @@ async function resolvePresetUrl(preset) {
   return `../demos/${preset}/`;
 }
 
+function resetDashboardForUnavailable(reason) {
+  currentResult = null;
+  realAuditSnapshot = null;
+  currentRedTeamReport = null;
+  currentFuzzCampaign = null;
+  currentPolicyEvaluation = null;
+  currentThreatMatrix = null;
+  currentSecurityDrift = null;
+  currentSecurityPosture = null;
+  customPolicyObj = null;
+
+  summaryGrid?.classList.add("hidden");
+  [
+    postureSection,
+    policySection,
+    attestationSection,
+    didSection,
+    merkleSection,
+    driftSection,
+    threatMatrixSection,
+    taintSection,
+    formalSection,
+    mcpSection,
+    graphSection,
+    redteamSection,
+    fuzzerSection,
+    findingsSection,
+  ].forEach((section) => section?.classList.add("hidden"));
+
+  if (scoreValueEl) scoreValueEl.textContent = "--";
+  if (gradeBadgeEl) gradeBadgeEl.textContent = "Not evaluated";
+  if (conformanceBadgeEl) conformanceBadgeEl.textContent = "Manifest unavailable";
+  if (policyGateBadge) policyGateBadge.textContent = "GATE: --";
+  if (postureOverallBadge) postureOverallBadge.textContent = "Not evaluated";
+  if (threatMatrixBadge) threatMatrixBadge.textContent = "Not evaluated";
+  if (formalStatusBadge) formalStatusBadge.textContent = "Not evaluated";
+  if (taintStatusPill) taintStatusPill.textContent = "Not evaluated";
+  if (attestationStatusBadge) attestationStatusBadge.textContent = "UNAVAILABLE";
+  if (didStatusBadge) didStatusBadge.textContent = "UNAVAILABLE";
+  if (merkleSizeBadge) merkleSizeBadge.textContent = "Unavailable";
+  if (driftStatusPill) driftStatusPill.textContent = "NOT EVALUATED";
+  if (sha256ValueEl) sha256ValueEl.textContent = "Unavailable";
+  if (pinStatusBadgeEl) pinStatusBadgeEl.textContent = "Not evaluated";
+  if (siteBrandEl) siteBrandEl.textContent = "Target unavailable";
+  if (siteUrlEl) siteUrlEl.textContent = "";
+  if (redteamMatrixEl) redteamMatrixEl.innerHTML = `<p class="muted small">${escapeHtml(reason)}</p>`;
+  if (fuzzerRunsTableEl) fuzzerRunsTableEl.innerHTML = `<p class="muted small">${escapeHtml(reason)}</p>`;
+  if (tabBadgeTopology) {
+    tabBadgeTopology.textContent = "Not evaluated";
+    tabBadgeTopology.className = "tab-pill";
+  }
+  if (tabBadgeOffense) {
+    tabBadgeOffense.textContent = "Not evaluated";
+    tabBadgeOffense.className = "tab-pill";
+  }
+  if (tabBadgeCrypto) {
+    tabBadgeCrypto.textContent = "Not evaluated";
+    tabBadgeCrypto.className = "tab-pill";
+  }
+
+  for (const btn of [exportMenuBtn, openPatchBtn, exportExecBtn, exportReportBtn, exportMarkdownBtn, copyBadgeBtn, pinHashBtn, verifyHashBtn, simulateRugpullBtn]) {
+    if (btn) btn.disabled = true;
+  }
+}
+
 async function runAudit(targetUrl, overrideDepth = null) {
   auditBtn.disabled = true;
   activeOwaspFilter = null;
@@ -565,20 +630,32 @@ async function runAudit(targetUrl, overrideDepth = null) {
   renderFuzzCampaign(null);
   rugpullBanner.classList.add("hidden");
   resetSimBtn.classList.add("hidden");
+  resetDashboardForUnavailable("Not evaluated - manifest unavailable.");
   statusBanner.classList.remove("hidden");
   const maxDepth =
     overrideDepth !== null ? overrideDepth : Number(crawlDepthSelect?.value ?? 2);
   statusBanner.textContent = `Auditing ${targetUrl} (maxDepth=${maxDepth})...`;
   try {
     const result = await auditSupplyChain(targetUrl, { maxDepth });
+    if (!result?.reachable) {
+      resetDashboardForUnavailable("Not evaluated - manifest unavailable.");
+      statusBanner.textContent = "Not evaluated - manifest unavailable.";
+      statusBanner.classList.remove("hidden");
+      return false;
+    }
     currentSecurityDrift = computeSecurityDrift(result.url, result);
     realAuditSnapshot = structuredClone(result);
     renderResult(result);
     recordAuditSnapshot(result, currentPolicyEvaluation);
     renderDriftCard(result.url);
     statusBanner.classList.add("hidden");
+    return true;
   } catch (err) {
-    statusBanner.textContent = `Audit error: ${err.message}`;
+    resetDashboardForUnavailable("Not evaluated - manifest unavailable.");
+    const detail = err?.message ? ` ${err.message}` : "";
+    statusBanner.textContent = `Not evaluated - manifest unavailable.${detail}`;
+    statusBanner.classList.remove("hidden");
+    return false;
   } finally {
     auditBtn.disabled = false;
   }
@@ -2186,10 +2263,15 @@ const judgeTour = createJudgeTour({
   onFinish() {
     showToast("60s Judge Tour complete!");
   },
+  onError(message) {
+    showToast(`Tour stopped safely: ${message}`);
+  },
 });
 
 judgeTourBtn?.addEventListener("click", () => {
-  judgeTour.start();
+  judgeTour.start().catch((err) => {
+    showToast(`Tour stopped safely: ${err?.message || String(err)}`);
+  });
 });
 tourBackBtn?.addEventListener("click", () => {
   judgeTour.prev();

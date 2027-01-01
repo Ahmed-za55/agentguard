@@ -63,12 +63,14 @@ export function createJudgeTour(callbacks = {}) {
   let active = false;
   let currentIndex = -1;
   let busy = false;
+  let lastError = null;
 
   async function executeStep(index) {
     if (index < 0 || index >= JUDGE_TOUR_STEPS.length) return getState();
     currentIndex = index;
     const step = JUDGE_TOUR_STEPS[currentIndex];
     busy = true;
+    lastError = null;
     callbacks.onStateChange?.(getState());
 
     try {
@@ -90,6 +92,9 @@ export function createJudgeTour(callbacks = {}) {
       if (step.actions.includes("loadXrayAttack") && callbacks.loadXrayAttack) {
         callbacks.loadXrayAttack();
       }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+      callbacks.onError?.(lastError, step);
     } finally {
       busy = false;
       callbacks.onStateChange?.(getState());
@@ -104,6 +109,7 @@ export function createJudgeTour(callbacks = {}) {
       currentIndex,
       totalSteps: JUDGE_TOUR_STEPS.length,
       step: currentIndex >= 0 ? JUDGE_TOUR_STEPS[currentIndex] : null,
+      lastError,
       isFirst: currentIndex <= 0,
       isLast: currentIndex >= JUDGE_TOUR_STEPS.length - 1,
     };

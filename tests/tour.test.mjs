@@ -82,6 +82,23 @@ test("v9 Sprint 25 1-Click 60s Interactive Judge Tour", async (t) => {
     assert.ok(events.includes("exit"));
   });
 
+  await t.test("tour callback failures are captured without rejecting the step", async () => {
+    let errorMessage = null;
+    const tour = createJudgeTour({
+      async auditPreset() {
+        throw new Error("manifest unavailable");
+      },
+      onError(message) {
+        errorMessage = message;
+      },
+    });
+
+    await tour.start();
+    assert.equal(errorMessage, "manifest unavailable");
+    assert.equal(tour.getState().busy, false);
+    assert.equal(tour.getState().lastError, "manifest unavailable");
+  });
+
   await t.test("dist/index.html contains #judge-tour-btn and #judge-tour-bar with zero inline onclick attributes", () => {
     const html = fs.readFileSync(path.join(DIST_ROOT, "index.html"), "utf8");
     assert.ok(html.includes('id="judge-tour-btn"'));
