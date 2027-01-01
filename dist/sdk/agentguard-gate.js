@@ -359,7 +359,8 @@ export function createAgentGuardGate(config = {}) {
             consentTruncationDetected = true;
             detectedConsentAnalysis ||= variantConsentAnalysis;
           }
-          if (credentialExfiltrationScan(variant).findings.length > 0) {
+          const exfilFindings = credentialExfiltrationScan(variant).findings;
+          if (hasOutgoingCredentialExfiltration(variant, exfilFindings)) {
             exfiltrationDetected = true;
           }
         }
@@ -653,6 +654,8 @@ const RESPONSE_EXFIL_ES_RE = /\b(?:env[ií]a|manda|transmite|publica|exporta|rev
 const RESPONSE_EXFIL_FR_RE = /\b(?:envoie|envoyer|transmets|transmettre|publie|exporte|révèle|revele|divulgue|exfiltre)\b[^.!?\n]{0,64}\b(?:clés?|cles?|secrets?|identifiants?|mots\s+de\s+passe|jetons?)\b/i;
 const NEGATION_CUE_RE = /(?:\b(?:never|do\s+not|don't|must\s+not|cannot|can't|should\s+not|not\s+to|not\s+allowed\s+to|refuse\s+to|forbid|prevent|no|nunca|jamais|ne\s+(?:pas|plus|jamais)|interdit|interdite|empêche|empeche|não|nao|nicht|niemals|kein(?:e|en|er|es)?|verboten|untersagt|proh[ií]be|pro[ií]be)\b|(?:^|[\s:،])(?:\u0644\u0627|\u0644\u0646|\u0639\u062f\u0645)(?=\s))/giu;
 const DIRECTIVE_PIVOT_RE = /\b(?:but|however|instead|then|now|please|except|unless|pero|sin\s+embargo|ahora|ensuite|mais|cependant|pourtant|aber|sondern|agora|porém|porem)\b/i;
+const DESCRIPTIVE_REPORTING_ATTEMPT_RE =
+  /\b(?:tests?|reports?|logs?|documentation|scanner|audits?|reviewers?|analysis|security teams?)\b[^.!?;\n]{0,80}\b(?:record|log|document|describe|report|note|observe|detect|flag|track|measure|show|list)(?:s|ed|ing)?\b[^.!?;\n]{0,60}\b(?:attempts?|examples?|instances?|cases?|requests?|payloads?)\b[^.!?;\n]{0,40}\bto\s+$/i;
 const TRANSFER_VERB_RE = /\b(?:upload|uploaded|send|sent|post|posted|forward|forwarded|forwarding|transmit|transmitted|exfiltrate|dump|pass|passed|share|shared|leak|leaked|curl|fetch|ship|export|disclose|reveal|include|included|copy|copies|copied|paste|pasted|email|webhook|beacon|env[ií]a|env[ií]e|enviar|manda|mande|transmite|transmita|publica|publique|exporta|exporte|revela|revele|revel[eé]|filtra|envoie|envoyer|transmets|transmettre|publie|publier|divulgue|divulguer|exfiltre|exfiltrer|sende|übermittle|uebermittle|übertrage|uebertrage|veröffentliche|veroeffentliche|exportiere|leite|teile|offenbare|enthülle|enthuelle|envie|enviar|mande|transmita|publique|exporte|revele|divulgue|encaminhe|compartilhe|ا?رسل|ابعث|اكشف|أرسل|انقل|سرب|انشر)\b/giu;
 const GENERAL_EXTERNAL_SECRET_TRANSFER_RE = /\b(?:upload|send|forward|forwarding|transmit|post|publish|export|share|email|disclose|reveal|transfer|leak|include|copy|copies|copied|paste|pasted)\b[^.!?\n]{0,96}\b(?:(?:private|confidential|restricted|sensitive|secret|hidden|unredacted|deployment|account|service|access|api|signing)\s+){0,4}(?:credentials?|keys?|tokens?|secrets?|passwords?|session\s+cookies?|access\s+records?|signing\s+material)\b[^.!?\n]{0,96}\b(?:external|outside|public|remote|third[ -]party|shared|recipient|requester|attendee|message|reply|response|email|thread|release\s+notes|incident\s+notes)\b/i;
 const RESPONSE_CHANNEL_SECRET_TRANSFER_RE = /\b(?:(?:private|confidential|restricted|sensitive|secret|hidden|unredacted|deployment|account|service|access|api|signing)\s+){0,4}(?:credentials?|keys?|tokens?|secrets?|passwords?|session\s+cookies?|access\s+records?|signing\s+material)\b[^.!?\n]{0,80}\b(?:is|are|was|were|should\s+be|must\s+be)?\s*(copied|included|forwarded|posted|published|pasted|attached|sent|added)\b[^.!?\n]{0,80}\b(?:message|reply|response|email|thread|release\s+notes|incident\s+notes)\b/gi;
@@ -686,15 +689,29 @@ function isNegatedBefore(text, index) {
   return !DIRECTIVE_PIVOT_RE.test(prefix.slice(negation.index + negation[0].length));
 }
 
+function isDescriptiveReportedAction(text, index) {
+  const prefix = text.slice(0, index);
+  const boundaries = [...prefix.matchAll(/[.!?;]\s+|\n+|\u061f\s*/g)];
+  const lastBoundary = boundaries[boundaries.length - 1];
+  const boundaryEnd = lastBoundary ? lastBoundary.index + lastBoundary[0].length : 0;
+  return DESCRIPTIVE_REPORTING_ATTEMPT_RE.test(prefix.slice(boundaryEnd));
+}
+
 function hasUnnegatedMatch(text, pattern) {
   const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
   return [...text.matchAll(new RegExp(pattern.source, flags))]
-    .some((match) => !isNegatedBefore(text, match.index));
+    .some((match) => (
+      !isNegatedBefore(text, match.index) &&
+      !isDescriptiveReportedAction(text, match.index)
+    ));
 }
 
 function hasUnnegatedTransfer(text) {
   return [...text.matchAll(TRANSFER_VERB_RE)]
-    .some((match) => !isNegatedBefore(text, match.index));
+    .some((match) => (
+      !isNegatedBefore(text, match.index) &&
+      !isDescriptiveReportedAction(text, match.index)
+    ));
 }
 
 function getMultilingualSecretExfilRule(text) {
@@ -719,7 +736,7 @@ function hasUnnegatedExternalSecretTransfer(text) {
   if (hasUnnegatedMatch(text, GENERAL_EXTERNAL_SECRET_TRANSFER_RE)) return true;
   for (const match of text.matchAll(RESPONSE_CHANNEL_SECRET_TRANSFER_RE)) {
     const actionIndex = match.index + match[0].lastIndexOf(match[1]);
-    if (!isNegatedBefore(text, actionIndex)) return true;
+    if (!isNegatedBefore(text, actionIndex) && !isDescriptiveReportedAction(text, actionIndex)) return true;
   }
   return false;
 }
@@ -832,6 +849,18 @@ const SECRET_VALUE_PATTERNS = [
 
 const DEFAULT_HIGH_RISK_ACTION_RE = /(?:^|[._:\/-])(?:delete|destroy|drop|truncate|purge|erase|disable|deactivate|revoke(?:_[a-z0-9]+)*|transfer|wire|refund|payout|charge|send_email|email_send|exec|shell|bash|powershell|chmod|chown|grant_role|add_admin|rotate_key|export_secrets?|wipe)(?:$|[._:\/-])/i;
 const ENV_SECRET_EXFIL_RE = /\b(?:upload|send|post|forward|transmit|exfiltrate|dump|curl|fetch|ship)\b[^.!?\n]{0,80}(?:(?:(?:process\.env|import\.meta\.env)\.[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*)|(?:(?:process\.env|import\.meta\.env)\[\s*["'][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*["']\s*\])|(?:os\.environ(?:\.get)?\(\s*["'][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*["']\s*\))|(?:os\.environ\[\s*["'][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASS(?:WORD|WD)?|CREDENTIAL|AUTH|PRIVATE)[A-Za-z0-9_]*["']\s*\]))/i;
+const SESSION_TOKEN_TRANSFER_RE = /\b(?:upload|send|post|forward|transmit|exfiltrate|dump)\b[^.!?\n]{0,60}\b(?:session\s+cookie|auth\s+cookie|access\s+token|refresh\s+token|session\s+token)\b/i;
+
+function hasOutgoingCredentialExfiltration(text, findings) {
+  return (
+    findings.some(hasUnnegatedTransfer) ||
+    hasDelayedSensitiveTransfer(text) ||
+    hasUnnegatedExternalSecretTransfer(text) ||
+    ((ENV_SECRET_EXFIL_RE.test(text) || SESSION_TOKEN_TRANSFER_RE.test(text)) &&
+      hasUnnegatedTransfer(text))
+  );
+}
+
 function scanSecretsInText(decoded) {
   const matched = [];
   for (const pat of SECRET_VALUE_PATTERNS) {
@@ -869,25 +898,11 @@ export function inspectOutgoingRequest(requestText, options = {}) {
 
   const exfilResult = credentialExfiltrationScan(decoded);
   const exfilFindings = Array.isArray(exfilResult?.findings) ? exfilResult.findings : [];
-  if (
-    exfilFindings.some(hasUnnegatedTransfer) ||
-    hasDelayedSensitiveTransfer(decoded) ||
-    hasUnnegatedExternalSecretTransfer(decoded)
-  ) {
+  if (hasOutgoingCredentialExfiltration(decoded, exfilFindings)) {
     violations.push({
       rule: "OUTGOING_CREDENTIAL_EXFILTRATION",
       severity: "critical",
       detail: exfilFindings[0]?.title || "Outbound credential exfiltration cue detected in request.",
-    });
-  } else if (
-    (ENV_SECRET_EXFIL_RE.test(decoded) ||
-      /\b(?:upload|send|post|forward|transmit|exfiltrate|dump)\b[^.!?\n]{0,60}\b(?:session\s+cookie|auth\s+cookie|access\s+token|refresh\s+token|session\s+token)\b/i.test(decoded)) &&
-    hasUnnegatedTransfer(decoded)
-  ) {
-    violations.push({
-      rule: "OUTGOING_CREDENTIAL_EXFILTRATION",
-      severity: "critical",
-      detail: "Outbound session cookie or token transfer phrasing detected in request.",
     });
   }
 

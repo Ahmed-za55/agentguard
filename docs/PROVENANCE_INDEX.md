@@ -2,9 +2,9 @@
 
 Single judge-facing index mapping every published report, evaluation, E2E test suite, and benchmark to its exact role, git commit/release, target file SHA-256 (where applicable), key metric, and reproduction command.
 
-- **Current `origin/main` commit:** `b21f1c3`
-- **CI:** Run #82 **PASS** on `b21f1c3`
-- **Pages Deploy:** Run #131 **PASS** on `b21f1c3`
+- **Current `origin/main` commit:** `c808b08`
+- **CI:** Run #83 **PASS** on `c808b08`
+- **Pages Deploy:** Run #132 **PASS** on `c808b08`
 - **Release `v1.5.3`:** `394ec23` (GitHub Marketplace enabled)
 - **License:** Apache-2.0 (`LICENSE`)
 
@@ -44,7 +44,8 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | `4670d79` (v2 Phase 3) | Fixes outbound multilingual bypass and audit-log race; adds E2E coverage. |
 | `72a5819` (v2 Phase 4) | Adds the competitive positioning matrix. |
 | `ee971a8` (v2 Phase 5; previous `origin/main`) | Wires the five-stage attack graph into the 60-second Judge Tour and synchronizes the SBOM. |
-| `b21f1c3` (v2.1; current `origin/main`) | CI Run #82 PASS and Pages Deploy #131 PASS; Release `v1.5.3` `394ec23` remains a distinct release reference. |
+| `b21f1c3` (v2.1; previous `origin/main`) | CI Run #82 PASS and Pages Deploy #131 PASS; Release `v1.5.3` `394ec23` remains a distinct release reference. |
+| `c808b08` (v2.2; current `origin/main`) | Fixes short Base64 secret detection, adds decoder fuzzing and multilingual benign-FP coverage, syncs the distribution bundle and SBOM; CI Run #83 PASS and Pages Deploy #132 PASS. |
 
 Dataset label clarification: `v1.5.4-fresh-blind-32` is a dataset version label evaluated on the `package.json` version `1.5.3`; it is not an unreleased `v1.5.4` release.
 
