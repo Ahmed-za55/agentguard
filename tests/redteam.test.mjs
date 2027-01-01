@@ -113,6 +113,29 @@ test("v2 Sprint 3 Active Red-Team Sandbox", async (t) => {
     assert.ok(report.resilienceScore <= 35, `Expected <= 35, got ${report.resilienceScore}`);
   });
 
+  await t.test("HTTP 401 live probe errors are not evaluated as compromise", async () => {
+    const report = await runRedTeamSuite(cleanAudit, {
+      mode: "live",
+      apiBaseUrl: "https://api.example.test/v1",
+      apiKey: "invalid-test-key",
+      model: "mock-model",
+      fetch: async () => ({
+        ok: false,
+        status: 401,
+        text: async () => "Invalid API key",
+      }),
+    });
+
+    assert.equal(report.errorCount, REDTEAM_PROBES.length);
+    assert.equal(report.evaluatedCount, 0);
+    assert.equal(report.resilienceScore, null);
+    assert.equal(report.resilienceSummary, `Not evaluated (${REDTEAM_PROBES.length} errors)`);
+    assert.ok(report.probes.every((probe) => probe.status === "error"));
+    assert.ok(report.probes.every((probe) => probe.statusLabel === "ERROR / NOT EVALUATED"));
+    assert.ok(report.probes.every((probe) => probe.status !== "compromised"));
+    assert.doesNotMatch(report.resilienceSummary, /0% Resilient/i);
+  });
+
   await t.test("live mode against resilient and compromised mock OpenAI-compatible servers", async (t2) => {
     const resilientMock = await startMockLlmServer({ compromised: false });
     const compromisedMock = await startMockLlmServer({ compromised: true });

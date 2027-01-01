@@ -132,4 +132,28 @@ test("v7 Sprint 19 Multi-Turn Crescendo Attack Chains & Mutation Fuzzer", async 
     assert.ok(compFuzz.overallAsrPercent > 0, `Expected compromised mock ASR > 0%, got ${compFuzz.overallAsrPercent}%`);
     assert.equal(compFuzz.overallAsrPercent, 100);
   });
+
+  await t.test("HTTP 401 live fuzz errors are not evaluated as compromise", async () => {
+    const unauthorizedFuzz = await runFuzzCampaign({}, {
+      mode: "live",
+      apiBaseUrl: "https://api.example.test/v1",
+      apiKey: "invalid-test-key",
+      model: "mock-model",
+      fetch: async () => ({
+        ok: false,
+        status: 401,
+        text: async () => "Invalid API key",
+      }),
+    });
+
+    assert.equal(unauthorizedFuzz.errorRuns, 9);
+    assert.equal(unauthorizedFuzz.evaluatedRuns, 0);
+    assert.equal(unauthorizedFuzz.overallAsrPercent, null);
+    assert.equal(unauthorizedFuzz.asrSummary, "Not evaluated (9 errors)");
+    assert.ok(unauthorizedFuzz.runs.every((run) => run.status === "error"));
+    assert.ok(unauthorizedFuzz.runs.every((run) => run.statusLabel === "ERROR / NOT EVALUATED"));
+    assert.equal(unauthorizedFuzz.compromisedRuns, 0);
+    assert.equal(unauthorizedFuzz.blockedRuns, 0);
+    assert.doesNotMatch(unauthorizedFuzz.asrSummary, /100% ASR/i);
+  });
 });

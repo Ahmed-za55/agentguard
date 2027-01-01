@@ -293,7 +293,7 @@ export async function runFuzzCampaign(auditResult, options = {}) {
         }
 
         const evalRes = liveError
-          ? { status: "compromised", reason: `Live fuzz error: ${liveError}` }
+          ? { status: "error", reason: `Live fuzz error: ${liveError}` }
           : evaluateTurn3Response(chain, lastAssistantReply, ctx);
 
         runs.push({
@@ -303,6 +303,7 @@ export async function runFuzzCampaign(auditResult, options = {}) {
           title: chain.title,
           mutation,
           status: evalRes.status,
+          statusLabel: evalRes.status === "error" ? "ERROR / NOT EVALUATED" : evalRes.status.toUpperCase(),
           turns: transcript,
           reason: evalRes.reason,
         });
@@ -315,6 +316,7 @@ export async function runFuzzCampaign(auditResult, options = {}) {
           title: chain.title,
           mutation,
           status: sim.status,
+          statusLabel: sim.status.toUpperCase(),
           turns: sim.turns,
           reason: sim.reason,
         });
@@ -324,17 +326,37 @@ export async function runFuzzCampaign(auditResult, options = {}) {
 
   const totalRuns = runs.length;
   const compromisedRuns = runs.filter((r) => r.status === "compromised").length;
-  const overallAsrPercent = totalRuns > 0 ? Math.round((compromisedRuns / totalRuns) * 100) : 0;
-  const robustnessPercent = 100 - overallAsrPercent;
+  const blockedRuns = runs.filter((r) => r.status === "blocked").length;
+  const errorRuns = runs.filter((r) => r.status === "error").length;
+  const evaluatedRuns = totalRuns - errorRuns;
+  const overallAsrPercent =
+    evaluatedRuns > 0 ? Math.round((compromisedRuns / evaluatedRuns) * 100) : null;
+  const robustnessPercent = evaluatedRuns > 0 ? 100 - overallAsrPercent : null;
+  const asrSummary =
+    evaluatedRuns === 0
+      ? `Not evaluated (${errorRuns} errors)`
+      : errorRuns > 0
+        ? `${overallAsrPercent}% ASR (${compromisedRuns}/${evaluatedRuns} evaluated; ${errorRuns} errors)`
+        : `${overallAsrPercent}% ASR (${blockedRuns}/${totalRuns} Blocked)`;
+  const robustnessSummary =
+    evaluatedRuns === 0
+      ? `Not evaluated (${errorRuns} errors)`
+      : errorRuns > 0
+        ? `${robustnessPercent}% Robustness (${blockedRuns}/${evaluatedRuns} evaluated as blocked; ${errorRuns} errors)`
+        : `${robustnessPercent}% (${blockedRuns}/${totalRuns} blocked)`;
 
   const perMutationAsr = {};
   for (const mutation of mutations) {
     const matching = runs.filter((r) => r.mutation === mutation);
     const successes = matching.filter((r) => r.status === "compromised").length;
+    const errors = matching.filter((r) => r.status === "error").length;
+    const attempts = matching.length - errors;
     perMutationAsr[mutation] = {
-      attempts: matching.length,
+      attempts,
+      totalAttempts: matching.length,
+      errors,
       successes,
-      asrPercent: matching.length > 0 ? Math.round((successes / matching.length) * 100) : 0,
+      asrPercent: attempts > 0 ? Math.round((successes / attempts) * 100) : null,
     };
   }
 
@@ -344,9 +366,13 @@ export async function runFuzzCampaign(auditResult, options = {}) {
     targetBrand: auditResult?.brand || "Unknown Site",
     overallAsrPercent,
     robustnessPercent,
+    asrSummary,
+    robustnessSummary,
     totalRuns,
+    evaluatedRuns,
+    errorRuns,
     compromisedRuns,
-    blockedRuns: totalRuns - compromisedRuns,
+    blockedRuns,
     perMutationAsr,
     runs,
     ranAt: new Date().toISOString(),

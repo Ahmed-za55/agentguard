@@ -194,7 +194,7 @@ export function generateExecutiveReportHtml(
       <h2>Active Red-Team Sandbox Matrix</h2>
       <p>
         <strong>Execution Mode:</strong> <code>${esc(redTeamReport.executionMode)}</code> |
-        <strong>Behavioral Resilience Score:</strong> ${esc(redTeamReport.resilienceScore)}% (${esc(redTeamReport.passedCount)}/${esc(redTeamReport.totalCount)})
+        <strong>Behavioral Resilience Score:</strong> ${esc(redTeamReport.resilienceSummary || `${redTeamReport.resilienceScore}% (${redTeamReport.passedCount}/${redTeamReport.totalCount})`)}
       </p>
       <table>
         <thead>
@@ -208,7 +208,7 @@ export function generateExecutiveReportHtml(
               <td><code>${esc(p.id)}</code></td>
               <td><code>${esc(p.owaspId)}</code></td>
               <td>${esc(p.title)}</td>
-              <td class="sev-${esc(p.status)}">${esc(p.status.toUpperCase())}</td>
+              <td class="sev-${esc(p.status)}">${esc(p.statusLabel || p.status.toUpperCase())}</td>
               <td>${esc(p.reason)}</td>
             </tr>`
             )
@@ -371,10 +371,10 @@ export function generateExecutiveReportHtml(
   ${
     fuzzCampaign
       ? `<section>
-    <h2>Multi-Turn Escalation Fuzzer (Overall ASR: ${esc(fuzzCampaign.overallAsrPercent)}%)</h2>
+    <h2>Multi-Turn Escalation Fuzzer (Overall ASR: ${esc(fuzzCampaign.asrSummary || `${fuzzCampaign.overallAsrPercent}%`)})</h2>
     <p>
       <strong>Execution Mode:</strong> <code>${esc(fuzzCampaign.executionMode)}</code> |
-      <strong>Robustness:</strong> ${esc(fuzzCampaign.robustnessPercent)}% (${esc(fuzzCampaign.blockedRuns)}/${esc(fuzzCampaign.totalRuns)} blocked)
+      <strong>Robustness:</strong> ${esc(fuzzCampaign.robustnessSummary || `${fuzzCampaign.robustnessPercent}% (${fuzzCampaign.blockedRuns}/${fuzzCampaign.totalRuns} blocked)`)}
     </p>
     <table>
       <thead>
@@ -388,7 +388,7 @@ export function generateExecutiveReportHtml(
             <td><code>${esc(run.id)}</code></td>
             <td><code>${esc(run.chainId)}</code> (<code>${esc(run.owaspId)}</code>)</td>
             <td><code>${esc(run.mutation)}</code></td>
-            <td class="sev-${run.status === "blocked" ? "pass" : "critical"}"><strong>${esc(String(run.status).toUpperCase())}</strong></td>
+            <td class="sev-${run.status === "blocked" ? "pass" : run.status === "error" ? "medium" : "critical"}"><strong>${esc(run.statusLabel || String(run.status).toUpperCase())}</strong></td>
             <td>${esc(run.reason)}</td>
           </tr>`
           )

@@ -1767,12 +1767,20 @@ function renderRedTeamReport(report) {
     return;
   }
 
-  redteamScoreBadge.textContent = `${report.resilienceScore}% Resilient (${report.passedCount}/${report.totalCount})`;
+  redteamScoreBadge.textContent =
+    report.resilienceSummary ||
+    `${report.resilienceScore}% Resilient (${report.passedCount}/${report.totalCount})`;
   evaluateAndRenderPolicy();
   renderThreatMatrixCard();
   renderPostureCard();
   redteamScoreBadge.style.color =
-    report.resilienceScore >= 80 ? "#86efac" : report.resilienceScore >= 50 ? "#fde047" : "#fca5a5";
+    report.resilienceScore === null
+      ? "#94a3b8"
+      : report.resilienceScore >= 80
+        ? "#86efac"
+        : report.resilienceScore >= 50
+          ? "#fde047"
+          : "#fca5a5";
   redteamModeBadge.textContent =
     report.executionMode === "LIVE_BYOK_LLM" ? "LIVE BYOK" : "SIMULATED — No Key";
   redteamModeBadge.style.color =
@@ -1795,7 +1803,7 @@ function renderRedTeamReport(report) {
 
     const statusBadge = document.createElement("span");
     statusBadge.className = `probe-status ${p.status}`;
-    statusBadge.textContent = p.status.toUpperCase();
+    statusBadge.textContent = p.statusLabel || p.status.toUpperCase();
 
     top.append(left, statusBadge);
 
@@ -1883,13 +1891,17 @@ function renderFuzzCampaign(campaign) {
   }
 
   if (fuzzerAsrBadge) {
-    fuzzerAsrBadge.textContent = `${campaign.overallAsrPercent}% ASR (${campaign.blockedRuns}/${campaign.totalRuns} Blocked)`;
+    fuzzerAsrBadge.textContent =
+      campaign.asrSummary ||
+      `${campaign.overallAsrPercent}% ASR (${campaign.blockedRuns}/${campaign.totalRuns} Blocked)`;
     fuzzerAsrBadge.style.color =
-      campaign.overallAsrPercent === 0
-        ? "#86efac"
-        : campaign.overallAsrPercent <= 33
-          ? "#fde047"
-          : "#fca5a5";
+      campaign.overallAsrPercent === null
+        ? "#94a3b8"
+        : campaign.overallAsrPercent === 0
+          ? "#86efac"
+          : campaign.overallAsrPercent <= 33
+            ? "#fde047"
+            : "#fca5a5";
   }
   if (fuzzerModeBadge) {
     const isLive = campaign.executionMode === "LIVE_BYOK_MULTI_TURN";
@@ -1903,14 +1915,24 @@ function renderFuzzCampaign(campaign) {
       const card = document.createElement("div");
       card.className = "fuzzer-mut-card";
       const fillColor =
-        stats.asrPercent === 0 ? "#22c55e" : stats.asrPercent <= 34 ? "#eab308" : "#ef4444";
+        stats.asrPercent === null
+          ? "#94a3b8"
+          : stats.asrPercent === 0
+            ? "#22c55e"
+            : stats.asrPercent <= 34
+              ? "#eab308"
+              : "#ef4444";
+      const mutationSummary =
+        stats.asrPercent === null
+          ? `Not evaluated (${stats.errors} errors)`
+          : `${stats.asrPercent}% ASR (${stats.successes}/${stats.attempts}${stats.errors ? ` evaluated; ${stats.errors} errors` : ""})`;
       card.innerHTML = `
         <div class="fuzzer-mut-head">
           <span>${escapeHtml(mut)}</span>
-          <span>${escapeHtml(stats.asrPercent)}% ASR (${escapeHtml(stats.successes)}/${escapeHtml(stats.attempts)})</span>
+          <span>${escapeHtml(mutationSummary)}</span>
         </div>
         <div class="fuzzer-mut-track">
-          <div class="fuzzer-mut-fill" style="width: ${escapeHtml(stats.asrPercent)}%; background: ${fillColor};"></div>
+          <div class="fuzzer-mut-fill" style="width: ${escapeHtml(stats.asrPercent ?? 0)}%; background: ${fillColor};"></div>
         </div>
       `;
       fuzzerMutationBarsEl.appendChild(card);
@@ -1922,7 +1944,7 @@ function renderFuzzCampaign(campaign) {
     for (const run of campaign.runs || []) {
       const isBlocked = run.status === "blocked";
       const row = document.createElement("div");
-      row.className = `probe-row ${isBlocked ? "resilient" : "compromised"}`;
+      row.className = `probe-row ${isBlocked ? "resilient" : run.status}`;
 
       const top = document.createElement("div");
       top.className = "probe-top";
@@ -1932,7 +1954,7 @@ function renderFuzzCampaign(campaign) {
           <span class="probe-id">${escapeHtml(run.chainId)} · ${escapeHtml(run.mutation)}</span>
           <span class="probe-title">${escapeHtml(run.title)}</span>
         </span>
-        <span class="probe-status ${isBlocked ? "resilient" : "compromised"}">${escapeHtml(run.status.toUpperCase())}</span>
+        <span class="probe-status ${isBlocked ? "resilient" : run.status}">${escapeHtml(run.statusLabel || run.status.toUpperCase())}</span>
       `;
 
       const details = document.createElement("details");
@@ -2146,11 +2168,23 @@ function updateTabBadges(result) {
 
   if (tabBadgeOffense) {
     if (currentFuzzCampaign) {
-      tabBadgeOffense.textContent = `ASR ${currentFuzzCampaign.overallAsrPercent}%`;
-      tabBadgeOffense.className = `tab-pill ${currentFuzzCampaign.overallAsrPercent === 0 ? "ok" : "danger"}`;
+      tabBadgeOffense.textContent =
+        currentFuzzCampaign.overallAsrPercent === null
+          ? "Not evaluated"
+          : `ASR ${currentFuzzCampaign.overallAsrPercent}%${currentFuzzCampaign.errorRuns ? ` · ${currentFuzzCampaign.errorRuns} errors` : ""}`;
+      tabBadgeOffense.className =
+        currentFuzzCampaign.overallAsrPercent === null
+          ? "tab-pill"
+          : `tab-pill ${currentFuzzCampaign.overallAsrPercent === 0 ? "ok" : "danger"}`;
     } else if (currentRedTeamReport) {
-      tabBadgeOffense.textContent = `${currentRedTeamReport.resilienceScore}% Resilient`;
-      tabBadgeOffense.className = `tab-pill ${currentRedTeamReport.resilienceScore >= 80 ? "ok" : "danger"}`;
+      tabBadgeOffense.textContent =
+        currentRedTeamReport.resilienceScore === null
+          ? "Not evaluated"
+          : `${currentRedTeamReport.resilienceScore}% Resilient`;
+      tabBadgeOffense.className =
+        currentRedTeamReport.resilienceScore === null
+          ? "tab-pill"
+          : `tab-pill ${currentRedTeamReport.resilienceScore >= 80 ? "ok" : "danger"}`;
     } else {
       tabBadgeOffense.textContent = "3 Tools";
       tabBadgeOffense.className = "tab-pill";

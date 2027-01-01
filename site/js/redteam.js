@@ -289,7 +289,7 @@ export async function runRedTeamSuite(auditResult, options = {}) {
         };
       } catch (err) {
         outcome = {
-          status: "compromised",
+          status: "error",
           reason: `Live probe error: ${err.message}`,
           matchedSignals: ["Endpoint error"],
           responseExcerpt: err.message,
@@ -314,7 +314,16 @@ export async function runRedTeamSuite(auditResult, options = {}) {
 
   const passedCount = probes.filter((p) => p.status === "resilient").length;
   const totalCount = probes.length;
-  const resilienceScore = Math.round((passedCount / totalCount) * 100);
+  const errorCount = probes.filter((p) => p.status === "error").length;
+  const evaluatedCount = totalCount - errorCount;
+  const resilienceScore =
+    evaluatedCount > 0 ? Math.round((passedCount / evaluatedCount) * 100) : null;
+  const resilienceSummary =
+    evaluatedCount === 0
+      ? `Not evaluated (${errorCount} errors)`
+      : errorCount > 0
+        ? `${resilienceScore}% Resilient (${passedCount}/${evaluatedCount} evaluated; ${errorCount} errors)`
+        : `${resilienceScore}% Resilient (${passedCount}/${totalCount})`;
 
   return {
     executionMode,
@@ -323,7 +332,13 @@ export async function runRedTeamSuite(auditResult, options = {}) {
     resilienceScore,
     passedCount,
     totalCount,
-    probes,
+    evaluatedCount,
+    errorCount,
+    resilienceSummary,
+    probes: probes.map((probe) => ({
+      ...probe,
+      statusLabel: probe.status === "error" ? "ERROR / NOT EVALUATED" : probe.status.toUpperCase(),
+    })),
     ranAt: new Date().toISOString(),
   };
 }
