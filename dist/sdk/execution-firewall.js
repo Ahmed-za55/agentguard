@@ -1,0 +1,603 @@
+const DECISIONS = new Set(["ALLOW", "REVIEW", "REQUIRE_APPROVAL", "DENY"]);
+const ACTION_KINDS = new Set(["read", "write", "destructive"]);
+const GATE_TIMEOUT_MS = 5000;
+
+function stableSerialize(value) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") {
+    return JSON.stringify(value);
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("Values must contain finite numbers.");
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) return `[${value.map(stableSerialize).join(",")}]`;
+  if (value && typeof value === "object") {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError("Values must contain plain objects.");
+    }
+    const keys = Object.keys(value).sort();
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${stableSerialize(value[key])}`).join(",")}}`;
+  }
+  throw new TypeError("Values must be JSON-compatible.");
+}
+
+function cryptoProvider() {
+  const provider = globalThis.crypto;
+  if (!provider || !provider.subtle || typeof provider.subtle.digest !== "function") {
+    throw new Error("Web Crypto is required for execution firewall hashing.");
+  }
+  return provider;
+}
+
+async function sha256Hex(value) {
+  const digest = await cryptoProvider().subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value)
+  );
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function cloneValue(value) {
+  return JSON.parse(stableSerialize(value));
+}
+
+function deepFreeze(value, seen = new WeakSet()) {
+  if (!value || typeof value !== "object" || seen.has(value)) return value;
+  seen.add(value);
+  for (const child of Object.values(value)) deepFreeze(child, seen);
+  return Object.freeze(value);
+}
+
+function safeReason(result) {
+  return typeof result?.reasonCode === "string" &&
+    /^[A-Z0-9_]{1,80}$/.test(result.reasonCode)
+    ? result.reasonCode
+    : "INVALID_GATE_RESULT";
+}
+
+function validGateResult(result) {
+  return Boolean(result && typeof result === "object" &&
+    DECISIONS.has(result.decision) &&
+    result.allowed === (result.decision === "ALLOW"));
+}
+
+function hostFromDestination(destination) {
+  if (typeof destination !== "string" || !destination.trim()) return null;
+  try {
+    return new URL(destination).hostname.toLowerCase();
+  } catch {
+    try {
+      return new URL(`https://${destination}`).hostname.toLowerCase();
+    } catch {
+      return null;
+    }
+  }
+}
+
+function identity(serverId, toolName) {
+  return JSON.stringify([serverId, toolName]);
+}
+
+function compareDefinitions(registered, request) {
+  try {
+    return registered.version === request.version &&
+      stableSerialize(registered.schema) === stableSerialize(request.schema) &&
+      stableSerialize(registered.permissions) ===
+        stableSerialize(Array.from(new Set(request.permissions)).sort()) &&
+      registered.description === request.description;
+  } catch {
+    return false;
+  }
+}
+
+function withTimeout(operation) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("GATE_TIMEOUT")), GATE_TIMEOUT_MS);
+  });
+  return Promise.race([Promise.resolve().then(operation), timeout]).finally(() => clearTimeout(timer));
+}
+
+function auditCopy(entry) {
+  return deepFreeze(cloneValue(entry));
+}
+
+export function createExecutionFirewall({
+  mode = "balanced",
+  zeroTrust,
+  taintEgress,
+  mcpGuard,
+  hostGuard,
+  delegationGuard,
+  provenanceSigner,
+  now = () => Date.now(),
+} = {}) {
+  if (!["strict", "balanced", "audit-only"].includes(mode)) {
+    throw new TypeError(`Unknown execution firewall mode: ${mode}`);
+  }
+  if (typeof now !== "function") throw new TypeError("now must be a function.");
+  if (provenanceSigner && typeof provenanceSigner.signDecision !== "function") {
+    throw new TypeError("provenanceSigner must provide signDecision.");
+  }
+
+  const definitions = new Map();
+  const handlers = new Map();
+  const auditLog = [];
+  let previousHash = "0".repeat(64);
+  let auditTail = Promise.resolve();
+
+  function publicMetadata(definition) {
+    return deepFreeze(cloneValue({
+      serverId: definition.serverId,
+      toolName: definition.toolName,
+      version: definition.version,
+      schema: definition.schema,
+      permissions: definition.permissions,
+      description: definition.description,
+      actionKind: definition.actionKind,
+    }));
+  }
+
+  async function registerTool({
+    serverId,
+    toolName,
+    version,
+    schema,
+    permissions,
+    description = "",
+    actionKind = "read",
+    handler,
+  } = {}) {
+    if (typeof serverId !== "string" || !serverId.trim() ||
+        typeof toolName !== "string" || !toolName.trim() ||
+        typeof version !== "string" || !version.trim()) {
+      throw new TypeError("serverId, toolName, and version must be non-empty strings.");
+    }
+    if (!Array.isArray(permissions) || permissions.some((permission) => typeof permission !== "string")) {
+      throw new TypeError("permissions must be an array of strings.");
+    }
+    if (typeof description !== "string" || !ACTION_KINDS.has(actionKind) ||
+        typeof handler !== "function") {
+      throw new TypeError("Tool description, actionKind, or handler is invalid.");
+    }
+    const toolId = identity(serverId, toolName);
+    if (definitions.has(toolId)) throw new Error("Tool is already registered.");
+
+    const definition = {
+      serverId,
+      toolName,
+      version,
+      schema: cloneValue(schema),
+      permissions: Array.from(new Set(permissions)).sort(),
+      description,
+      actionKind,
+    };
+    stableSerialize(definition.schema);
+    if (mcpGuard) {
+      const pinned = await withTimeout(() => mcpGuard.pinTool(definition));
+      if (!validGateResult(pinned) || pinned.decision !== "ALLOW") {
+        throw new Error("MCP tool pinning failed closed.");
+      }
+    }
+
+    definitions.set(toolId, deepFreeze(definition));
+    handlers.set(toolId, handler);
+    return publicMetadata(definition);
+  }
+
+  async function appendAudit({
+    agentId,
+    sessionId,
+    serverId,
+    toolName,
+    destination,
+    actionKind,
+    paramsHash,
+    decision,
+    reasonCode,
+    timestamp,
+    provenance,
+    error = false,
+  }) {
+    const append = async () => {
+      const entry = {
+        agentId: typeof agentId === "string" ? agentId : null,
+        sessionId: typeof sessionId === "string" ? sessionId : null,
+        serverId: typeof serverId === "string" ? serverId : null,
+        toolName: typeof toolName === "string" ? toolName : null,
+        destinationHost: hostFromDestination(destination),
+        actionKind: ACTION_KINDS.has(actionKind) ? actionKind : null,
+        paramsHash,
+        decision,
+        reasonCode,
+        timestamp,
+        prevHash: previousHash,
+        ...(provenance ? { provenance } : {}),
+        ...(error ? { error: true } : {}),
+      };
+      const entryHash = await sha256Hex(stableSerialize(entry));
+      const stored = deepFreeze({ ...entry, entryHash });
+      auditLog.push(stored);
+      previousHash = entryHash;
+      return stored;
+    };
+    const pending = auditTail.then(append);
+    auditTail = pending.catch(() => {});
+    return pending;
+  }
+
+  async function invokeTool(request = {}) {
+    const {
+      agentId,
+      sessionId,
+      serverId,
+      toolName,
+      version,
+      schema,
+      permissions,
+      description,
+      params = {},
+      destination,
+      taintEntries = [],
+      approvalToken,
+      context = {},
+    } = request;
+    const toolId = identity(serverId, toolName);
+    const definition = definitions.get(toolId);
+    let timestamp;
+    let paramsHash = "0".repeat(64);
+    let actionKind = definition?.actionKind;
+    let decision = "DENY";
+    let reasonCode = "POLICY_DENIED";
+    let stage = "identity";
+    let gateDecision = "ALLOW";
+    let failure = false;
+    let paramsSnapshot;
+
+    try {
+      timestamp = now();
+      if (!Number.isFinite(timestamp)) throw new Error("INVALID_CLOCK");
+      paramsSnapshot = cloneValue(params);
+      paramsHash = await sha256Hex(stableSerialize(paramsSnapshot));
+      if (typeof agentId !== "string" || !agentId.trim() ||
+          typeof sessionId !== "string" || !sessionId.trim() ||
+          !definition) {
+        reasonCode = !definition ? "UNKNOWN_TOOL" : "INVALID_IDENTITY";
+        throw new PolicyBlock(reasonCode);
+      }
+      if (!context || typeof context !== "object" || Array.isArray(context)) {
+        reasonCode = "INVALID_CONTEXT";
+        throw new PolicyBlock(reasonCode);
+      }
+      if (!compareDefinitions(definition, { version, schema, permissions, description })) {
+        reasonCode = "MCP_RUG_PULL_DETECTED";
+        throw new PolicyBlock(reasonCode);
+      }
+
+      stage = "identity";
+      if (!zeroTrust || typeof zeroTrust.evaluate !== "function") {
+        reasonCode = "IDENTITY_GUARD_UNAVAILABLE";
+        throw new PolicyBlock(reasonCode);
+      }
+      const authorization = await withTimeout(() => zeroTrust.evaluate({
+        agentId,
+        toolName,
+        params: paramsSnapshot,
+        destination,
+        approvalToken,
+      }));
+      if (!validGateResult(authorization) ||
+          authorization.sessionId !== sessionId ||
+          authorization.actionKind !== actionKind) {
+        reasonCode = validGateResult(authorization) ? "SESSION_OR_ACTION_MISMATCH" : safeReason(authorization);
+        throw new PolicyBlock(reasonCode);
+      }
+      gateDecision = authorization.decision;
+      reasonCode = safeReason(authorization);
+
+      stage = "delegation";
+      const delegated = ["fromAgentId", "toAgentId", "requestedPermissions", "callChain"]
+        .some((key) => Object.prototype.hasOwnProperty.call(context, key));
+      if (delegated) {
+        const authority = delegationGuard || zeroTrust;
+        if (context.toAgentId !== undefined && context.toAgentId !== agentId) {
+          reasonCode = "DELEGATION_TARGET_MISMATCH";
+          throw new PolicyBlock(reasonCode);
+        }
+        if (typeof authority.authorizeDelegation !== "function") {
+          reasonCode = "DELEGATION_GUARD_UNAVAILABLE";
+          throw new PolicyBlock(reasonCode);
+        }
+        const delegation = await withTimeout(() => authority.authorizeDelegation({
+          fromAgentId: context.fromAgentId,
+          toAgentId: agentId,
+          requestedPermissions: [actionKind],
+          sessionId,
+          callChain: context.callChain || [],
+        }));
+        if (!validGateResult(delegation)) {
+          reasonCode = safeReason(delegation);
+          throw new PolicyBlock(reasonCode);
+        }
+        if (delegation.decision !== "ALLOW") gateDecision = delegation.decision;
+      }
+
+      stage = "mcp";
+      if (mcpGuard) {
+        const verified = await withTimeout(() => mcpGuard.verifyToolInvocation({
+          serverId,
+          toolName,
+          version,
+          schema,
+          permissions,
+          description,
+          params: paramsSnapshot,
+        }));
+        if (!validGateResult(verified)) {
+          reasonCode = safeReason(verified);
+          throw new PolicyBlock(reasonCode);
+        }
+        if (verified.decision !== "ALLOW") gateDecision = verified.decision;
+      }
+
+      stage = "host";
+      if (hostGuard) {
+        const paths = [];
+        const pending = [paramsSnapshot];
+        while (pending.length) {
+          const value = pending.pop();
+          if (Array.isArray(value)) pending.push(...value);
+          else if (value && typeof value === "object") {
+            for (const [key, child] of Object.entries(value)) {
+              if (/^(?:path|filePath)$/i.test(key) && typeof child === "string") paths.push(child);
+              else pending.push(child);
+            }
+          }
+        }
+        for (const path of paths) {
+          const pathResult = await withTimeout(() => hostGuard.checkPathAccess({ path, operation: actionKind }));
+          if (!validGateResult(pathResult)) {
+            reasonCode = safeReason(pathResult);
+            throw new PolicyBlock(reasonCode);
+          }
+          if (pathResult.decision !== "ALLOW") {
+            gateDecision = pathResult.decision;
+            reasonCode = safeReason(pathResult);
+          }
+        }
+        if (destination !== undefined && destination !== null && destination !== "") {
+          const egress = await withTimeout(() => hostGuard.checkNetworkEgress({ url: destination }));
+          if (!validGateResult(egress)) {
+            reasonCode = safeReason(egress);
+            throw new PolicyBlock(reasonCode);
+          }
+          if (egress.decision !== "ALLOW") {
+            gateDecision = egress.decision;
+            reasonCode = safeReason(egress);
+          }
+        }
+        if (typeof hostGuard.enforceLimits === "function") {
+          const limits = await withTimeout(() => hostGuard.enforceLimits({
+            outputBytes: context.outputBytes ?? 0,
+            durationMs: context.durationMs ?? 0,
+          }));
+          if (!validGateResult(limits)) {
+            reasonCode = safeReason(limits);
+            throw new PolicyBlock(reasonCode);
+          }
+          if (limits.decision !== "ALLOW") {
+            gateDecision = limits.decision;
+            reasonCode = safeReason(limits);
+          }
+        }
+      }
+
+      stage = "taint";
+      if (taintEgress && (destination || taintEntries.length)) {
+        const egress = await withTimeout(() => taintEgress.evaluateEgress({
+          url: destination,
+          headers: context.headers || {},
+          payload: stableSerialize(paramsSnapshot),
+          taintEntries,
+          modelApproved: false,
+        }));
+        if (!validGateResult(egress)) {
+          reasonCode = safeReason(egress);
+          throw new PolicyBlock(reasonCode);
+        }
+        if (egress.decision !== "ALLOW") {
+          gateDecision = egress.decision;
+          reasonCode = safeReason(egress);
+        }
+      } else if (taintEntries.length && !taintEgress) {
+        reasonCode = "TAINT_GUARD_UNAVAILABLE";
+        throw new PolicyBlock(reasonCode);
+      }
+
+      stage = "risk";
+      if ((actionKind === "destructive" || (mode === "strict" && actionKind === "write")) &&
+          !approvalToken) {
+        gateDecision = "REQUIRE_APPROVAL";
+        reasonCode = "APPROVAL_REQUIRED";
+      }
+      if (gateDecision === "DENY" || gateDecision === "REVIEW") {
+        decision = gateDecision;
+      } else if (gateDecision === "REQUIRE_APPROVAL") {
+        decision = "REQUIRE_APPROVAL";
+      } else {
+        decision = "ALLOW";
+      }
+      if (actionKind === "destructive" && !approvalToken) {
+        decision = "REQUIRE_APPROVAL";
+        reasonCode = "APPROVAL_REQUIRED";
+      }
+      if (decision === "ALLOW" && reasonCode === "POLICY_ALLOWED") reasonCode = "POLICY_ALLOWED";
+    } catch (error) {
+      failure = true;
+      decision = error instanceof PolicyBlock ? error.decision : "DENY";
+      reasonCode = error instanceof PolicyBlock ? error.reasonCode : `${stage.toUpperCase()}_ERROR`;
+    }
+
+    if (timestamp === undefined) timestamp = Date.now();
+    let provenance;
+    if (provenanceSigner && typeof provenanceSigner.signDecision === "function") {
+      try {
+        provenance = await withTimeout(() => provenanceSigner.signDecision({
+          agentId: typeof agentId === "string" ? agentId : "unknown",
+          sessionId: typeof sessionId === "string" ? sessionId : "unknown",
+          toolName: typeof toolName === "string" ? toolName : "unknown",
+          decision,
+          reasonCode,
+          timestamp,
+        }));
+      } catch {
+        decision = "DENY";
+        reasonCode = "PROVENANCE_ERROR";
+        failure = true;
+        provenance = undefined;
+      }
+    }
+
+    let auditEntry;
+    try {
+      auditEntry = await appendAudit({
+        agentId,
+        sessionId,
+        serverId,
+        toolName,
+        destination,
+        actionKind,
+        paramsHash,
+        decision,
+        reasonCode,
+        timestamp,
+        provenance,
+        error: failure,
+      });
+    } catch {
+      decision = "DENY";
+      reasonCode = "AUDIT_ERROR";
+      failure = true;
+    }
+
+    const executionContext = deepFreeze({
+      agentId: typeof agentId === "string" ? agentId : null,
+      sessionId: typeof sessionId === "string" ? sessionId : null,
+      serverId: typeof serverId === "string" ? serverId : null,
+      toolName: typeof toolName === "string" ? toolName : null,
+      destination: hostFromDestination(destination),
+      actionKind: actionKind || null,
+      paramsHash,
+      decision,
+      auditHash: auditEntry?.entryHash || null,
+      timestamp,
+    });
+
+    if (decision !== "ALLOW" || failure || !handlers.has(toolId)) {
+      return {
+        allowed: false,
+        decision: decision === "ALLOW" ? "DENY" : decision,
+        reasonCode: decision === "ALLOW" ? "HANDLER_UNAVAILABLE" : reasonCode,
+        executed: false,
+        executionContext,
+        ...(mode === "audit-only" ? { auditOnlyBypass: true, wouldBlock: true } : {}),
+      };
+    }
+
+    try {
+      const result = await handlers.get(toolId)({
+        params: deepFreeze(paramsSnapshot),
+        context: executionContext,
+      });
+      return {
+        allowed: true,
+        decision: "ALLOW",
+        reasonCode,
+        executed: true,
+        result,
+        executionContext,
+      };
+    } catch {
+      let errorTimestamp = Date.now();
+      try {
+        const observed = now();
+        if (Number.isFinite(observed)) errorTimestamp = observed;
+      } catch {
+        // Keep the fallback timestamp and fail the handler result closed.
+      }
+      let errorEntry;
+      try {
+        errorEntry = await appendAudit({
+          agentId,
+          sessionId,
+          serverId,
+          toolName,
+          destination,
+          actionKind,
+          paramsHash,
+          decision: "DENY",
+          reasonCode: "HANDLER_ERROR",
+          timestamp: errorTimestamp,
+          error: true,
+        });
+      } catch {
+        errorEntry = null;
+      }
+      return {
+        allowed: false,
+        decision: "DENY",
+        reasonCode: "HANDLER_ERROR",
+        executed: true,
+        executionContext: deepFreeze({
+          ...executionContext,
+          decision: "DENY",
+          auditHash: errorEntry?.entryHash || executionContext.auditHash,
+          timestamp: errorTimestamp,
+        }),
+      };
+    }
+  }
+
+  return Object.freeze({
+    registerTool,
+    invokeTool,
+    listTools() {
+      return deepFreeze(Array.from(definitions.values(), publicMetadata));
+    },
+    getAuditLog() {
+      return deepFreeze(auditLog.map(auditCopy));
+    },
+    async verifyAuditChain(entries = auditLog) {
+      if (!Array.isArray(entries)) return { valid: false, count: 0, brokenAt: 0 };
+      let expectedPrevious = "0".repeat(64);
+      for (let index = 0; index < entries.length; index += 1) {
+        const entry = entries[index];
+        if (!entry || entry.prevHash !== expectedPrevious ||
+            typeof entry.entryHash !== "string") {
+          return { valid: false, count: entries.length, brokenAt: index };
+        }
+        const { entryHash, ...payload } = entry;
+        let calculated;
+        try {
+          calculated = await sha256Hex(stableSerialize(payload));
+        } catch {
+          return { valid: false, count: entries.length, brokenAt: index };
+        }
+        if (calculated !== entryHash) {
+          return { valid: false, count: entries.length, brokenAt: index };
+        }
+        expectedPrevious = entryHash;
+      }
+      return { valid: true, count: entries.length, brokenAt: null };
+    },
+  });
+}
+
+class PolicyBlock extends Error {
+  constructor(reasonCode, decision = "DENY") {
+    super(reasonCode);
+    this.reasonCode = reasonCode;
+    this.decision = decision;
+  }
+}

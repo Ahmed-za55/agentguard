@@ -1159,6 +1159,16 @@
     },
     {
       "type": "file",
+      "name": "sdk/execution-firewall.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8e33446fb2680ec497e2423550f196c31ebc38cc6e3e93a2b91f70cdeb1c9915"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "name": "sdk/host-containment-mcp-guard.js",
       "hashes": [
         {
