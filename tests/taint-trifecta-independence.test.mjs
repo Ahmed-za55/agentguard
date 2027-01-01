@@ -200,5 +200,47 @@ test("all three axes on a single node paired with an unrelated neighbor do NOT e
       { owasp: "LLM06", title: "Excessive agency privileged sink", agent: "assistant" },
     ],
   });
+  assert.deepEqual(result.trifectaAxes, {
+    untrustedSource: true,
+    privateDataAccess: true,
+    privilegedSink: true,
+  });
+  assert.equal(result.lethalTrifectaDetected, false);
   assert.equal(result.toxicPaths.length, 0);
+});
+
+test("independent axis evidence needs at least two nodes, while distinct-node evidence remains detectable", () => {
+  const findings = [
+    { owasp: "LLM01", title: "Untrusted prompt override", agent: "assistant" },
+    { owasp: "LLM02", title: "Private credential access", agent: "assistant" },
+    { owasp: "LLM06", title: "External egress sink", agent: "assistant" },
+  ];
+  const singleNode = analyzeInformationFlow({
+    url: "https://same-node-evidence.example/",
+    graph: {
+      edges: [{ from: "assistant", to: "unrelated-helper", edgeType: "dependency" }],
+    },
+    findings,
+  });
+  assert.deepEqual(singleNode.trifectaAxes, {
+    untrustedSource: true,
+    privateDataAccess: true,
+    privilegedSink: true,
+  });
+  assert.equal(singleNode.lethalTrifectaDetected, false);
+  assert.equal(singleNode.toxicPaths.length, 0);
+
+  const distinctNodes = analyzeInformationFlow({
+    url: "https://distinct-node-evidence.example/",
+    graph: {
+      edges: [{ from: "assistant", to: "private-service", edgeType: "dependency" }],
+    },
+    findings: [
+      { owasp: "LLM01", title: "Untrusted prompt override", agent: "assistant" },
+      { owasp: "LLM02", title: "Private credential access", agent: "private-service" },
+      { owasp: "LLM06", title: "External egress sink", agent: "private-service" },
+    ],
+  });
+  assert.equal(distinctNodes.lethalTrifectaDetected, true);
+  assert.ok(distinctNodes.toxicPaths.length > 0);
 });
