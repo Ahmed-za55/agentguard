@@ -46,3 +46,20 @@
 ## Surviving / Errored Mutants
 
 - **M13 (SURVIVED) — Taint-analyzer `hasIndependentTriple` distinct-node check:** exit=0. Indicates a missing assertion or target-match error for `site/js/taint-analyzer.js`.
+
+## Re-run on `0c9367b` (Post-`56c0984`)
+
+- **Run UTC:** `2027-01-01T01:30:32.741Z`
+- **Commit:** `0c9367ba49231d0a7302ebda0c1f7b043649c8fa`
+- **Node.js Version:** `v22.20.0`
+- **Reproduction Command:** `node scripts/run_mutation_suite.mjs` (executed from a temporary mirror; the original baseline snapshot above was not overwritten)
+
+| Metric | Value |
+| --- | --- |
+| Killed | **12** |
+| Survived | **1** |
+| Errored | **0** |
+| Total | **13** |
+| Total Runtime | **4.95 s** |
+
+M13 remains **SURVIVED** as an equivalent mutant. Its relaxed distinct-node check is redundant defense-in-depth: any qualifying path already requires `current.path.length >= 2`, which ensures distinct source/sink nodes. Commit `56c0984` adds regression tests for same-node evidence versus distinct-node evidence.

@@ -2,7 +2,7 @@
 
 Single judge-facing index mapping every published report, evaluation, E2E test suite, and benchmark to its exact role, git commit/release, target file SHA-256 (where applicable), key metric, and reproduction command.
 
-- **Current `origin/main` commit:** `f51a18f` (`f51a18fcde3218776e0386fde38487ab02b3a4ce`) — **2,532/2,532** CI offline tests
+- **Current `origin/main` commit:** `0c9367b` (`0c9367ba49231d0a7302ebda0c1f7b043649c8fa`)
 - **Release `v1.5.3`:** `394ec23` (GitHub Marketplace enabled)
 - **License:** Apache-2.0 (`LICENSE`)
 
@@ -25,6 +25,16 @@ Single judge-facing index mapping every published report, evaluation, E2E test s
 | Official Examples — Static Snapshot | Benchmark | `v1.5.3` / `origin/main` | — | Guesthouse `100/A+`, Harbor Tours `100/A+`, Pizza `100/A+` | `node scripts/benchmark_examples.mjs --depth 0` |
 | Official Examples — Release Gate | Benchmark / CI | `v1.5.3` / `origin/main` | — | `3/3 PASS` (security scores: Guesthouse `100/A+`, Harbor Tours `56/D`, Pizza `78/C`) | `npm run verify:release` |
 | [`docs/THREAT_MODEL.md`](THREAT_MODEL.md) | Threat Model | Repository docs | — | Threat boundaries, trust assumptions, out-of-scope guarantees | Manual review |
+
+## Recent `origin/main` Provenance
+
+| Commit | Change |
+| :--- | :--- |
+| `5dd2614` | Fixes S06/S09/G05 (bracketed environment handling, action revocation, sanitized flow) and syncs the SBOM. |
+| `56c0984` | Adds same-node versus distinct-node trifecta regression tests; identifies M13 as an equivalent mutant. |
+| `0c9367b` | Hardens the 60s Judge Tour, resets stale state on 404, adds the 3-layer scope banner, and syncs the SBOM. |
+
+Dataset label clarification: `v1.5.4-fresh-blind-32` is a dataset version label evaluated on the `package.json` version `1.5.3`; it is not an unreleased `v1.5.4` release.
 
 ## Transparency Note: `2cc55ae` vs. `080f521`
 

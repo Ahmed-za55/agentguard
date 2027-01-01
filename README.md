@@ -8,7 +8,7 @@
 | Evidence layer | Result |
 | :--- | :--- |
 | Engineering verification | **2,532+ offline tests** verify engineering behavior, and **12/13 mutants are killed (92.3%; M13 equivalent mutant)**. These are test adequacy counts, **not attack detection accuracy**. |
-| Blind unseen holdout (frozen pre-fix `21c7daa`) | `v1.5.4-fresh-blind-32`: **P=91.7%, R=68.8%, F1=78.6%** (Taint 5/1/4/0). |
+| Blind unseen holdout (frozen pre-fix `21c7daa`; dataset `v1.5.4-fresh-blind-32` run on `v1.5.3` codebase) | **P=91.7%, R=68.8%, F1=78.6%** (Taint 5/1/4/0). |
 | Post-fix regression rerun (`5dd2614`, not blind) | Same 32 cases: **P=100.0%, R=81.3%, F1=89.7%** (Taint 5/0/5/0). |
 
 - **Live Dashboard:** [https://ahmed-za55.github.io/agentguard/](https://ahmed-za55.github.io/agentguard/)
