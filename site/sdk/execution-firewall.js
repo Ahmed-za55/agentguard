@@ -301,6 +301,11 @@ export function createExecutionFirewall({
       approvalToken,
       context = {},
     } = request;
+    const labels = Array.isArray(taintEntries)
+      ? taintEntries.flatMap((entry) => Array.isArray(entry?.labels) ? entry.labels : [])
+      : [];
+    const hasHardSensitiveLabel = labels.some((label) =>
+      ["secret", "credential"].includes(String(label).toLowerCase()));
     const toolId = identity(serverId, toolName);
     const definition = definitions.get(toolId);
     let timestamp;
@@ -311,6 +316,7 @@ export function createExecutionFirewall({
     let stage = "identity";
     let gateDecision = "ALLOW";
     let failure = false;
+    let humanApprovalVerified = false;
     let paramsSnapshot;
     const observed = {
       identity: null,
@@ -358,6 +364,7 @@ export function createExecutionFirewall({
         params: paramsSnapshot,
         destination,
         approvalToken,
+        requireApproval: hasHardSensitiveLabel,
       }));
       observed.identity = validGateResult(authorization) ? authorization.decision : "DENY";
       observed.permission = observed.identity;
@@ -367,6 +374,9 @@ export function createExecutionFirewall({
         reasonCode = validGateResult(authorization) ? "SESSION_OR_ACTION_MISMATCH" : safeReason(authorization);
         throw new PolicyBlock(reasonCode);
       }
+      humanApprovalVerified = hasHardSensitiveLabel &&
+        authorization.decision === "ALLOW" &&
+        authorization.reasonCode === "APPROVAL_VALID";
       applyGateDecision(authorization.decision, safeReason(authorization));
 
       stage = "delegation";
@@ -540,9 +550,6 @@ export function createExecutionFirewall({
     if (failure && DECISION_RANK[decision] > DECISION_RANK[gateDecision]) {
       gateDecision = decision;
     }
-    const labels = Array.isArray(taintEntries)
-      ? taintEntries.flatMap((entry) => Array.isArray(entry?.labels) ? entry.labels : [])
-      : [];
     const sensitiveLabelRisk = labels.some((label) =>
       ["secret", "credential", "pii"].includes(String(label).toLowerCase()))
       ? 100
@@ -571,10 +578,14 @@ export function createExecutionFirewall({
       ),
     });
     const riskDecision = risk.decision;
-    if (DECISION_RANK[riskDecision] > DECISION_RANK[gateDecision]) {
+    const approvalSatisfiedRiskFloor =
+      humanApprovalVerified &&
+      risk.breakdown.destinationRisk.value < 75 &&
+      riskDecision === "REQUIRE_APPROVAL";
+    if (!approvalSatisfiedRiskFloor && DECISION_RANK[riskDecision] > DECISION_RANK[gateDecision]) {
       reasonCode = `RISK_${risk.band}`;
     }
-    decision = stricterDecision(gateDecision, riskDecision);
+    decision = approvalSatisfiedRiskFloor ? gateDecision : stricterDecision(gateDecision, riskDecision);
 
     if (timestamp === undefined) timestamp = Date.now();
     let provenance;

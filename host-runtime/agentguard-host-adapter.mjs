@@ -478,6 +478,41 @@ export function createHostRuntimeAdapter({
     });
   }
 
+  /**
+   * Create host-owned capabilities for handlers that need pinned-IP HTTP,
+   * canonical-realpath file I/O, or allowlisted command execution. Node's
+   * global fetch and fs APIs remain available unless the handler runs inside
+   * an isolated worker or OS container.
+   */
+  function createBrokerContext() {
+    return Object.freeze({
+      requestPinned: pinnedHttpsRequest,
+      readFile: readFileSafe,
+      writeFile: writeFileSafe,
+      exec: execCommandSafe,
+    });
+  }
+
+  /**
+   * Execute an operation through the host broker's validated primitives.
+   * HTTP and file operations are performed by the same pinned/safe methods
+   * used for validation, rather than a separate check followed by raw I/O.
+   */
+  function executeBrokered({ kind, url, opts, path: targetPath, data, executable, args, commandOptions } = {}) {
+    switch (kind) {
+      case "http":
+        return pinnedHttpsRequest(url, opts);
+      case "readFile":
+        return readFileSafe(targetPath);
+      case "writeFile":
+        return writeFileSafe(targetPath, data);
+      case "exec":
+        return execCommandSafe(executable, args, commandOptions);
+      default:
+        throw codedError("UNKNOWN_BROKER_OPERATION");
+    }
+  }
+
   return {
     readFileSafe,
     writeFileSafe,
@@ -485,5 +520,7 @@ export function createHostRuntimeAdapter({
     validateOutboundUrl,
     asFirewallHostGuard,
     pinnedHttpsRequest,
+    createBrokerContext,
+    executeBrokered,
   };
 }

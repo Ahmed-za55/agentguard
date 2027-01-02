@@ -149,7 +149,17 @@ export function createZeroTrustRuntime({
     return event;
   }
 
-  async function evaluate({ agentId, toolName, params = {}, destination, approvalToken } = {}) {
+  async function evaluate({
+    agentId,
+    toolName,
+    params = {},
+    destination,
+    approvalToken,
+    requireApproval = false,
+  } = {}) {
+    if (typeof requireApproval !== "boolean") {
+      throw new TypeError("requireApproval must be a boolean.");
+    }
     const agent = typeof agentId === "string" && hasOwn(agents, agentId) ? agents[agentId] : null;
     const tool = typeof toolName === "string" && hasOwn(tools, toolName) ? tools[toolName] : null;
     const actionKind = tool && ACTION_KINDS.has(tool.actionKind) ? tool.actionKind : null;
@@ -186,7 +196,7 @@ export function createZeroTrustRuntime({
     }
 
     if (!reasonCode) {
-      const requiresApproval =
+      const requiresApproval = requireApproval ||
         actionKind === "destructive" || (actionKind === "write" && mode === "strict");
       if (!requiresApproval) {
         decision = "ALLOW";

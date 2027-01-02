@@ -78,12 +78,14 @@ export function computeRiskScore({
     weightedScore += contribution;
   }
 
-  const hardOverride =
+  const sensitiveFloor = values.dataSensitivity >= 90;
+  const criticalOverride =
     values.toolIntegrityRisk >= 90 ||
-    (values.dataSensitivity >= 90 && values.destinationRisk >= 75);
-  const score = hardOverride
+    (sensitiveFloor && values.destinationRisk >= 75);
+  const hardOverride = criticalOverride || sensitiveFloor;
+  const score = criticalOverride
     ? 100
-    : Math.round(Math.min(100, Math.max(0, weightedScore)) * 1e10) / 1e10;
+    : Math.round(Math.max(sensitiveFloor ? 50 : 0, Math.min(100, Math.max(0, weightedScore))) * 1e10) / 1e10;
   const band = score < 25
     ? "LOW"
     : score < 50

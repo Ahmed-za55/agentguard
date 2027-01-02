@@ -67,6 +67,22 @@ test("risk scoring clamps factors and rejects invalid weights and non-finite inp
   assert.throws(() => computeRiskScore({ weights: { identityRisk: 1 } }), /exactly the six/);
 });
 
+test("secret sensitivity has a non-dilutable approval floor and denies external destinations", () => {
+  const internal = computeRiskScore({ dataSensitivity: 90 });
+  assert.equal(internal.score, 50);
+  assert.equal(internal.band, "HIGH");
+  assert.equal(internal.decision, "REQUIRE_APPROVAL");
+  assert.equal(internal.hardOverride, true);
+
+  const trusted = computeRiskScore({ dataSensitivity: 100, destinationRisk: 74 });
+  assert.equal(trusted.decision, "REQUIRE_APPROVAL");
+
+  const external = computeRiskScore({ dataSensitivity: 90, destinationRisk: 75 });
+  assert.equal(external.score, 100);
+  assert.equal(external.band, "CRITICAL");
+  assert.equal(external.decision, "DENY");
+});
+
 test("automatic taint blocks secret egress and permits clean data without manual tagging", async () => {
   const taintEgress = createTaintEgressGuard();
   const instrumenter = createAutoTaintInstrumenter({ taintEgress });

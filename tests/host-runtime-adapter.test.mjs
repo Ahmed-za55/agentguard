@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { execFile as execFileCallback } from "node:child_process";
 import { promisify } from "node:util";
 import fs from "node:fs/promises";
+import https from "node:https";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { mock } from "node:test";
 import { createHostRuntimeAdapter } from "../host-runtime/agentguard-host-adapter.mjs";
 
 const execFile = promisify(execFileCallback);
@@ -208,4 +209,74 @@ test("outbound URL validation enforces host, HTTPS, and resolved public IP allow
     url: "https://api.synthetic.test/data",
     resolvedAddresses: ["93.184.216.34"],
   });
+});
+
+test("broker routes HTTP through pinned DNS and file operations through safe primitives", async (t) => {
+  const { workspace, allowedRoot } = await makeWorkspace();
+  t.after(() => fs.rm(workspace, { recursive: true, force: true }));
+  let dnsCalls = 0;
+  let requestOptions;
+  const adapter = createHostRuntimeAdapter({
+    allowedRoots: [allowedRoot],
+    allowedEgressHosts: ["broker.synthetic.test"],
+    dnsLookup: async () => {
+      dnsCalls += 1;
+      return [{
+        address: dnsCalls === 1 ? "93.184.216.34" : "127.0.0.1",
+        family: 4,
+      }];
+    },
+  });
+  const broker = adapter.createBrokerContext();
+  assert.equal(Object.isFrozen(broker), true);
+  assert.equal(broker.requestPinned, adapter.pinnedHttpsRequest);
+  assert.equal(broker.readFile, adapter.readFileSafe);
+  assert.equal(broker.writeFile, adapter.writeFileSafe);
+  assert.equal(broker.exec, adapter.execCommandSafe);
+
+  const requestMock = mock.method(https, "request", (options) => {
+    requestOptions = options;
+    return { options };
+  });
+  t.after(() => requestMock.mock.restore());
+  await adapter.executeBrokered({
+    kind: "http",
+    url: "https://broker.synthetic.test/resource",
+  });
+  assert.equal(dnsCalls, 1);
+  await new Promise((resolve, reject) => {
+    requestOptions.lookup("broker.synthetic.test", {}, (error, address) => {
+      if (error) reject(error);
+      else {
+        assert.equal(address, "93.184.216.34");
+        resolve();
+      }
+    });
+  });
+
+  const filePath = path.join(allowedRoot, "broker.txt");
+  await adapter.executeBrokered({ kind: "writeFile", path: filePath, data: "brokered" });
+  assert.equal(
+    (await adapter.executeBrokered({ kind: "readFile", path: filePath })).toString(),
+    "brokered"
+  );
+  await assert.rejects(
+    adapter.executeBrokered({
+      kind: "readFile",
+      path: path.join(allowedRoot, "..", "outside.txt"),
+    }),
+    (error) => error.code === "REALPATH_ESCAPE_DENIED"
+  );
+  await assert.rejects(
+    broker.writeFile(path.join(allowedRoot, ".env"), "secret"),
+    (error) => error.code === "SECRET_PATH_DENIED"
+  );
+  await assert.rejects(
+    adapter.executeBrokered({ kind: "writeFile", path: path.join(allowedRoot, ".env"), data: "secret" }),
+    (error) => error.code === "SECRET_PATH_DENIED"
+  );
+  assert.throws(
+    () => adapter.executeBrokered({ kind: "unknown" }),
+    (error) => error.code === "UNKNOWN_BROKER_OPERATION"
+  );
 });

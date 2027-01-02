@@ -121,11 +121,11 @@ test("strict profile requires all guards and works when fully wired", async (t) 
       `strict profile rejects missing ${guardName}`
     );
   }
-
   const firewall = createExecutionFirewall({ profile: "strict", ...guards });
-  const tool = registration();
+  let handlerCalls = 0;
+  const tool = registration(() => { handlerCalls += 1; return "handled"; });
   await firewall.registerTool(tool);
-  const result = await firewall.invokeTool({
+  const secretInvocation = {
     ...invocation(),
     destination: `https://${integrationHost}/records`,
     taintEntries: [{
@@ -134,10 +134,40 @@ test("strict profile requires all guards and works when fully wired", async (t) 
       labels: ["secret"],
       source: "integration-test",
     }],
+  };
+  const missingApproval = await firewall.invokeTool(secretInvocation);
+  const approvalToken = await zeroTrust.issueApproval({
+    agentId: secretInvocation.agentId,
+    toolName: secretInvocation.toolName,
+    params: secretInvocation.params,
+    destination: secretInvocation.destination,
   });
+  const mismatchedDestination = await firewall.invokeTool({
+    ...secretInvocation,
+    destination: `https://${integrationHost}/other-records`,
+    approvalToken,
+  });
+  const mismatchedParams = await firewall.invokeTool({
+    ...secretInvocation,
+    params: { recordId: "different-record" },
+    approvalToken,
+  });
+  assert.equal(missingApproval.decision, "REQUIRE_APPROVAL");
+  assert.equal(missingApproval.executed, false);
+  assert.equal(mismatchedDestination.decision, "DENY");
+  assert.equal(mismatchedDestination.executed, false);
+  assert.equal(mismatchedParams.decision, "DENY");
+  assert.equal(mismatchedParams.executed, false);
+  assert.equal(handlerCalls, 0);
 
+  const result = await firewall.invokeTool({ ...secretInvocation, approvalToken });
+  const replay = await firewall.invokeTool({ ...secretInvocation, approvalToken });
   assert.equal(result.decision, "ALLOW");
   assert.equal(result.executed, true);
+  assert.equal(handlerCalls, 1);
+  assert.equal(replay.decision, "DENY");
+  assert.equal(replay.executed, false);
+  assert.equal(handlerCalls, 1);
   assert.equal(typeof result.riskScore, "number");
   assert.ok(result.riskScore > 0);
   assert.equal(typeof result.riskBand, "string");
@@ -151,10 +181,70 @@ test("strict profile requires all guards and works when fully wired", async (t) 
     "toolIntegrityRisk",
   ]);
   const audit = firewall.getAuditLog();
-  assert.equal(audit[0].riskScore, result.riskScore);
-  assert.equal(audit[0].riskBand, result.riskBand);
-  assert.deepEqual(audit[0].riskBreakdown, result.riskBreakdown);
+  assert.equal(audit[3].riskScore, result.riskScore);
+  assert.equal(audit[3].riskBand, result.riskBand);
+  assert.deepEqual(audit[3].riskBreakdown, result.riskBreakdown);
   assert.equal((await firewall.verifyAuditChain()).valid, true);
+});
+
+test("secret egress to an untrusted host is denied despite human or model approval", async (t) => {
+  const { workspace, root } = await makeWorkspace();
+  t.after(() => rm(workspace, { recursive: true, force: true }));
+  const externalHost = "untrusted.agentguard.integration.test";
+  const secret = "synthetic-secret-value";
+  const taintEgress = createTaintEgressGuard();
+  const secretEntry = await taintEgress.tagValue({
+    value: secret,
+    source: "integration-test",
+    trustLevel: "trusted",
+    labels: ["secret", "credential"],
+  });
+  const zeroTrust = createZeroTrustRuntime({
+    agents: {
+      "integration-agent": {
+        id: "integration-agent",
+        sessionId: "integration-session",
+        permissions: ["read"],
+      },
+    },
+    tools: { read_record: { actionKind: "read" } },
+    allowedEgressHosts: [externalHost],
+  });
+  const adapter = createHostRuntimeAdapter({
+    allowedRoots: [root],
+    allowedEgressHosts: [externalHost],
+    dnsLookup: async () => [{ address: "93.184.216.34", family: 4 }],
+  });
+  const firewall = createExecutionFirewall({
+    profile: "strict",
+    zeroTrust,
+    taintEgress,
+    mcpGuard: createMcpSupplyChainGuard({ maxPermissions: ["read"] }),
+    hostGuard: adapter.asFirewallHostGuard(),
+  });
+  let handlerCalls = 0;
+  await firewall.registerTool(registration(() => { handlerCalls += 1; }));
+  const secretInvocation = {
+    ...invocation(),
+    params: { token: secret },
+    destination: `https://${externalHost}/collect`,
+    taintEntries: [secretEntry],
+  };
+  const approvalToken = await zeroTrust.issueApproval({
+    agentId: secretInvocation.agentId,
+    toolName: secretInvocation.toolName,
+    params: secretInvocation.params,
+    destination: secretInvocation.destination,
+  });
+  const result = await firewall.invokeTool({
+    ...secretInvocation,
+    approvalToken,
+    modelApproved: true,
+  });
+
+  assert.equal(result.decision, "DENY");
+  assert.equal(result.executed, false);
+  assert.equal(handlerCalls, 0);
 });
 
 test("balanced profile requires identity and taint guards; custom decisions flag omissions", async () => {
