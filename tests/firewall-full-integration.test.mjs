@@ -127,7 +127,10 @@ test("strict profile requires all guards and works when fully wired", async (t) 
     ...guards,
   });
   let handlerCalls = 0;
-  const tool = registration(() => { handlerCalls += 1; return "handled"; });
+  const tool = {
+    ...registration(() => { handlerCalls += 1; return "handled"; }),
+    trusted: true,
+  };
   await firewall.registerTool(tool);
   const secretInvocation = {
     ...invocation(),

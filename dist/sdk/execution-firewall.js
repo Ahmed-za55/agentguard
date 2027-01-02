@@ -193,6 +193,7 @@ export function createExecutionFirewall({
 
   const definitions = new Map();
   const handlers = new Map();
+  const handlerExecutionOptions = new Map();
   const auditLog = [];
   const incompleteGuards = Object.freeze(missingGuards);
   let previousHash = "0".repeat(64);
@@ -221,6 +222,8 @@ export function createExecutionFirewall({
     actionKind = "read",
     capabilities = [],
     handler,
+    trusted,
+    handlerSource,
   } = {}) {
     if (typeof serverId !== "string" || !serverId.trim() ||
         typeof toolName !== "string" || !toolName.trim() ||
@@ -237,6 +240,14 @@ export function createExecutionFirewall({
     if (typeof description !== "string" || !ACTION_KINDS.has(actionKind) ||
         typeof handler !== "function") {
       throw new TypeError("Tool description, actionKind, or handler is invalid.");
+    }
+    if (trusted !== undefined && typeof trusted !== "boolean") {
+      throw new TypeError("trusted must be a boolean.");
+    }
+    if (handlerSource !== undefined &&
+        !(typeof handlerSource === "string" && handlerSource.trim() ||
+          typeof handlerSource === "function")) {
+      throw new TypeError("handlerSource must be a non-empty string or function.");
     }
     const toolId = identity(serverId, toolName);
     if (definitions.has(toolId)) throw new Error("Tool is already registered.");
@@ -261,6 +272,7 @@ export function createExecutionFirewall({
 
     definitions.set(toolId, deepFreeze(definition));
     handlers.set(toolId, handler);
+    handlerExecutionOptions.set(toolId, { trusted, handlerSource });
     return publicMetadata(definition);
   }
 
@@ -765,6 +777,7 @@ export function createExecutionFirewall({
 
     try {
       const handler = handlers.get(toolId);
+      const executionOptions = handlerExecutionOptions.get(toolId);
       let result;
       if (broker) {
         const capabilities = broker.createBrokerContext();
@@ -777,6 +790,11 @@ export function createExecutionFirewall({
         result = await broker.executeBrokered({
           kind: "tool",
           handler,
+          profile,
+          trusted: executionOptions?.trusted,
+          ...(executionOptions?.handlerSource !== undefined
+            ? { handlerSource: executionOptions.handlerSource }
+            : {}),
           params: deepFreeze(paramsSnapshot),
           context: executionContext,
           outboundPayload: outboundPayloadProvided
@@ -805,7 +823,7 @@ export function createExecutionFirewall({
         incompleteGuards,
         executionContext,
       };
-    } catch {
+    } catch (error) {
       let errorTimestamp = Date.now();
       try {
         const observed = now();
@@ -814,6 +832,8 @@ export function createExecutionFirewall({
         // Keep the fallback timestamp and fail the handler result closed.
       }
       let errorEntry;
+      const handlerReasonCode =
+        error?.code === "ISOLATION_REQUIRED_IN_STRICT" ? error.code : "HANDLER_ERROR";
       try {
         errorEntry = await appendAudit({
           agentId,
@@ -824,7 +844,7 @@ export function createExecutionFirewall({
           actionKind,
           paramsHash,
           decision: "DENY",
-          reasonCode: "HANDLER_ERROR",
+          reasonCode: handlerReasonCode,
           timestamp: errorTimestamp,
           riskScore: risk.score,
           riskBand: risk.band,
@@ -837,7 +857,7 @@ export function createExecutionFirewall({
       return {
         allowed: false,
         decision: "DENY",
-        reasonCode: "HANDLER_ERROR",
+        reasonCode: handlerReasonCode,
         executed: true,
         riskScore: risk.score,
         riskBand: risk.band,

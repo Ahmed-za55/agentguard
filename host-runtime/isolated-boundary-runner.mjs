@@ -57,6 +57,13 @@ const sandbox = vm.createContext({
   child_process: undefined,
   fs: undefined,
 }, { codeGeneration: { strings: false, wasm: false } });
+vm.runInContext(
+  "Object.defineProperty(Object.prototype, 'constructor', { value: undefined, writable: false, configurable: false });" +
+    "Object.defineProperty(Function.prototype, 'constructor', { value: undefined, writable: false, configurable: false });" +
+    "Object.defineProperty(globalThis, 'constructor', { value: undefined, writable: false, configurable: false });",
+  sandbox,
+  { timeout: workerData.syncTimeoutMs }
+);
 const serializedInput = JSON.stringify(workerData.input);
 vm.runInContext(
   "globalThis.input = JSON.parse(" + JSON.stringify(serializedInput) + ")",
@@ -68,7 +75,7 @@ vm.runInContext(
   try {
     const result = await vm.runInContext(
       "(async () => { const handler = (" + workerData.handlerSource +
-        "); return await handler(input); })()",
+        "); return await handler({ ...input, broker, capabilities: broker }); })()",
       sandbox,
       { timeout: workerData.syncTimeoutMs }
     );
@@ -98,6 +105,7 @@ export async function runInIsolatedBoundary({
   handler,
   params = {},
   context = {},
+  outboundPayload,
   broker,
   timeoutMs = 1000,
 } = {}) {
@@ -113,7 +121,7 @@ export async function runInIsolatedBoundary({
     throw new TypeError("timeoutMs must be a positive safe integer.");
   }
 
-  const input = JSON.parse(JSON.stringify({ params, context }));
+  const input = JSON.parse(JSON.stringify({ params, context, outboundPayload }));
   const worker = new Worker(WORKER_BOOTSTRAP, {
     eval: true,
     env: {},

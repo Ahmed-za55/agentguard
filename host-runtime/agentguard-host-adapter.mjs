@@ -6,6 +6,7 @@ import https from "node:https";
 import path from "node:path";
 import { isIP } from "node:net";
 import { classifySensitiveData } from "../site/sdk/data-classification.js";
+import { runInIsolatedBoundary } from "./isolated-boundary-runner.mjs";
 
 function codedError(code) {
   const error = new Error(code);
@@ -687,12 +688,38 @@ export function createHostRuntimeAdapter({
       context,
       outboundPayload,
       capabilities,
+      profile: executionProfile = profile,
+      trusted,
+      handlerSource,
+      isolated,
     } = request;
     switch (kind) {
       case "tool": {
         if (typeof handler !== "function" || !capabilities ||
             typeof capabilities !== "object" || !Object.isFrozen(capabilities)) {
           throw codedError("INVALID_BROKERED_TOOL");
+        }
+        if (isolated !== undefined && typeof isolated !== "boolean") {
+          throw new TypeError("isolated must be a boolean.");
+        }
+        const untrusted = trusted !== true || handlerSource !== undefined;
+        const shouldIsolate = isolated ?? (executionProfile === "strict" && untrusted);
+        if (executionProfile === "strict" && untrusted && !shouldIsolate) {
+          throw codedError("ISOLATION_REQUIRED_IN_STRICT");
+        }
+        if (executionProfile === "strict" && untrusted &&
+            !(typeof handlerSource === "function" ||
+              (typeof handlerSource === "string" && handlerSource.trim()))) {
+          throw codedError("ISOLATION_REQUIRED_IN_STRICT");
+        }
+        if (shouldIsolate) {
+          return runInIsolatedBoundary({
+            handler: handlerSource ?? handler,
+            params,
+            context,
+            outboundPayload,
+            broker: capabilities,
+          });
         }
         return handler({ params, context, outboundPayload, broker: capabilities, capabilities });
       }
