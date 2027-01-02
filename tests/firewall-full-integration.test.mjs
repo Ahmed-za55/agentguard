@@ -121,7 +121,11 @@ test("strict profile requires all guards and works when fully wired", async (t) 
       `strict profile rejects missing ${guardName}`
     );
   }
-  const firewall = createExecutionFirewall({ profile: "strict", ...guards });
+  const firewall = createExecutionFirewall({
+    profile: "strict",
+    broker: adapter,
+    ...guards,
+  });
   let handlerCalls = 0;
   const tool = registration(() => { handlerCalls += 1; return "handled"; });
   await firewall.registerTool(tool);
