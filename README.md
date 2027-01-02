@@ -66,6 +66,25 @@ const verdict = await gate.verifyPeer(peerUrl, outboundRequestText); // ALLOW | 
 node cli/agentguard-cli.mjs ./dist --depth 0 --policy strict --min-score 95 --redteam --sarif agentguard.sarif
 ```
 
+## Open Agentic Web & MCP Integration
+
+Run the zero-network partner-call demo with `node examples/oaw-partner-guard-demo.mjs`.
+
+Configure an MCP client with:
+
+```json
+{
+  "mcpServers": {
+    "agentguard": {
+      "command": "node",
+      "args": ["mcp-server/agentguard-mcp-server.mjs"]
+    }
+  }
+}
+```
+
+The MCP server runs locally over `stdio` with zero external dependencies and reuses the same SDK execution firewall and data-classification modules.
+
 ### Semantic Judge (Opt-In)
 
 `createAgentGuardGate()` remains synchronous for text-inspection and action methods when `semanticJudge` is omitted; configuring `semanticJudge` makes those methods return promises, so await their results. Judge failures default to `failClosedDecision: "REVIEW"` for human review; set it to `"DENY"` for strict unattended operation. Neither setting can downgrade a stricter rule-based decision.
