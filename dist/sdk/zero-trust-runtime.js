@@ -1,3 +1,5 @@
+import { classificationDecision, requiresClassificationApproval } from "./data-classification.js";
+
 const ACTION_KINDS = new Set(["read", "write", "destructive"]);
 const MODES = new Set(["strict", "balanced", "audit-only"]);
 
@@ -156,14 +158,23 @@ export function createZeroTrustRuntime({
     destination,
     approvalToken,
     requireApproval = false,
+    sensitiveLabels = [],
   } = {}) {
     if (typeof requireApproval !== "boolean") {
       throw new TypeError("requireApproval must be a boolean.");
+    }
+    if (!Array.isArray(sensitiveLabels)) {
+      throw new TypeError("sensitiveLabels must be an array.");
     }
     const agent = typeof agentId === "string" && hasOwn(agents, agentId) ? agents[agentId] : null;
     const tool = typeof toolName === "string" && hasOwn(tools, toolName) ? tools[toolName] : null;
     const actionKind = tool && ACTION_KINDS.has(tool.actionKind) ? tool.actionKind : null;
     const host = destinationHost(destination);
+    const trustedDestination = !hasDestination(destination) || Boolean(host && allowedHosts.has(host));
+    const classificationFloor = classificationDecision(sensitiveLabels, {
+      trustedDestination,
+      profile: mode === "strict" ? "strict" : "balanced",
+    });
     const sessionId = agent && typeof agent.sessionId === "string" ? agent.sessionId : null;
     let decision = "DENY";
     let reasonCode = null;
@@ -187,6 +198,9 @@ export function createZeroTrustRuntime({
     if (!reasonCode && hasDestination(destination) && (!host || !allowedHosts.has(host))) {
       reasonCode = "EGRESS_DENIED";
     }
+    if (!reasonCode && classificationFloor === "DENY") {
+      reasonCode = "DATA_CLASSIFICATION_EGRESS_DENIED";
+    }
 
     if (!reasonCode) {
       const permissions = Array.isArray(agent.permissions) ? agent.permissions : [];
@@ -196,7 +210,9 @@ export function createZeroTrustRuntime({
     }
 
     if (!reasonCode) {
-      const requiresApproval = requireApproval ||
+      const needsClassificationApproval = requiresClassificationApproval(sensitiveLabels) ||
+        classificationFloor === "REQUIRE_APPROVAL";
+      const requiresApproval = requireApproval || needsClassificationApproval ||
         actionKind === "destructive" || (actionKind === "write" && mode === "strict");
       if (!requiresApproval) {
         decision = "ALLOW";

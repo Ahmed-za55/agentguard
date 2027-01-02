@@ -1,3 +1,5 @@
+import { classificationSeverity } from "./data-classification.js";
+
 const FACTOR_NAMES = Object.freeze([
   "identityRisk",
   "permissionRisk",
@@ -48,8 +50,12 @@ export function computeRiskScore({
   destinationRisk = 0,
   toolIntegrityRisk = 0,
   contextRisk = 0,
+  sensitiveLabels = [],
   weights,
 } = {}) {
+  if (!Array.isArray(sensitiveLabels)) {
+    throw new TypeError("sensitiveLabels must be an array.");
+  }
   const values = {
     identityRisk,
     permissionRisk,
@@ -64,6 +70,10 @@ export function computeRiskScore({
     }
     values[name] = Math.min(100, Math.max(0, value));
   }
+  values.dataSensitivity = Math.max(
+    values.dataSensitivity,
+    classificationSeverity(sensitiveLabels)
+  );
 
   const normalizedWeights = normalizeWeights(weights);
   const breakdown = {};

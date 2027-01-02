@@ -11,6 +11,12 @@ const expectedExports = [
   "createMcpSupplyChainGuard",
   "createDelegationGuard",
   "createRuntimeProvenanceSigner",
+  "computeRiskScore",
+  "createAutoTaintInstrumenter",
+  "classifySensitiveData",
+  "classificationDecision",
+  "wrapPartnerClient",
+  "wrapMcpToolCall",
   "normalizeDecision",
 ];
 

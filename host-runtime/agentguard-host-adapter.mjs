@@ -482,13 +482,16 @@ export function createHostRuntimeAdapter({
    * Create host-owned capabilities for handlers that need pinned-IP HTTP,
    * canonical-realpath file I/O, or allowlisted command execution. Node's
    * global fetch and fs APIs remain available unless the handler runs inside
-   * an isolated worker or OS container.
+   * an isolated worker or OS container. In-process JavaScript does not replace
+   * OS-level container or seccomp isolation.
    */
   function createBrokerContext() {
     return Object.freeze({
-      requestPinned: pinnedHttpsRequest,
       readFile: readFileSafe,
       writeFile: writeFileSafe,
+      httpsRequest: pinnedHttpsRequest,
+      execCommand: execCommandSafe,
+      requestPinned: pinnedHttpsRequest,
       exec: execCommandSafe,
     });
   }
@@ -498,8 +501,30 @@ export function createHostRuntimeAdapter({
    * HTTP and file operations are performed by the same pinned/safe methods
    * used for validation, rather than a separate check followed by raw I/O.
    */
-  function executeBrokered({ kind, url, opts, path: targetPath, data, executable, args, commandOptions } = {}) {
+  function executeBrokered(request = {}) {
+    const {
+      kind,
+      url,
+      opts,
+      path: targetPath,
+      data,
+      executable,
+      args,
+      commandOptions,
+      handler,
+      params,
+      context,
+      outboundPayload,
+      capabilities,
+    } = request;
     switch (kind) {
+      case "tool": {
+        if (typeof handler !== "function" || !capabilities ||
+            typeof capabilities !== "object" || !Object.isFrozen(capabilities)) {
+          throw codedError("INVALID_BROKERED_TOOL");
+        }
+        return handler({ params, context, outboundPayload, broker: capabilities, capabilities });
+      }
       case "http":
         return pinnedHttpsRequest(url, opts);
       case "readFile":

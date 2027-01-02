@@ -1149,6 +1149,16 @@
     },
     {
       "type": "file",
+      "name": "sdk/data-classification.js",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8c942d27a56beacc5da06ba7b4d2a8b05fd089f13edd4c278c861fb50d2a3738"
+        }
+      ]
+    },
+    {
+      "type": "file",
       "name": "sdk/delegation-provenance-guard.js",
       "hashes": [
         {
@@ -1163,7 +1173,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3ad7d624a28b3c3e359ab70e69136787b2bc599fddd9ccb5a10c33cb8c9be409"
+          "content": "b783b43b064815fff18569b3001b8f1a346c31282cb4df87cc0078b2df13b2d3"
         }
       ]
     },
@@ -1183,7 +1193,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "4c82acf447457c208fff9eac6d671d0ad8504f7e99bbbc55cc25b448fb37a5fa"
+          "content": "bd2b7cc308e976c055a2cfab55a2ff6f4613af1923102534a39ed4182912cc25"
         }
       ]
     },
@@ -1193,7 +1203,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a2f0a22a7df2219e2ba1d5751547ab50b17ac8901953974c2421961b5c33dc7e"
+          "content": "c7900baf2497694422434843a530d6f94b9f4eb8ca3d5912b6278d37ecabe5a7"
         }
       ]
     },
@@ -1203,7 +1213,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "f976b4504855e1c6f5dc9ac4f4c3e7dcd12345eed15291848ac02e63a609fb01"
+          "content": "67671b1a2b573f6643c9e3ef9b3f5b89f47cea6d950d7dbf616339bd8ab972b7"
         }
       ]
     },
@@ -1213,7 +1223,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "64299701dca71ff0e021b3e018be27db3de84859d0bdb9faba0f35f3b61dedd3"
+          "content": "6fdb1f40f0489ceff821eb7807c4c150a0de8b49590e30aa741ffc3b5e7233b0"
         }
       ]
     },

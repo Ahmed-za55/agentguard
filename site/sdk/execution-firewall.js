@@ -1,5 +1,11 @@
 import { computeRiskScore } from "./risk-and-auto-taint.js";
+import {
+  classificationSeverity,
+  classifySensitiveData,
+  requiresClassificationApproval,
+} from "./data-classification.js";
 
+const DESTINATION_POLICY = Symbol("agentguard.destinationPolicy");
 const DECISIONS = new Set(["ALLOW", "REVIEW", "REQUIRE_APPROVAL", "DENY"]);
 const ACTION_KINDS = new Set(["read", "write", "destructive"]);
 const GATE_TIMEOUT_MS = 5000;
@@ -97,6 +103,11 @@ function hostFromDestination(destination) {
   }
 }
 
+function normalizeDestinationHost(destination) {
+  const host = hostFromDestination(destination);
+  return host ? host.replace(/\.$/, "") : null;
+}
+
 function identity(serverId, toolName) {
   return JSON.stringify([serverId, toolName]);
 }
@@ -132,6 +143,7 @@ export function createExecutionFirewall({
   taintEgress,
   mcpGuard,
   hostGuard,
+  broker,
   delegationGuard,
   provenanceSigner,
   now = () => Date.now(),
@@ -165,6 +177,10 @@ export function createExecutionFirewall({
       typeof hostGuard.checkNetworkEgress !== "function" ||
       typeof hostGuard.enforceLimits !== "function")) {
     throw new TypeError("hostGuard must provide checkPathAccess, checkNetworkEgress, and enforceLimits.");
+  }
+  if (broker && (typeof broker.createBrokerContext !== "function" ||
+      typeof broker.executeBrokered !== "function")) {
+    throw new TypeError("broker must provide createBrokerContext and executeBrokered.");
   }
   if (typeof now !== "function") throw new TypeError("now must be a function.");
   if (provenanceSigner && typeof provenanceSigner.signDecision !== "function") {
@@ -297,15 +313,17 @@ export function createExecutionFirewall({
       description,
       params = {},
       destination,
+      outboundPayload,
+      payload: requestPayload,
       taintEntries = [],
       approvalToken,
       context = {},
     } = request;
-    const labels = Array.isArray(taintEntries)
+    let labels = Array.isArray(taintEntries)
       ? taintEntries.flatMap((entry) => Array.isArray(entry?.labels) ? entry.labels : [])
       : [];
-    const hasHardSensitiveLabel = labels.some((label) =>
-      ["secret", "credential"].includes(String(label).toLowerCase()));
+    let mergedTaintEntries = Array.isArray(taintEntries) ? [...taintEntries] : [];
+    let sensitiveLabels = [];
     const toolId = identity(serverId, toolName);
     const definition = definitions.get(toolId);
     let timestamp;
@@ -318,6 +336,9 @@ export function createExecutionFirewall({
     let failure = false;
     let humanApprovalVerified = false;
     let paramsSnapshot;
+    let outboundPayloadSnapshot = null;
+    let outboundPayloadProvided = false;
+    let operationParams;
     const observed = {
       identity: null,
       permission: null,
@@ -338,6 +359,7 @@ export function createExecutionFirewall({
       if (!Number.isFinite(timestamp)) throw new Error("INVALID_CLOCK");
       paramsSnapshot = cloneValue(params);
       paramsHash = await sha256Hex(stableSerialize(paramsSnapshot));
+      if (!Array.isArray(taintEntries)) throw new Error("INVALID_TAINT_ENTRIES");
       if (typeof agentId !== "string" || !agentId.trim() ||
           typeof sessionId !== "string" || !sessionId.trim() ||
           !definition) {
@@ -347,6 +369,43 @@ export function createExecutionFirewall({
       if (!context || typeof context !== "object" || Array.isArray(context)) {
         reasonCode = "INVALID_CONTEXT";
         throw new PolicyBlock(reasonCode);
+      }
+      const requestedPayload = outboundPayload === undefined ? requestPayload : outboundPayload;
+      outboundPayloadProvided = requestedPayload !== undefined || context.payload !== undefined;
+      outboundPayloadSnapshot = outboundPayloadProvided
+        ? cloneValue(requestedPayload === undefined ? context.payload : requestedPayload)
+        : null;
+      const headersSnapshot = cloneValue(context.headers || {});
+      if (outboundPayloadProvided || Object.keys(headersSnapshot).length > 0) {
+        // Bind approvals to all outbound material, not only tool arguments.
+        operationParams = {
+          arguments: paramsSnapshot,
+          outboundPayload: outboundPayloadSnapshot,
+          headers: headersSnapshot,
+        };
+        paramsHash = await sha256Hex(stableSerialize(operationParams));
+      } else {
+        operationParams = paramsSnapshot;
+      }
+      const detectedLabels = classifySensitiveData({
+        arguments: paramsSnapshot,
+        outboundPayload: outboundPayloadSnapshot,
+        headers: headersSnapshot,
+      });
+      labels = [...new Set([...labels, ...detectedLabels].map((label) => String(label).toLowerCase()))];
+      sensitiveLabels = labels.filter((label) =>
+        ["secret", "credential", "pii"].includes(label));
+      if (detectedLabels.length) {
+        mergedTaintEntries.push({
+          fingerprint: await sha256Hex(stableSerialize({
+            arguments: paramsSnapshot,
+            outboundPayload: outboundPayloadSnapshot,
+          })),
+          source: "firewall_auto_classifier",
+          trustLevel: "untrusted",
+          labels: detectedLabels,
+          provenance: ["firewall_auto_classifier"],
+        });
       }
       if (!compareDefinitions(definition, { version, schema, permissions, description })) {
         reasonCode = "MCP_RUG_PULL_DETECTED";
@@ -361,10 +420,11 @@ export function createExecutionFirewall({
       const authorization = await withTimeout(() => zeroTrust.evaluate({
         agentId,
         toolName,
-        params: paramsSnapshot,
+        params: operationParams,
         destination,
         approvalToken,
-        requireApproval: hasHardSensitiveLabel,
+        requireApproval: requiresClassificationApproval(sensitiveLabels),
+        sensitiveLabels,
       }));
       observed.identity = validGateResult(authorization) ? authorization.decision : "DENY";
       observed.permission = observed.identity;
@@ -374,7 +434,7 @@ export function createExecutionFirewall({
         reasonCode = validGateResult(authorization) ? "SESSION_OR_ACTION_MISMATCH" : safeReason(authorization);
         throw new PolicyBlock(reasonCode);
       }
-      humanApprovalVerified = hasHardSensitiveLabel &&
+      humanApprovalVerified = requiresClassificationApproval(sensitiveLabels) &&
         authorization.decision === "ALLOW" &&
         authorization.reasonCode === "APPROVAL_VALID";
       applyGateDecision(authorization.decision, safeReason(authorization));
@@ -432,6 +492,14 @@ export function createExecutionFirewall({
       }
 
       stage = "host";
+      const enforcedDestinationHosts = request[DESTINATION_POLICY];
+      if (enforcedDestinationHosts) {
+        const requestHost = normalizeDestinationHost(destination);
+        if (!requestHost || !enforcedDestinationHosts.has(requestHost)) {
+          reasonCode = "PARTNER_DESTINATION_DENIED";
+          throw new PolicyBlock(reasonCode);
+        }
+      }
       if (hostGuard) {
         const paths = [];
         const pending = [paramsSnapshot];
@@ -490,13 +558,18 @@ export function createExecutionFirewall({
       }
 
       stage = "taint";
-      if (taintEgress && (destination || taintEntries.length)) {
+      if (taintEgress && (destination || mergedTaintEntries.length || labels.length)) {
         const egress = await withTimeout(() => taintEgress.evaluateEgress({
           url: destination,
           headers: context.headers || {},
-          payload: stableSerialize(paramsSnapshot),
-          taintEntries,
+          payload: stableSerialize({
+            arguments: paramsSnapshot,
+            outboundPayload: outboundPayloadSnapshot,
+          }),
+          taintEntries: mergedTaintEntries,
           modelApproved: false,
+          humanApprovalVerified,
+          profile,
         }));
         observed.dataSensitivity = validGateResult(egress) ? egress.decision : "DENY";
         if (destination) {
@@ -512,7 +585,7 @@ export function createExecutionFirewall({
         if (egress.decision !== "ALLOW") {
           applyGateDecision(egress.decision, safeReason(egress));
         }
-      } else if (taintEntries.length && !taintEgress) {
+      } else if (mergedTaintEntries.length && !taintEgress) {
         reasonCode = "TAINT_GUARD_UNAVAILABLE";
         throw new PolicyBlock(reasonCode);
       }
@@ -550,14 +623,21 @@ export function createExecutionFirewall({
     if (failure && DECISION_RANK[decision] > DECISION_RANK[gateDecision]) {
       gateDecision = decision;
     }
-    const sensitiveLabelRisk = labels.some((label) =>
-      ["secret", "credential", "pii"].includes(String(label).toLowerCase()))
-      ? 100
-      : labels.some((label) => String(label).toLowerCase() === "internal")
+    const sensitiveLabelRisk = classificationSeverity(labels) ||
+      (labels.some((label) => String(label).toLowerCase() === "internal")
         ? 50
         : labels.length
           ? 35
-          : 0;
+          : 0);
+    const rawDestinationRisk = destination
+      ? Math.max(
+        gateRisk(observed.destination, hostGuard ? 100 : 75),
+        hostGuard ? 0 : 75
+      )
+      : 0;
+    const destinationRisk = observed.dataSensitivity === "REQUIRE_APPROVAL"
+      ? Math.min(rawDestinationRisk, 74)
+      : rawDestinationRisk;
     const risk = computeRiskScore({
       identityRisk: gateRisk(observed.identity, 100),
       permissionRisk: gateRisk(
@@ -565,12 +645,8 @@ export function createExecutionFirewall({
         observed.identity === null ? 100 : 25
       ),
       dataSensitivity: Math.max(sensitiveLabelRisk, gateRisk(observed.dataSensitivity, 0)),
-      destinationRisk: destination
-        ? Math.max(
-          gateRisk(observed.destination, hostGuard ? 100 : 75),
-          hostGuard ? 0 : 75
-        )
-        : 0,
+      sensitiveLabels,
+      destinationRisk,
       toolIntegrityRisk: gateRisk(observed.toolIntegrity, mcpGuard ? 100 : 25),
       contextRisk: Math.max(
         gateRisk(observed.context, 0),
@@ -667,10 +743,35 @@ export function createExecutionFirewall({
     }
 
     try {
-      const result = await handlers.get(toolId)({
-        params: deepFreeze(paramsSnapshot),
-        context: executionContext,
-      });
+      const handler = handlers.get(toolId);
+      let result;
+      if (broker) {
+        const capabilities = broker.createBrokerContext();
+        if (!capabilities || typeof capabilities !== "object" ||
+            !Object.isFrozen(capabilities) ||
+            ["readFile", "writeFile", "httpsRequest", "execCommand"]
+              .some((name) => typeof capabilities[name] !== "function")) {
+          throw new Error("BROKER_CAPABILITIES_INVALID");
+        }
+        result = await broker.executeBrokered({
+          kind: "tool",
+          handler,
+          params: deepFreeze(paramsSnapshot),
+          context: executionContext,
+          outboundPayload: outboundPayloadProvided
+            ? deepFreeze(outboundPayloadSnapshot)
+            : undefined,
+          capabilities,
+        });
+      } else {
+        result = await handler({
+          params: deepFreeze(paramsSnapshot),
+          context: executionContext,
+          outboundPayload: outboundPayloadProvided
+            ? deepFreeze(outboundPayloadSnapshot)
+            : undefined,
+        });
+      }
       return {
         allowed: true,
         decision: "ALLOW",
@@ -764,6 +865,60 @@ export function createExecutionFirewall({
       return { valid: true, count: entries.length, brokenAt: null };
     },
   });
+}
+
+function createCallWrapper({ firewall, registration, invocation, invoke, allowedDestinations } = {}) {
+  if (!firewall || typeof firewall.invokeTool !== "function" ||
+      typeof firewall.registerTool !== "function") {
+    throw new TypeError("firewall must provide registerTool and invokeTool.");
+  }
+  if (!registration || typeof registration !== "object" || Array.isArray(registration)) {
+    throw new TypeError("registration must be a tool definition.");
+  }
+  if (!invocation || typeof invocation !== "object" || Array.isArray(invocation)) {
+    throw new TypeError("invocation must provide the caller identity and pinned definition.");
+  }
+  if (typeof invoke !== "function") throw new TypeError("invoke must be a function.");
+  if (!Array.isArray(allowedDestinations) || allowedDestinations.length === 0) {
+    throw new TypeError("allowedDestinations must be a non-empty array.");
+  }
+  const allowedHosts = new Set(allowedDestinations.map(normalizeDestinationHost));
+  if (allowedHosts.has(null)) throw new TypeError("allowedDestinations must contain valid hosts or URLs.");
+
+  const registered = firewall.registerTool({
+    ...registration,
+    handler: ({ params, context, outboundPayload }) => invoke(params, context, outboundPayload),
+  });
+  return async function wrappedCall(request = {}) {
+    if (!request || typeof request !== "object" || Array.isArray(request)) {
+      throw new TypeError("wrapped tool request must be an object.");
+    }
+    await registered;
+    const callContext = {
+      ...(invocation.context || {}),
+      ...(request.context || {}),
+    };
+    const call = {
+      ...invocation,
+      ...request,
+      serverId: registration.serverId,
+      toolName: registration.toolName,
+      context: callContext,
+    };
+    Object.defineProperty(call, DESTINATION_POLICY, {
+      value: allowedHosts,
+      enumerable: false,
+    });
+    return firewall.invokeTool(call);
+  };
+}
+
+export function wrapPartnerClient(options = {}) {
+  return createCallWrapper(options);
+}
+
+export function wrapMcpToolCall(options = {}) {
+  return createCallWrapper(options);
 }
 
 class PolicyBlock extends Error {

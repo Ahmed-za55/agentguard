@@ -67,7 +67,7 @@ test("sensitive tagged values are denied from URL, header, Base64, and JSON egre
   }
 });
 
-test("trusted sink decisions follow the configured policy", async () => {
+test("sensitive data policy cannot be weakened by a trusted sink ALLOW or REVIEW", async () => {
   const allowGuard = createTaintEgressGuard({
     trustedHosts: ["internal.example"],
     sinkPolicies: { "internal.example": { decision: "ALLOW" } },
@@ -77,8 +77,8 @@ test("trusted sink decisions follow the configured policy", async () => {
     url: `https://internal.example/collect?token=${encodeURIComponent(syntheticSecret)}`,
     taintEntries: [allowedSecret],
   });
-  assert.equal(allowed.decision, "ALLOW");
-  assert.equal(allowed.reasonCode, "SINK_POLICY_APPLIED");
+  assert.equal(allowed.decision, "REQUIRE_APPROVAL");
+  assert.equal(allowed.reasonCode, "DATA_CLASSIFICATION_APPROVAL_REQUIRED");
 
   const reviewGuard = createTaintEgressGuard({
     trustedHosts: ["internal.example"],
@@ -89,7 +89,7 @@ test("trusted sink decisions follow the configured policy", async () => {
     url: `https://internal.example/collect?token=${encodeURIComponent(syntheticSecret)}`,
     taintEntries: [reviewedSecret],
   });
-  assert.equal(reviewed.decision, "REVIEW");
+  assert.equal(reviewed.decision, "REQUIRE_APPROVAL");
   assert.equal(reviewed.allowed, false);
 });
 
@@ -122,20 +122,26 @@ test("provenance reaches the external sink and audit records do not retain value
   assert.equal(JSON.stringify(audit).includes(syntheticSecret), false);
 });
 
-test("obvious indirect secret and PII patterns are denied even without a matching tag", async () => {
+test("obvious secret and PII patterns receive their shared external egress floors", async () => {
   const guard = createTaintEgressGuard();
-  for (const payload of [
-    JSON.stringify({ api_key: syntheticSecret }),
-    JSON.stringify({ email: "person@example.invalid" }),
+  for (const [payload, expectedDecision] of [
+    [JSON.stringify({ api_key: syntheticSecret }), "DENY"],
+    [JSON.stringify({ email: "person@example.invalid" }), "REQUIRE_APPROVAL"],
   ]) {
-    const decision = await guard.evaluateEgress({
+    const verdict = await guard.evaluateEgress({
       url: "https://outside.example/collect",
       payload,
       modelApproved: true,
     });
-    assert.equal(decision.decision, "DENY");
-    assert.equal(decision.reasonCode, "TAINT_EXFILTRATION_BLOCKED");
+    assert.equal(verdict.decision, expectedDecision);
   }
+
+  const strictGuard = createTaintEgressGuard({ profile: "strict" });
+  const strictPii = await strictGuard.evaluateEgress({
+    url: "https://outside.example/collect",
+    payload: JSON.stringify({ email: "person@example.invalid" }),
+  });
+  assert.equal(strictPii.decision, "DENY");
 });
 
 test("benign public data may be sent to an external host", async () => {
