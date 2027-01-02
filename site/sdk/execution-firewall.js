@@ -144,6 +144,7 @@ export function createExecutionFirewall({
   mcpGuard,
   hostGuard,
   broker,
+  requireBroker = profile === "strict",
   delegationGuard,
   provenanceSigner,
   now = () => Date.now(),
@@ -183,6 +184,9 @@ export function createExecutionFirewall({
     throw new TypeError("broker must provide createBrokerContext and executeBrokered.");
   }
   if (typeof now !== "function") throw new TypeError("now must be a function.");
+  if (typeof requireBroker !== "boolean") {
+    throw new TypeError("requireBroker must be a boolean.");
+  }
   if (provenanceSigner && typeof provenanceSigner.signDecision !== "function") {
     throw new TypeError("provenanceSigner must provide signDecision.");
   }
@@ -203,6 +207,7 @@ export function createExecutionFirewall({
       permissions: definition.permissions,
       description: definition.description,
       actionKind: definition.actionKind,
+      capabilities: definition.capabilities,
     }));
   }
 
@@ -214,6 +219,7 @@ export function createExecutionFirewall({
     permissions,
     description = "",
     actionKind = "read",
+    capabilities = [],
     handler,
   } = {}) {
     if (typeof serverId !== "string" || !serverId.trim() ||
@@ -223,6 +229,10 @@ export function createExecutionFirewall({
     }
     if (!Array.isArray(permissions) || permissions.some((permission) => typeof permission !== "string")) {
       throw new TypeError("permissions must be an array of strings.");
+    }
+    if (!Array.isArray(capabilities) ||
+        capabilities.some((capability) => typeof capability !== "string")) {
+      throw new TypeError("capabilities must be an array of strings.");
     }
     if (typeof description !== "string" || !ACTION_KINDS.has(actionKind) ||
         typeof handler !== "function") {
@@ -239,6 +249,7 @@ export function createExecutionFirewall({
       permissions: Array.from(new Set(permissions)).sort(),
       description,
       actionKind,
+      capabilities: Array.from(new Set(capabilities)).sort(),
     };
     stableSerialize(definition.schema);
     if (mcpGuard) {
@@ -492,6 +503,11 @@ export function createExecutionFirewall({
       }
 
       stage = "host";
+      const declaresHostCapability =
+        definition.capabilities.some((capability) =>
+          /\b(?:host|egress|network|https?|filesystem|file|command|exec)\b/i.test(capability)) ||
+        definition.permissions.some((permission) =>
+          /\b(?:host|egress|network|https?|filesystem|file|command|exec)\b/i.test(permission));
       const enforcedDestinationHosts = request[DESTINATION_POLICY];
       if (enforcedDestinationHosts) {
         const requestHost = normalizeDestinationHost(destination);
@@ -555,6 +571,11 @@ export function createExecutionFirewall({
             applyGateDecision(limits.decision, safeReason(limits));
           }
         }
+      }
+      if (gateDecision !== "DENY" && !broker &&
+          (requireBroker || (profile === "strict" && declaresHostCapability))) {
+        reasonCode = "BROKER_REQUIRED_IN_STRICT";
+        throw new PolicyBlock(reasonCode);
       }
 
       stage = "taint";

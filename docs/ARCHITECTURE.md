@@ -62,6 +62,10 @@ MVP 0.3 +       Static Directed     5 Safety Invariants  Action Bridge       str
 | **Patch Workbench, Ecosystem & Reports** | [`site/js/patcher.js`](../site/js/patcher.js), [`site/js/ecosystem.js`](../site/js/ecosystem.js), [`site/js/report-export.js`](../site/js/report-export.js) | LCS diff patch generator, live ecosystem batch scanner, JSON/Badge export, and printable HTML executive report. |
 | **Developer CLI & GitHub Action** | [`cli/agentguard-cli.mjs`](../cli/agentguard-cli.mjs), [`action.yml`](../action.yml) | Zero-dependency CI/CD gate with `--policy`, `--redteam`, and **SARIF 2.1.0** output. |
 
+### Mandatory execution boundary
+
+The strict profile requires a broker by default and hash-audits missing-broker denials; the host broker classifies actual request bodies, URLs, headers, and file-write bytes before I/O. HTTPS request bodies must be fully buffered in `opts.body` and are sent only after scanning; untrusted handlers can run in a Worker with VM-in-context RPC limited to broker operations. This strengthens the boundary against untrusted JavaScript in Node.js; it is not full OS-kernel isolation, and namespaces, seccomp, and containers remain outside the in-Node runtime.
+
 ---
 
 ## Interactive Demo Sites

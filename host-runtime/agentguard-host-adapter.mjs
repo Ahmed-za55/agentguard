@@ -1,14 +1,69 @@
 import { lookup as defaultDnsLookup } from "node:dns/promises";
 import { execFile } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
 import { isIP } from "node:net";
+import { classifySensitiveData } from "../site/sdk/data-classification.js";
 
 function codedError(code) {
   const error = new Error(code);
   error.code = code;
   return error;
+}
+
+function bodyBytes(data) {
+  if (data === undefined) return Buffer.alloc(0);
+  if (typeof data === "string") return Buffer.from(data);
+  if (Buffer.isBuffer(data)) return Buffer.from(data);
+  if (ArrayBuffer.isView(data)) {
+    return Buffer.from(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+  }
+  if (data instanceof ArrayBuffer) return Buffer.from(new Uint8Array(data));
+  throw new TypeError("data must be a string, Buffer, or typed array.");
+}
+
+function sha256(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function normalizeHeaderMaterial(headers = {}) {
+  return Object.fromEntries(
+    Object.entries(headers)
+      .map(([name, value]) => [
+        name.toLowerCase(),
+        Array.isArray(value) ? value.map(String) : String(value),
+      ])
+      .sort(([left], [right]) => left.localeCompare(right))
+  );
+}
+
+function copyHeaders(headers = {}) {
+  if (!headers || typeof headers !== "object" || Array.isArray(headers)) {
+    throw new TypeError("headers must be an object.");
+  }
+  return Object.fromEntries(Object.entries(headers).map(([name, value]) => {
+    if (typeof value === "string" || typeof value === "number") return [name, value];
+    if (Array.isArray(value) &&
+        value.every((part) => typeof part === "string" || typeof part === "number")) {
+      return [name, value.map(String)];
+    }
+    throw new TypeError("Header values must be strings, numbers, or arrays of them.");
+  }));
+}
+
+function requestApprovalBinding(url, method, headers, body) {
+  const outboundHeaders = copyHeaders(headers);
+  const hostHeader = Object.keys(outboundHeaders).find((key) => key.toLowerCase() === "host");
+  if (hostHeader) delete outboundHeaders[hostHeader];
+  outboundHeaders.Host = url.host;
+  return sha256(JSON.stringify({
+    url: url.href,
+    method: String(method || "GET").toUpperCase(),
+    headers: normalizeHeaderMaterial(outboundHeaders),
+    bodyHash: sha256(body),
+  }));
 }
 
 function isWithinRoot(targetPath, rootPath) {
@@ -144,6 +199,7 @@ export function createHostRuntimeAdapter({
   maxDurationMs = 5000,
   envAllowlist = [],
   dnsLookup = defaultDnsLookup,
+  profile = "balanced",
 } = {}) {
   if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 1) {
     throw new TypeError("maxOutputBytes must be a positive safe integer.");
@@ -154,6 +210,9 @@ export function createHostRuntimeAdapter({
   if (typeof dnsLookup !== "function") {
     throw new TypeError("dnsLookup must be a function.");
   }
+  if (!["strict", "balanced"].includes(profile)) {
+    throw new TypeError("profile must be strict or balanced.");
+  }
 
   const canonicalRoots = allowedRoots.map((root) => fs.realpathSync(root));
   const commandAllowlist = new Set(allowedCommands);
@@ -161,6 +220,49 @@ export function createHostRuntimeAdapter({
     allowedEgressHosts.map((host) => host.toLowerCase().replace(/\.$/, ""))
   );
   const allowedEnvironmentKeys = new Set(envAllowlist);
+  const egressApprovals = new Map();
+  const blockedEgressEvents = [];
+
+  function recordBlockedEgress(reasonCode, {
+    url = "",
+    headers = {},
+    body = Buffer.alloc(0),
+    targetPath = "",
+    labels = [],
+  } = {}) {
+    blockedEgressEvents.push(Object.freeze({
+      event: "blocked-egress",
+      reasonCode,
+      labels: Object.freeze([...labels].sort()),
+      urlHash: sha256(String(url)),
+      headersHash: sha256(JSON.stringify(normalizeHeaderMaterial(headers))),
+      bodyHash: sha256(body),
+      ...(targetPath ? { targetPathHash: sha256(String(targetPath)) } : {}),
+      timestamp: Date.now(),
+    }));
+    throw codedError(reasonCode);
+  }
+
+  function issueEgressApproval({ url: urlString, method = "GET", headers = {}, body } = {}) {
+    let url;
+    try {
+      url = new URL(urlString);
+    } catch {
+      throw codedError("INVALID_URL");
+    }
+    const bytes = bodyBytes(body);
+    const outboundHeaders = { ...headers };
+    const hostHeader = Object.keys(outboundHeaders).find((key) => key.toLowerCase() === "host");
+    if (hostHeader) delete outboundHeaders[hostHeader];
+    outboundHeaders.Host = url.host;
+    const token = randomBytes(32).toString("hex");
+    egressApprovals.set(token, {
+      binding: requestApprovalBinding(url, method, outboundHeaders, bytes),
+      expiresAt: Date.now() + 5 * 60 * 1000,
+      used: false,
+    });
+    return token;
+  }
 
   function assertNotSecret(targetPath) {
     if (isSecretPath(targetPath)) {
@@ -243,16 +345,21 @@ export function createHostRuntimeAdapter({
   }
 
   async function writeFileSafe(targetPath, data) {
-    const dataBytes = typeof data === "string"
-      ? Buffer.byteLength(data)
-      : ArrayBuffer.isView(data)
-        ? data.byteLength
-        : null;
-    if (dataBytes === null) {
+    if (data === undefined) {
       throw new TypeError("data must be a string, Buffer, or typed array.");
     }
-    if (dataBytes > maxOutputBytes) {
+    const bytes = bodyBytes(data);
+    if (bytes.byteLength > maxOutputBytes) {
       throw codedError("OUTPUT_LIMIT_EXCEEDED");
+    }
+    const labels = classifySensitiveData({ body: bytes.toString("utf8") });
+    if (labels.some((label) => ["secret", "credential"].includes(label)) ||
+        (profile === "strict" && labels.includes("pii"))) {
+      recordBlockedEgress("SENSITIVE_FILE_WRITE_DENIED", {
+        targetPath,
+        body: bytes,
+        labels,
+      });
     }
     const resolvedPath = resolveWritePath(targetPath);
     const flags = fs.constants.O_WRONLY |
@@ -261,7 +368,7 @@ export function createHostRuntimeAdapter({
       (fs.constants.O_NOFOLLOW || 0);
     const handle = await fs.promises.open(resolvedPath, flags);
     try {
-      await handle.writeFile(data);
+      await handle.writeFile(bytes);
     } finally {
       await handle.close();
     }
@@ -432,25 +539,81 @@ export function createHostRuntimeAdapter({
     if (opts.createConnection !== undefined || opts.socketPath !== undefined) {
       throw new TypeError("Custom HTTPS connections are not supported for pinned requests.");
     }
+    if (opts.auth !== undefined) {
+      throw codedError("CUSTOM_AUTH_DENIED");
+    }
 
-    const validated = await validateOutboundUrl(urlString);
+    let url;
+    try {
+      url = new URL(urlString);
+    } catch {
+      recordBlockedEgress("INVALID_URL", { url: urlString });
+    }
+    const headers = copyHeaders(opts.headers);
+    const hostHeader = Object.keys(headers).find((key) => key.toLowerCase() === "host");
+    if (hostHeader) delete headers[hostHeader];
+    headers.Host = url.host;
+    const body = bodyBytes(opts.body);
+    const method = opts.method || "GET";
+    const labels = classifySensitiveData({
+      url: url.href,
+      query: url.search,
+      decodedQuery: Object.fromEntries(url.searchParams.entries()),
+      headers,
+      body: body.toString("utf8"),
+    });
+    const normalizedHost = url.hostname.toLowerCase().replace(/\.$/, "");
+    const allowlisted = egressAllowlist.has(normalizedHost);
+    const sensitive = labels.some((label) =>
+      ["secret", "credential"].includes(label));
+    if (!allowlisted && sensitive) {
+      recordBlockedEgress("SENSITIVE_EGRESS_HOST_DENIED", {
+        url: url.href,
+        headers,
+        body,
+        labels,
+      });
+    }
+    if (!allowlisted && profile === "strict" && labels.includes("pii")) {
+      recordBlockedEgress("SENSITIVE_PII_EGRESS_DENIED", {
+        url: url.href,
+        headers,
+        body,
+        labels,
+      });
+    }
+
+    let approvalToken;
+    let approval;
+    if (sensitive) {
+      approvalToken = opts.egressApprovalToken || opts.approvalToken;
+      approval = typeof approvalToken === "string"
+        ? egressApprovals.get(approvalToken)
+        : null;
+      const expectedBinding = requestApprovalBinding(url, method, headers, body);
+      if (!approval || approval.used || approval.expiresAt <= Date.now() ||
+          approval.binding !== expectedBinding) {
+        recordBlockedEgress("SENSITIVE_EGRESS_APPROVAL_REQUIRED", {
+          url: url.href,
+          headers,
+          body,
+          labels,
+        });
+      }
+    }
+
+    const validated = await validateOutboundUrl(url.href);
     if (!validated.allowed) throw codedError(validated.reasonCode);
-    const url = new URL(validated.url);
+    url = new URL(validated.url);
     if (url.protocol !== "https:") throw codedError("HTTPS_REQUIRED");
     const address = validated.resolvedAddresses[0];
     const family = isIP(address);
     if (!family) throw codedError("DNS_RESOLUTION_FAILED");
 
-    const headers = {};
-    if (opts.headers !== undefined) {
-      if (!opts.headers || typeof opts.headers !== "object" || Array.isArray(opts.headers)) {
-        throw new TypeError("headers must be an object.");
-      }
-      Object.assign(headers, opts.headers);
+    if (sensitive) {
+      approval.used = true;
+      egressApprovals.delete(approvalToken);
     }
-    const hostHeader = Object.keys(headers).find((key) => key.toLowerCase() === "host");
-    if (hostHeader) delete headers[hostHeader];
-    headers.Host = url.host;
 
     function pinnedLookup(_hostname, options, callback) {
       if (typeof options === "function") {
@@ -464,18 +627,26 @@ export function createHostRuntimeAdapter({
       }
     }
 
-    return https.request({
-      ...opts,
+    const requestOptions = { ...opts };
+    delete requestOptions.body;
+    delete requestOptions.approvalToken;
+    delete requestOptions.egressApprovalToken;
+    const request = https.request({
+      ...requestOptions,
       protocol: "https:",
       hostname: url.hostname,
       port: url.port || 443,
       path: `${url.pathname}${url.search}`,
-      method: opts.method || "GET",
+      method,
       headers,
       servername: url.hostname,
       lookup: pinnedLookup,
       agent: false,
     });
+    if (request && typeof request.end === "function") {
+      request.end(body);
+    }
+    return request;
   }
 
   /**
@@ -547,5 +718,9 @@ export function createHostRuntimeAdapter({
     pinnedHttpsRequest,
     createBrokerContext,
     executeBrokered,
+    issueEgressApproval,
+    getBlockedEgressEvents() {
+      return Object.freeze(blockedEgressEvents.map((event) => Object.freeze({ ...event })));
+    },
   };
 }
