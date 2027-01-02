@@ -17,6 +17,7 @@ export {
   computeRiskScore,
   createAutoTaintInstrumenter,
 } from "./risk-and-auto-taint.js";
+export { createExecutionFirewall } from "./execution-firewall.js";
 
 export function normalizeDecision(result = {}) {
   const value = result && typeof result === "object" ? result : {};

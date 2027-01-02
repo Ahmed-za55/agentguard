@@ -255,11 +255,14 @@ export function createAutoTaintInstrumenter({
     };
   }
 
-  function wrapSink(name, fn, { destination } = {}) {
+  function wrapSink(name, fn, { destination, approvalToken, approvalVerifier } = {}) {
     if (typeof name !== "string" || !name) throw new TypeError("sink name must be a non-empty string.");
     if (typeof fn !== "function") throw new TypeError("sink fn must be a function.");
     if (typeof destination !== "string" || !destination) {
       throw new TypeError("sink destination must be a non-empty URL or host.");
+    }
+    if (approvalVerifier !== undefined && typeof approvalVerifier !== "function") {
+      throw new TypeError("approvalVerifier must be a function when provided.");
     }
 
     return async function (...args) {
@@ -269,9 +272,21 @@ export function createAutoTaintInstrumenter({
         url: /^[a-z][a-z0-9+.-]*:\/\//i.test(destination) ? destination : `https://${destination}`,
         payload,
         taintEntries,
-        modelApproved: true,
       });
-      if (!verdict || verdict.allowed !== true) {
+      const needsHumanApproval = verdict?.decision === "REQUIRE_APPROVAL";
+      const humanApproved = needsHumanApproval &&
+        typeof approvalToken === "string" &&
+        approvalToken.length > 0 &&
+        typeof approvalVerifier === "function" &&
+        await approvalVerifier({
+          approvalToken,
+          sinkName: name,
+          destination,
+          payload,
+          taintEntries,
+          verdict,
+        }) === true;
+      if ((!verdict || verdict.allowed !== true) && !humanApproved) {
         const error = new Error(`Tainted egress blocked at ${name}: ${verdict?.reasonCode || "INVALID_GATE_RESULT"}.`);
         error.code = "TAINT_EGRESS_BLOCKED";
         error.verdict = verdict;

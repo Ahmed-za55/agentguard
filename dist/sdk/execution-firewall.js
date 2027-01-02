@@ -1,6 +1,28 @@
+import { computeRiskScore } from "./risk-and-auto-taint.js";
+
 const DECISIONS = new Set(["ALLOW", "REVIEW", "REQUIRE_APPROVAL", "DENY"]);
 const ACTION_KINDS = new Set(["read", "write", "destructive"]);
 const GATE_TIMEOUT_MS = 5000;
+const DECISION_RANK = Object.freeze({
+  ALLOW: 0,
+  REVIEW: 1,
+  REQUIRE_APPROVAL: 2,
+  DENY: 3,
+});
+
+function stricterDecision(left, right) {
+  return DECISION_RANK[right] > DECISION_RANK[left] ? right : left;
+}
+
+function gateRisk(decision, missingRisk = 25) {
+  switch (decision) {
+    case "ALLOW": return 0;
+    case "REVIEW": return 50;
+    case "REQUIRE_APPROVAL": return 75;
+    case "DENY": return 100;
+    default: return missingRisk;
+  }
+}
 
 function stableSerialize(value) {
   if (value === null || typeof value === "string" || typeof value === "boolean") {
@@ -104,6 +126,7 @@ function auditCopy(entry) {
 }
 
 export function createExecutionFirewall({
+  profile = "balanced",
   mode = "balanced",
   zeroTrust,
   taintEgress,
@@ -113,8 +136,35 @@ export function createExecutionFirewall({
   provenanceSigner,
   now = () => Date.now(),
 } = {}) {
+  if (!["strict", "balanced", "custom"].includes(profile)) {
+    throw new TypeError(`Unknown execution firewall profile: ${profile}`);
+  }
   if (!["strict", "balanced", "audit-only"].includes(mode)) {
     throw new TypeError(`Unknown execution firewall mode: ${mode}`);
+  }
+  const missingGuards = ["zeroTrust", "taintEgress", "mcpGuard", "hostGuard"]
+    .filter((name) => !({ zeroTrust, taintEgress, mcpGuard, hostGuard })[name]);
+  if (profile === "strict" && missingGuards.length) {
+    throw new TypeError(`Strict execution firewall requires guards: ${missingGuards.join(", ")}.`);
+  }
+  if (profile === "balanced" && missingGuards.some((name) =>
+    name === "zeroTrust" || name === "taintEgress")) {
+    throw new TypeError("Balanced execution firewall requires zeroTrust and taintEgress guards.");
+  }
+  if (zeroTrust && typeof zeroTrust.evaluate !== "function") {
+    throw new TypeError("zeroTrust must provide evaluate.");
+  }
+  if (taintEgress && typeof taintEgress.evaluateEgress !== "function") {
+    throw new TypeError("taintEgress must provide evaluateEgress.");
+  }
+  if (mcpGuard && (typeof mcpGuard.pinTool !== "function" ||
+      typeof mcpGuard.verifyToolInvocation !== "function")) {
+    throw new TypeError("mcpGuard must provide pinTool and verifyToolInvocation.");
+  }
+  if (hostGuard && (typeof hostGuard.checkPathAccess !== "function" ||
+      typeof hostGuard.checkNetworkEgress !== "function" ||
+      typeof hostGuard.enforceLimits !== "function")) {
+    throw new TypeError("hostGuard must provide checkPathAccess, checkNetworkEgress, and enforceLimits.");
   }
   if (typeof now !== "function") throw new TypeError("now must be a function.");
   if (provenanceSigner && typeof provenanceSigner.signDecision !== "function") {
@@ -124,6 +174,7 @@ export function createExecutionFirewall({
   const definitions = new Map();
   const handlers = new Map();
   const auditLog = [];
+  const incompleteGuards = Object.freeze(missingGuards);
   let previousHash = "0".repeat(64);
   let auditTail = Promise.resolve();
 
@@ -197,6 +248,9 @@ export function createExecutionFirewall({
     decision,
     reasonCode,
     timestamp,
+    riskScore,
+    riskBand,
+    riskBreakdown,
     provenance,
     error = false,
   }) {
@@ -211,6 +265,10 @@ export function createExecutionFirewall({
         paramsHash,
         decision,
         reasonCode,
+        riskScore,
+        riskBand,
+        riskBreakdown,
+        incompleteGuards,
         timestamp,
         prevHash: previousHash,
         ...(provenance ? { provenance } : {}),
@@ -254,6 +312,20 @@ export function createExecutionFirewall({
     let gateDecision = "ALLOW";
     let failure = false;
     let paramsSnapshot;
+    const observed = {
+      identity: null,
+      permission: null,
+      dataSensitivity: null,
+      destination: null,
+      toolIntegrity: null,
+      context: null,
+    };
+    function applyGateDecision(nextDecision, nextReasonCode) {
+      if (DECISION_RANK[nextDecision] >= DECISION_RANK[gateDecision]) {
+        gateDecision = nextDecision;
+        reasonCode = nextReasonCode;
+      }
+    }
 
     try {
       timestamp = now();
@@ -287,14 +359,15 @@ export function createExecutionFirewall({
         destination,
         approvalToken,
       }));
+      observed.identity = validGateResult(authorization) ? authorization.decision : "DENY";
+      observed.permission = observed.identity;
       if (!validGateResult(authorization) ||
           authorization.sessionId !== sessionId ||
           authorization.actionKind !== actionKind) {
         reasonCode = validGateResult(authorization) ? "SESSION_OR_ACTION_MISMATCH" : safeReason(authorization);
         throw new PolicyBlock(reasonCode);
       }
-      gateDecision = authorization.decision;
-      reasonCode = safeReason(authorization);
+      applyGateDecision(authorization.decision, safeReason(authorization));
 
       stage = "delegation";
       const delegated = ["fromAgentId", "toAgentId", "requestedPermissions", "callChain"]
@@ -316,11 +389,15 @@ export function createExecutionFirewall({
           sessionId,
           callChain: context.callChain || [],
         }));
+        observed.permission = validGateResult(delegation) ? delegation.decision : "DENY";
+        observed.context = validGateResult(delegation) ? delegation.decision : "DENY";
         if (!validGateResult(delegation)) {
           reasonCode = safeReason(delegation);
           throw new PolicyBlock(reasonCode);
         }
-        if (delegation.decision !== "ALLOW") gateDecision = delegation.decision;
+        if (delegation.decision !== "ALLOW") {
+          applyGateDecision(delegation.decision, safeReason(delegation));
+        }
       }
 
       stage = "mcp";
@@ -334,11 +411,14 @@ export function createExecutionFirewall({
           description,
           params: paramsSnapshot,
         }));
+        observed.toolIntegrity = validGateResult(verified) ? verified.decision : "DENY";
         if (!validGateResult(verified)) {
           reasonCode = safeReason(verified);
           throw new PolicyBlock(reasonCode);
         }
-        if (verified.decision !== "ALLOW") gateDecision = verified.decision;
+        if (verified.decision !== "ALLOW") {
+          applyGateDecision(verified.decision, safeReason(verified));
+        }
       }
 
       stage = "host";
@@ -357,24 +437,27 @@ export function createExecutionFirewall({
         }
         for (const path of paths) {
           const pathResult = await withTimeout(() => hostGuard.checkPathAccess({ path, operation: actionKind }));
+          observed.context = stricterDecision(
+            observed.context || "ALLOW",
+            validGateResult(pathResult) ? pathResult.decision : "DENY"
+          );
           if (!validGateResult(pathResult)) {
             reasonCode = safeReason(pathResult);
             throw new PolicyBlock(reasonCode);
           }
           if (pathResult.decision !== "ALLOW") {
-            gateDecision = pathResult.decision;
-            reasonCode = safeReason(pathResult);
+            applyGateDecision(pathResult.decision, safeReason(pathResult));
           }
         }
         if (destination !== undefined && destination !== null && destination !== "") {
           const egress = await withTimeout(() => hostGuard.checkNetworkEgress({ url: destination }));
+          observed.destination = validGateResult(egress) ? egress.decision : "DENY";
           if (!validGateResult(egress)) {
             reasonCode = safeReason(egress);
             throw new PolicyBlock(reasonCode);
           }
           if (egress.decision !== "ALLOW") {
-            gateDecision = egress.decision;
-            reasonCode = safeReason(egress);
+            applyGateDecision(egress.decision, safeReason(egress));
           }
         }
         if (typeof hostGuard.enforceLimits === "function") {
@@ -382,13 +465,16 @@ export function createExecutionFirewall({
             outputBytes: context.outputBytes ?? 0,
             durationMs: context.durationMs ?? 0,
           }));
+          observed.context = stricterDecision(
+            observed.context || "ALLOW",
+            validGateResult(limits) ? limits.decision : "DENY"
+          );
           if (!validGateResult(limits)) {
             reasonCode = safeReason(limits);
             throw new PolicyBlock(reasonCode);
           }
           if (limits.decision !== "ALLOW") {
-            gateDecision = limits.decision;
-            reasonCode = safeReason(limits);
+            applyGateDecision(limits.decision, safeReason(limits));
           }
         }
       }
@@ -402,13 +488,19 @@ export function createExecutionFirewall({
           taintEntries,
           modelApproved: false,
         }));
+        observed.dataSensitivity = validGateResult(egress) ? egress.decision : "DENY";
+        if (destination) {
+          observed.destination = stricterDecision(
+            observed.destination || "ALLOW",
+            validGateResult(egress) ? egress.decision : "DENY"
+          );
+        }
         if (!validGateResult(egress)) {
           reasonCode = safeReason(egress);
           throw new PolicyBlock(reasonCode);
         }
         if (egress.decision !== "ALLOW") {
-          gateDecision = egress.decision;
-          reasonCode = safeReason(egress);
+          applyGateDecision(egress.decision, safeReason(egress));
         }
       } else if (taintEntries.length && !taintEgress) {
         reasonCode = "TAINT_GUARD_UNAVAILABLE";
@@ -418,8 +510,7 @@ export function createExecutionFirewall({
       stage = "risk";
       if ((actionKind === "destructive" || (mode === "strict" && actionKind === "write")) &&
           !approvalToken) {
-        gateDecision = "REQUIRE_APPROVAL";
-        reasonCode = "APPROVAL_REQUIRED";
+        applyGateDecision("REQUIRE_APPROVAL", "APPROVAL_REQUIRED");
       }
       if (gateDecision === "DENY" || gateDecision === "REVIEW") {
         decision = gateDecision;
@@ -429,7 +520,7 @@ export function createExecutionFirewall({
         decision = "ALLOW";
       }
       if (actionKind === "destructive" && !approvalToken) {
-        decision = "REQUIRE_APPROVAL";
+        decision = stricterDecision(decision, "REQUIRE_APPROVAL");
         reasonCode = "APPROVAL_REQUIRED";
       }
       if (decision === "ALLOW" && reasonCode === "POLICY_ALLOWED") reasonCode = "POLICY_ALLOWED";
@@ -437,7 +528,53 @@ export function createExecutionFirewall({
       failure = true;
       decision = error instanceof PolicyBlock ? error.decision : "DENY";
       reasonCode = error instanceof PolicyBlock ? error.reasonCode : `${stage.toUpperCase()}_ERROR`;
+      if (stage === "identity") observed.identity ||= "DENY";
+      if (stage === "mcp") observed.toolIntegrity ||= "DENY";
+      if (stage === "host") observed.context ||= "DENY";
+      if (stage === "taint") {
+        observed.dataSensitivity ||= "DENY";
+        if (destination) observed.destination ||= "DENY";
+      }
     }
+
+    if (failure && DECISION_RANK[decision] > DECISION_RANK[gateDecision]) {
+      gateDecision = decision;
+    }
+    const labels = Array.isArray(taintEntries)
+      ? taintEntries.flatMap((entry) => Array.isArray(entry?.labels) ? entry.labels : [])
+      : [];
+    const sensitiveLabelRisk = labels.some((label) =>
+      ["secret", "credential", "pii"].includes(String(label).toLowerCase()))
+      ? 100
+      : labels.some((label) => String(label).toLowerCase() === "internal")
+        ? 50
+        : labels.length
+          ? 35
+          : 0;
+    const risk = computeRiskScore({
+      identityRisk: gateRisk(observed.identity, 100),
+      permissionRisk: gateRisk(
+        observed.permission,
+        observed.identity === null ? 100 : 25
+      ),
+      dataSensitivity: Math.max(sensitiveLabelRisk, gateRisk(observed.dataSensitivity, 0)),
+      destinationRisk: destination
+        ? Math.max(
+          gateRisk(observed.destination, hostGuard ? 100 : 75),
+          hostGuard ? 0 : 75
+        )
+        : 0,
+      toolIntegrityRisk: gateRisk(observed.toolIntegrity, mcpGuard ? 100 : 25),
+      contextRisk: Math.max(
+        gateRisk(observed.context, 0),
+        hostGuard ? 0 : 25
+      ),
+    });
+    const riskDecision = risk.decision;
+    if (DECISION_RANK[riskDecision] > DECISION_RANK[gateDecision]) {
+      reasonCode = `RISK_${risk.band}`;
+    }
+    decision = stricterDecision(gateDecision, riskDecision);
 
     if (timestamp === undefined) timestamp = Date.now();
     let provenance;
@@ -450,6 +587,9 @@ export function createExecutionFirewall({
           decision,
           reasonCode,
           timestamp,
+          riskScore: risk.score,
+          riskBand: risk.band,
+          riskBreakdown: risk.breakdown,
         }));
       } catch {
         decision = "DENY";
@@ -472,6 +612,9 @@ export function createExecutionFirewall({
         decision,
         reasonCode,
         timestamp,
+        riskScore: risk.score,
+        riskBand: risk.band,
+        riskBreakdown: risk.breakdown,
         provenance,
         error: failure,
       });
@@ -490,6 +633,9 @@ export function createExecutionFirewall({
       actionKind: actionKind || null,
       paramsHash,
       decision,
+      riskScore: risk.score,
+      riskBand: risk.band,
+      riskBreakdown: risk.breakdown,
       auditHash: auditEntry?.entryHash || null,
       timestamp,
     });
@@ -500,6 +646,10 @@ export function createExecutionFirewall({
         decision: decision === "ALLOW" ? "DENY" : decision,
         reasonCode: decision === "ALLOW" ? "HANDLER_UNAVAILABLE" : reasonCode,
         executed: false,
+        riskScore: risk.score,
+        riskBand: risk.band,
+        riskBreakdown: risk.breakdown,
+        incompleteGuards,
         executionContext,
         ...(mode === "audit-only" ? { auditOnlyBypass: true, wouldBlock: true } : {}),
       };
@@ -516,6 +666,10 @@ export function createExecutionFirewall({
         reasonCode,
         executed: true,
         result,
+        riskScore: risk.score,
+        riskBand: risk.band,
+        riskBreakdown: risk.breakdown,
+        incompleteGuards,
         executionContext,
       };
     } catch {
@@ -539,6 +693,9 @@ export function createExecutionFirewall({
           decision: "DENY",
           reasonCode: "HANDLER_ERROR",
           timestamp: errorTimestamp,
+          riskScore: risk.score,
+          riskBand: risk.band,
+          riskBreakdown: risk.breakdown,
           error: true,
         });
       } catch {
@@ -549,6 +706,10 @@ export function createExecutionFirewall({
         decision: "DENY",
         reasonCode: "HANDLER_ERROR",
         executed: true,
+        riskScore: risk.score,
+        riskBand: risk.band,
+        riskBreakdown: risk.breakdown,
+        incompleteGuards,
         executionContext: deepFreeze({
           ...executionContext,
           decision: "DENY",

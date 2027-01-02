@@ -1,6 +1,7 @@
 import { lookup as defaultDnsLookup } from "node:dns/promises";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import https from "node:https";
 import path from "node:path";
 import { isIP } from "node:net";
 
@@ -365,10 +366,124 @@ export function createHostRuntimeAdapter({
     return result(true, "EGRESS_ALLOWED", resolvedAddresses);
   }
 
+  function asFirewallHostGuard() {
+    function verdict(allowed, reasonCode) {
+      return {
+        allowed,
+        decision: allowed ? "ALLOW" : "DENY",
+        reasonCode,
+      };
+    }
+
+    return {
+      checkPathAccess({ path: targetPath, operation } = {}) {
+        if (typeof targetPath !== "string" || !targetPath ||
+            !["read", "write", "destructive"].includes(operation)) {
+          return verdict(false, "INVALID_PATH_REQUEST");
+        }
+        try {
+          if (operation === "write") {
+            resolveWritePath(targetPath);
+          } else {
+            resolveReadPath(targetPath);
+          }
+          return verdict(true, "PATH_ALLOWED");
+        } catch (error) {
+          return verdict(false, typeof error?.code === "string" ? error.code : "PATH_ACCESS_DENIED");
+        }
+      },
+
+      async checkNetworkEgress({ url: urlString } = {}) {
+        let url;
+        try {
+          url = new URL(urlString);
+        } catch {
+          return verdict(false, "INVALID_URL");
+        }
+        const normalizedHost = url.hostname.toLowerCase().replace(/\.$/, "");
+        if (url.username || url.password) return verdict(false, "URL_CREDENTIALS_DENIED");
+        if (!egressAllowlist.has(normalizedHost)) return verdict(false, "HOST_EGRESS_DENIED");
+        if (url.protocol !== "https:" && !isLoopbackHost(normalizedHost)) {
+          return verdict(false, "HTTPS_REQUIRED");
+        }
+        const result = await validateOutboundUrl(urlString);
+        return verdict(result.allowed, result.reasonCode);
+      },
+
+      enforceLimits({ outputBytes = 0, durationMs = 0 } = {}) {
+        if (!Number.isFinite(outputBytes) || outputBytes < 0 ||
+            !Number.isFinite(durationMs) || durationMs < 0) {
+          return verdict(false, "INVALID_RESOURCE_USAGE");
+        }
+        if (outputBytes > maxOutputBytes) return verdict(false, "OUTPUT_LIMIT_EXCEEDED");
+        if (durationMs > maxDurationMs) return verdict(false, "DURATION_LIMIT_EXCEEDED");
+        return verdict(true, "LIMITS_ALLOWED");
+      },
+    };
+  }
+
+  async function pinnedHttpsRequest(urlString, opts = {}) {
+    if (!opts || typeof opts !== "object" || Array.isArray(opts)) {
+      throw new TypeError("opts must be an object.");
+    }
+    if (opts.agent !== undefined && opts.agent !== false) {
+      throw new TypeError("Custom HTTPS agents are not supported for pinned requests.");
+    }
+    if (opts.createConnection !== undefined || opts.socketPath !== undefined) {
+      throw new TypeError("Custom HTTPS connections are not supported for pinned requests.");
+    }
+
+    const validated = await validateOutboundUrl(urlString);
+    if (!validated.allowed) throw codedError(validated.reasonCode);
+    const url = new URL(validated.url);
+    if (url.protocol !== "https:") throw codedError("HTTPS_REQUIRED");
+    const address = validated.resolvedAddresses[0];
+    const family = isIP(address);
+    if (!family) throw codedError("DNS_RESOLUTION_FAILED");
+
+    const headers = {};
+    if (opts.headers !== undefined) {
+      if (!opts.headers || typeof opts.headers !== "object" || Array.isArray(opts.headers)) {
+        throw new TypeError("headers must be an object.");
+      }
+      Object.assign(headers, opts.headers);
+    }
+    const hostHeader = Object.keys(headers).find((key) => key.toLowerCase() === "host");
+    if (hostHeader) delete headers[hostHeader];
+    headers.Host = url.host;
+
+    function pinnedLookup(_hostname, options, callback) {
+      if (typeof options === "function") {
+        callback = options;
+        options = {};
+      }
+      if (options && options.all) {
+        callback(null, [{ address, family }]);
+      } else {
+        callback(null, address, family);
+      }
+    }
+
+    return https.request({
+      ...opts,
+      protocol: "https:",
+      hostname: url.hostname,
+      port: url.port || 443,
+      path: `${url.pathname}${url.search}`,
+      method: opts.method || "GET",
+      headers,
+      servername: url.hostname,
+      lookup: pinnedLookup,
+      agent: false,
+    });
+  }
+
   return {
     readFileSafe,
     writeFileSafe,
     execCommandSafe,
     validateOutboundUrl,
+    asFirewallHostGuard,
+    pinnedHttpsRequest,
   };
 }

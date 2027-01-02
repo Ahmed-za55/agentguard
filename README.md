@@ -32,6 +32,7 @@ AgentGuard inspects an Open Agentic Website's `agent-manifest.json`, `.network.j
 ## Zero-Trust & Runtime Defense Modules
 
 The additive runtime modules are available through the unified SDK entry point (`sdk/index.js`) and can also be imported individually.
+`createExecutionFirewall()` is exported by the browser-safe SDK entry point. Node.js callers that need OS-level filesystem, process, or DNS protections should import `createHostRuntimeAdapter()` from [`host-runtime/agentguard-host-adapter.mjs`](host-runtime/agentguard-host-adapter.mjs); that Node-only adapter is intentionally not imported by the browser SDK.
 
 | Module | Enforcement | Scope notes |
 | :--- | :--- | :--- |

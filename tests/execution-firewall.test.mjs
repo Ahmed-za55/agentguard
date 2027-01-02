@@ -21,7 +21,7 @@ function createFixture({
   actionKind = "read",
   permissions = [actionKind],
   allowedEgressHosts = [],
-  taintEgress,
+  taintEgress = createTaintEgressGuard(),
   mcpGuard = createMcpSupplyChainGuard({
     maxPermissions: ["read", "write", "destructive"],
   }),
